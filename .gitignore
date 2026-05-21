@@ -97,7 +97,7 @@ Icon?
 # Ignoring the entire reference folder as it contains sensitive service account keys
 /reference/
 /Docs/
-
+/app_files/
 # --- Documentation & Planning ---
 *.md
 !README.md
