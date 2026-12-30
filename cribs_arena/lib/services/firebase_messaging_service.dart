@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -23,6 +24,15 @@ class FirebaseMessagingService {
   Future<void> initialize() async {
     // Initialize local notification channels cleanly without popping native OS prompts at launch.
     await _initializeLocalNotifications();
+
+    if (!kIsWeb && Platform.isIOS) {
+      await FirebaseMessaging.instance
+          .setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    }
 
     // Get initial token if already permitted
     try {
@@ -404,5 +414,61 @@ class FirebaseMessagingService {
       await sendPendingFCMToken(token);
     }
     await sendConfirmToken();
+  }
+
+  /// Queries current iOS notification authorization status without showing an OS prompt.
+  static Future<AuthorizationStatus> getIOSAuthorizationStatus() async {
+    if (kIsWeb || !Platform.isIOS) {
+      return AuthorizationStatus.authorized;
+    }
+    try {
+      final settings =
+          await FirebaseMessaging.instance.getNotificationSettings();
+      return settings.authorizationStatus;
+    } catch (_) {
+      return AuthorizationStatus.notDetermined;
+    }
+  }
+
+  /// Requests iOS notification permissions and registers the iOS FCM token.
+  /// No-op returning authorized on Android so existing Android behavior stays untouched.
+  static Future<AuthorizationStatus> requestIOSPushPermissionAndSync() async {
+    if (kIsWeb || !Platform.isIOS) {
+      return AuthorizationStatus.authorized;
+    }
+
+    final settings = await FirebaseMessaging.instance.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+
+    final status = settings.authorizationStatus;
+    if (status == AuthorizationStatus.authorized ||
+        status == AuthorizationStatus.provisional) {
+      await FirebaseMessaging.instance
+          .setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      final service = FirebaseMessagingService(GlobalKey<NavigatorState>());
+      // APNs device token propagation on real iOS hardware can take a moment after tapping Allow.
+      for (int attempt = 0; attempt < 4; attempt++) {
+        try {
+          final fcmToken = await FirebaseMessaging.instance.getToken();
+          if (fcmToken != null && fcmToken.isNotEmpty) {
+            await service._sendTokenToServer(fcmToken);
+            break;
+          }
+        } catch (_) {
+          // Retry briefly while APNs registers.
+        }
+        await Future.delayed(const Duration(milliseconds: 900));
+      }
+    }
+
+    return status;
   }
 }

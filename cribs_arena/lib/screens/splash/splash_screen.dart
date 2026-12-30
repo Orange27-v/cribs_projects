@@ -6,6 +6,7 @@ import 'package:cribs_arena/core/constants/app_dimens.dart';
 import 'package:cribs_arena/core/constants/app_text_styles.dart';
 import 'package:cribs_arena/main.dart';
 import 'package:cribs_arena/provider/user_provider.dart';
+import 'package:cribs_arena/screens/auth/complete_profile_terms_screen.dart';
 import 'package:cribs_arena/screens/auth/login_screen.dart';
 import 'package:cribs_arena/screens/main_layout.dart';
 import 'package:cribs_arena/screens/onboarding/onboarding_screen.dart';
@@ -72,11 +73,13 @@ class _SplashScreenState extends State<SplashScreen> {
 
       if (authToken != null && authToken.isNotEmpty) {
         // Hydrate cached user profile immediately for zero-lag home render.
+        bool needsOnboarding = false;
         final cachedJson = prefs.getString(_cachedUserKey);
         if (cachedJson != null && cachedJson.isNotEmpty) {
           try {
             final decoded = jsonDecode(cachedJson);
             if (decoded is Map<String, dynamic>) {
+              needsOnboarding = decoded['needs_onboarding'] == true;
               Provider.of<UserProvider>(context, listen: false)
                   .setUser(decoded);
             }
@@ -97,6 +100,18 @@ class _SplashScreenState extends State<SplashScreen> {
             prefs: prefs,
           ),
         );
+
+        if (needsOnboarding && widget.onAuthenticated == null) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CompleteProfileTermsScreen(
+                authService: authService,
+              ),
+            ),
+          );
+          return;
+        }
 
         if (widget.onAuthenticated != null) {
           widget.onAuthenticated!();

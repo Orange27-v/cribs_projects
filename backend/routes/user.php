@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\User\BookingFinalizationController;
 use App\Http\Controllers\User\FirebaseTokenController;
+use App\Http\Controllers\User\GoogleAuthController;
 use App\Http\Controllers\User\LoginController;
 use App\Http\Controllers\User\LogoutController;
 use App\Http\Controllers\User\NotificationSettingsController;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\Route;
 // Public routes for authentication
 Route::post('/register', RegisterController::class);
 Route::post('/login', LoginController::class);
+Route::post('/google-auth', GoogleAuthController::class);
 
 // Password Reset Routes
 Route::post('/password/send-code', [App\Http\Controllers\User\PasswordResetController::class, 'sendResetCode']);
@@ -44,6 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/profile/update', [UserController::class, 'updateProfile']);
     Route::put('/password', [UserController::class, 'updatePassword']);
     Route::post('/agree-to-terms', [UserController::class, 'agreeToTerms']);
+    Route::post('/complete-onboarding', [UserController::class, 'completeOnboarding']);
     Route::post('/profile/location', [UserController::class, 'updateLocation']);
 
     // Saved Properties

@@ -64,9 +64,11 @@ import 'package:cribs_arena/screens/settings/notification_settings_screen.dart';
 import 'package:cribs_arena/screens/settings/search_preferences_screen.dart';
 import 'package:cribs_arena/screens/support/customer_support_screen.dart';
 import 'package:cribs_arena/screens/support/help_faq_screen.dart';
+import 'package:cribs_arena/screens/auth/complete_profile_terms_screen.dart';
 import 'package:cribs_arena/services/booking_service.dart';
 import 'package:cribs_arena/services/bvn_service.dart';
 import 'package:cribs_arena/services/email_verification_service.dart';
+import 'package:cribs_arena/services/google_auth_service.dart';
 import 'package:cribs_arena/services/nin_service.dart';
 import 'package:cribs_arena/services/notification_service.dart';
 import 'package:cribs_arena/services/property_service.dart';
@@ -1667,7 +1669,7 @@ void main() {
         expect(loginCallCount, 3);
         expect(loginProvider.user?['email'], 'oka@example.com');
 
-        // 5. SignupScreen live password rules & area selection on 360px
+        // 5. SignupScreen presents Google-only creation flow without password fields
         await tester.pumpWidget(
           ChangeNotifierProvider<UserProvider>.value(
             value: UserProvider(),
@@ -1680,8 +1682,178 @@ void main() {
         );
         await tester.pump();
         expect(find.text('Create Account'), findsOneWidget);
-        expect(find.text('8+ chars'), findsOneWidget);
+        expect(find.text('Continue with Google'), findsOneWidget);
+        expect(find.text('No password needed'), findsNothing);
+        expect(find.byType(TextFormField), findsNothing);
         expect(tester.takeException(), isNull);
+
+        // 5b. New Google user routes to CompleteProfileTermsScreen (Phone + Address + Terms)
+        SharedPreferences.setMockInitialValues({});
+        final googleNewProvider = UserProvider();
+        bool googleOnboardingFinished = false;
+        String? recordedPhone;
+        String? recordedArea;
+        String? recordedTermsVersion;
+        final googleMockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/google-auth')) {
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'token': 'google_jwt_123',
+                'is_new_user': true,
+                'needs_onboarding': true,
+                'user': {
+                  'id': 88,
+                  'user_id': 654321,
+                  'first_name': 'Chinedu',
+                  'last_name': 'Eze',
+                  'full_name': 'Chinedu Eze',
+                  'email': 'chinedu@gmail.com',
+                  'phone': '',
+                  'area': null,
+                  'agreed_to_terms_version': null,
+                },
+              }),
+              201,
+            );
+          }
+          if (request.url.path.endsWith('/complete-onboarding')) {
+            final payload = jsonDecode(request.body) as Map<String, dynamic>;
+            recordedPhone = payload['phone']?.toString();
+            recordedArea = payload['area']?.toString();
+            recordedTermsVersion = payload['terms_version']?.toString();
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'needs_onboarding': false,
+                'user': {
+                  'id': 88,
+                  'user_id': 654321,
+                  'first_name': 'Chinedu',
+                  'last_name': 'Eze',
+                  'full_name': 'Chinedu Eze',
+                  'email': 'chinedu@gmail.com',
+                  'phone': recordedPhone,
+                  'area': recordedArea,
+                  'agreed_to_terms_version': recordedTermsVersion,
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 200);
+        });
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<UserProvider>.value(
+            value: googleNewProvider,
+            child: MaterialApp(
+              key: const ValueKey('google_signup_flow_app'),
+              theme: AppTheme.lightTheme,
+              home: SignupScreen(
+                authService: UserAuthService(client: googleMockClient),
+                googleAuthService: GoogleAuthService(
+                  idTokenFetcher: () async => 'mock_google_id_token',
+                ),
+                onAuthenticated: () => googleOnboardingFinished = true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.text('Continue with Google'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CompleteProfileTermsScreen), findsOneWidget);
+        expect(find.text('chinedu@gmail.com'), findsOneWidget);
+
+        // Enter manual phone + street address + pick state + accept terms
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Phone Number'),
+          '8012345678',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Street / Area Address'),
+          '14 Admiralty Way, Lekki Phase 1',
+        );
+        await tester.tap(find.widgetWithText(TextFormField, 'State / City'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(
+            TextFormField,
+            'Search e.g. Lagos, Abuja, Rivers...',
+          ),
+          'Lagos',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find
+              .descendant(
+                of: find.byType(ListTile),
+                matching: find.text('Lagos'),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.byType(Checkbox));
+        await tester.tap(find.byType(Checkbox));
+        await tester.pump();
+        await tester.ensureVisible(find.text('Agree & Continue'));
+        await tester.tap(find.text('Agree & Continue'));
+        await tester.pumpAndSettle();
+
+        expect(recordedPhone, '+2348012345678');
+        expect(recordedArea, '14 Admiralty Way, Lekki Phase 1, Lagos');
+        expect(recordedTermsVersion, '1.0');
+        expect(googleOnboardingFinished, isTrue);
+        expect(googleNewProvider.user?['phone'], '+2348012345678');
+
+        // 5c. Returning Google user on LoginScreen skips setup screen directly
+        bool returningGoogleDone = false;
+        final returningGoogleClient = MockClient((request) async {
+          if (request.url.path.endsWith('/google-auth')) {
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'token': 'google_jwt_returning',
+                'is_new_user': false,
+                'needs_onboarding': false,
+                'user': {
+                  'id': 89,
+                  'first_name': 'Ngozi',
+                  'last_name': 'Ade',
+                  'email': 'ngozi@gmail.com',
+                  'phone': '+2348099988877',
+                  'area': 'Abuja',
+                  'agreed_to_terms_version': '1.0',
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 200);
+        });
+        await tester.pumpWidget(
+          ChangeNotifierProvider<UserProvider>.value(
+            value: UserProvider(),
+            child: MaterialApp(
+              key: const ValueKey('google_login_returning_app'),
+              theme: AppTheme.lightTheme,
+              home: LoginScreen(
+                authService: UserAuthService(client: returningGoogleClient),
+                googleAuthService: GoogleAuthService(
+                  idTokenFetcher: () async => 'mock_google_id_token_2',
+                ),
+                onAuthenticated: () => returningGoogleDone = true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.text('Continue with Google'));
+        await tester.pumpAndSettle();
+        expect(returningGoogleDone, isTrue);
 
         // 6. EmailVerificationScreen supports 4-digit paste & fast auto-login
         SharedPreferences.setMockInitialValues({});

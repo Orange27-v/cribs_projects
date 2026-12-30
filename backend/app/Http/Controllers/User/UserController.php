@@ -215,6 +215,53 @@ class UserController extends Controller
     }
 
     /**
+     * Save manual phone, address/area, GPS coordinates (optional), and terms agreement atomically.
+     */
+    public function completeOnboarding(Request $request)
+    {
+        $validated = $request->validate([
+            'phone' => 'required|string|max:30',
+            'area' => 'required|string|max:255',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
+            'terms_version' => 'required|string|max:20',
+        ]);
+
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized'], 401);
+        }
+
+        $user->phone = trim($validated['phone']);
+        $user->area = trim($validated['area']);
+        if (isset($validated['latitude'])) {
+            $user->latitude = $validated['latitude'];
+        }
+        if (isset($validated['longitude'])) {
+            $user->longitude = $validated['longitude'];
+        }
+        $user->agreed_to_terms_version = trim($validated['terms_version']);
+        $user->save();
+
+        try {
+            ChatSyncHelper::syncProfile(
+                "user_{$user->user_id}",
+                trim("{$user->first_name} {$user->last_name}"),
+                $user->profile_picture_url
+            );
+        } catch (\Throwable $e) {
+            Log::warning('ChatSyncHelper sync failed on completeOnboarding: ' . $e->getMessage());
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Account setup completed.',
+            'user' => $user->fresh(),
+            'needs_onboarding' => false,
+        ]);
+    }
+
+    /**
      * Update user location coordinates
      */
     public function updateLocation(Request $request)

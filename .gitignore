@@ -26,6 +26,8 @@ Thumbs.db
 .env.*
 **/google-services.json
 **/GoogleService-Info.plist
+**/client_secret_*.json
+**/client_*.plist
 
 # Sensitive Credentials & Certificates
 password.md

@@ -12,6 +12,14 @@ class AppConfig {
   static const String _prodMainUrl = 'https://api-n9.cribsarena.com/';
   static const String _prodChatUrl = 'https://node-k8.cribsarena.com';
 
+  /// Google Cloud OAuth 2.0 Web Client ID (used as serverClientId to mint verifiable ID tokens).
+  static const String googleWebClientId =
+      '718795415484-0m9pq5uslau0gspetu9k8pe595ip0jsk.apps.googleusercontent.com';
+
+  /// Google Cloud OAuth 2.0 iOS Client ID (matches Info.plist GIDClientID).
+  static const String googleIOSClientId =
+      '718795415484-ri325otdgu4j7ndkmeu9djevfc26a3cs.apps.googleusercontent.com';
+
   static String _safeEnv(String key) {
     try {
       return dotenv.maybeGet(key)?.trim() ?? '';

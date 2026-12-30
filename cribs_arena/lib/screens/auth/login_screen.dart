@@ -9,6 +9,7 @@ import 'package:cribs_arena/main.dart' show navigatorKey;
 import 'package:cribs_arena/provider/user_provider.dart';
 import 'package:cribs_arena/screens/main_layout.dart';
 import 'package:cribs_arena/services/firebase_messaging_service.dart';
+import 'package:cribs_arena/services/google_auth_service.dart';
 import 'package:cribs_arena/services/user_auth_service.dart';
 import 'package:cribs_arena/services/user_login_service.dart';
 import 'package:cribs_arena/widgets/content_card.dart';
@@ -22,6 +23,7 @@ import '../../constants.dart';
 import '../../widgets/widgets.dart';
 import 'email_verification_screen.dart';
 import 'forgot_password_screen.dart';
+import 'google_auth_helper.dart';
 import 'signup_screen.dart';
 
 /// Redesigned, low-latency login flow with inline credential / password error
@@ -29,12 +31,14 @@ import 'signup_screen.dart';
 /// and immediate navigation to [MainLayout] or [EmailVerificationScreen].
 class LoginScreen extends StatefulWidget {
   final UserAuthService? authService;
+  final GoogleAuthService? googleAuthService;
   final String? initialEmail;
   final VoidCallback? onAuthenticated;
 
   const LoginScreen({
     super.key,
     this.authService,
+    this.googleAuthService,
     this.initialEmail,
     this.onAuthenticated,
   });
@@ -50,8 +54,10 @@ class _LoginScreenState extends State<LoginScreen> {
   late final TextEditingController _emailController;
   final TextEditingController _passwordController = TextEditingController();
   late final UserAuthService _authService;
+  late final GoogleAuthService _googleAuthService;
 
   bool _isLoggingIn = false;
+  bool _isGoogleSigningIn = false;
   String? _authError;
   bool _showResetPasswordShortcut = false;
 
@@ -60,6 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
     super.initState();
     _emailController = TextEditingController(text: widget.initialEmail ?? '');
     _authService = widget.authService ?? UserAuthService();
+    _googleAuthService = widget.googleAuthService ?? GoogleAuthService();
     _passwordController.addListener(_clearAuthError);
   }
 
@@ -197,9 +204,38 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _handleGoogleSignIn() async {
+    if (_isLoggingIn || _isGoogleSigningIn) return;
+    _clearAuthError();
+    FocusScope.of(context).unfocus();
+    setState(() => _isGoogleSigningIn = true);
+
+    try {
+      await GoogleAuthFlowHelper.signInWithGoogle(
+        context,
+        authService: _authService,
+        googleAuthService: _googleAuthService,
+        onAuthenticated: widget.onAuthenticated,
+      );
+    } on LoginAuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _authError = e.message);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _authError = e.toString().replaceFirst('Exception: ', '').trim();
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isGoogleSigningIn = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final horizontalPad = AppDimens.horizontalPadding(context);
+    final isBusy = _isLoggingIn || _isGoogleSigningIn;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -214,7 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 AuthTopBar(
                   buttonText: kSignUpText,
                   onButtonPressed: () {
-                    if (_isLoggingIn) return;
+                    if (isBusy) return;
                     Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const SignupScreen()),
@@ -229,14 +265,33 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       const AuthHeader(title: 'Welcome Back'),
                       Text(
-                        'Sign in cleanly to manage your searches, saved homes, and agent chats.',
+                        'Continue with Google or sign in with your existing email.',
                         textAlign: TextAlign.center,
                         style: AppTextStyles.bodySmall.copyWith(height: 1.45),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 18),
+                      GoogleSignInButton(
+                        isLoading: _isGoogleSigningIn,
+                        onPressed: isBusy ? null : _handleGoogleSignIn,
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          const Expanded(child: Divider()),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Text(
+                              'or sign in with email',
+                              style: AppTextStyles.caption,
+                            ),
+                          ),
+                          const Expanded(child: Divider()),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
                       TextFormField(
                         controller: _emailController,
-                        enabled: !_isLoggingIn,
+                        enabled: !isBusy,
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.email],
@@ -263,7 +318,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: _passwordController,
                         labelText: kLoginPasswordHint,
                         hintText: kLoginPasswordHint,
-                        enabled: !_isLoggingIn,
+                        enabled: !isBusy,
                         validator: (value) {
                           if (value == null || value.isEmpty) {
                             return 'Please enter your password';
@@ -366,7 +421,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       PrimaryButton(
                         text: _isLoggingIn ? 'Signing in...' : kSignInText,
                         isLoading: _isLoggingIn,
-                        onPressed: _isLoggingIn ? null : _handleSignIn,
+                        onPressed: isBusy ? null : _handleSignIn,
                       ),
                     ],
                   ),
@@ -385,7 +440,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                           recognizer: TapGestureRecognizer()
-                            ..onTap = _isLoggingIn
+                            ..onTap = isBusy
                                 ? null
                                 : () {
                                     Navigator.push(

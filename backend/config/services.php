@@ -50,4 +50,13 @@ return [
         'api_key' => env('LARAVEL_API_KEY'),
     ],
 
+    'google' => [
+        // Web Client ID acts as serverClientId / primary audience for mobile ID tokens.
+        'client_id' => env('GOOGLE_OAUTH_CLIENT_ID', '718795415484-0m9pq5uslau0gspetu9k8pe595ip0jsk.apps.googleusercontent.com'),
+        'allowed_client_ids' => array_filter(array_map('trim', explode(',', env(
+            'GOOGLE_OAUTH_ALLOWED_CLIENT_IDS',
+            '718795415484-0m9pq5uslau0gspetu9k8pe595ip0jsk.apps.googleusercontent.com,718795415484-0hsiqn8tu7qhaoe7qdt9he4ptfjusiu6.apps.googleusercontent.com,718795415484-ri325otdgu4j7ndkmeu9djevfc26a3cs.apps.googleusercontent.com'
+        )))),
+    ],
+
 ];

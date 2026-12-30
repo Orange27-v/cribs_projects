@@ -37,6 +37,13 @@ class LoginController extends Controller
             }
 
             if (!Hash::check($request->password, $user->password)) {
+                if ($user->auth_provider === 'google') {
+                    return response()->json([
+                        'error' => 'This account uses Google Sign-In. Tap Continue with Google.',
+                        'error_code' => 'use_google_signin',
+                    ], 401);
+                }
+
                 return response()->json([
                     'error' => 'Password did not match. Please try again or reset your password.',
                     'error_code' => 'incorrect_password',
