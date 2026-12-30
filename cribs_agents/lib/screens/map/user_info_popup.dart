@@ -1,11 +1,15 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/screens/chat/conversation.dart';
-import 'package:flutter/material.dart';
+import 'package:cribs_agents/widgets/app_network_image.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/foundation.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/material.dart';
 
-import '../../constants.dart';
-import '../../services/chat_service.dart';
 import '../../services/agent_profile_service.dart';
+import '../../services/chat_service.dart';
 
 class AgentInfoPopup extends StatefulWidget {
   final Map<String, dynamic> selectedAgent;
@@ -198,8 +202,8 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
 
   @override
   Widget build(BuildContext context) {
-    // Get screen dimensions
-    final screenSize = MediaQuery.of(context).size;
+    final screenSize = MediaQuery.sizeOf(context);
+    final isOnline = widget.selectedAgent['isOnline'] == true;
 
     return Positioned.fill(
       child: Material(
@@ -210,14 +214,13 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
           child: Container(
             width: screenSize.width,
             height: screenSize.height,
-            color: kBlackOpacity03,
+            color: AppColors.overlay,
             child: Center(
               child: GestureDetector(
-                onTap: () {}, // Prevent tap propagation
+                onTap: () {},
                 child: AnimatedBuilder(
                   animation: widget.popupAnimationController,
                   builder: (context, child) {
-                    // Ensure we have minimum scale to prevent zero size
                     final scale = _popupScaleAnimation.value.clamp(0.1, 1.0);
                     final opacity = _popupOpacityAnimation.value.clamp(
                       0.0,
@@ -236,56 +239,51 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
                             maxHeight: screenSize.height * 0.7,
                           ),
                           child: Material(
-                            elevation: 8,
-                            borderRadius: BorderRadius.circular(16),
-                            color: kWhite,
+                            elevation: 0,
+                            borderRadius:
+                                BorderRadius.circular(AppDimens.radiusLarge),
+                            color: AppColors.surface,
                             child: Stack(
                               clipBehavior: Clip.none,
                               children: [
                                 Container(
                                   width: double.infinity,
-                                  padding: const EdgeInsets.all(16),
+                                  padding: const EdgeInsets.all(18),
                                   decoration: BoxDecoration(
-                                    color: kWhite,
-                                    borderRadius: BorderRadius.circular(16),
+                                    color: AppColors.surface,
+                                    borderRadius: BorderRadius.circular(
+                                      AppDimens.radiusLarge,
+                                    ),
+                                    border: Border.all(
+                                      color: AppColors.border,
+                                      width: AppDimens.borderWidth,
+                                    ),
                                   ),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Row(
                                         crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                            CrossAxisAlignment.center,
                                         children: [
-                                          // Blue-bordered avatar
                                           Container(
                                             decoration: BoxDecoration(
                                               shape: BoxShape.circle,
                                               border: Border.all(
-                                                color: const Color(0xFF0066CC),
-                                                width: 4,
+                                                color: AppColors.primary,
+                                                width: 2.5,
                                               ),
                                             ),
-                                            child: CircleAvatar(
-                                              radius: 32,
-                                              backgroundImage: (widget
-                                                                  .selectedAgent[
-                                                              'image'] !=
-                                                          null &&
-                                                      (widget.selectedAgent[
-                                                                  'image']
-                                                              as String)
-                                                          .isNotEmpty)
-                                                  ? NetworkImage(
-                                                      widget.selectedAgent[
-                                                          'image'] as String)
-                                                  : const AssetImage(
-                                                          'assets/images/default_profile.jpg')
-                                                      as ImageProvider,
-                                              backgroundColor:
-                                                  Colors.grey[200]!,
+                                            clipBehavior: Clip.antiAlias,
+                                            child: AppNetworkImage.avatar(
+                                              imagePath: widget
+                                                  .selectedAgent['image']
+                                                  ?.toString(),
+                                              width: 60,
+                                              height: 60,
                                             ),
                                           ),
-                                          const SizedBox(width: 16),
+                                          const SizedBox(width: 14),
                                           Expanded(
                                             child: Column(
                                               crossAxisAlignment:
@@ -293,37 +291,32 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
                                               children: [
                                                 Text(
                                                   widget.selectedAgent['name']
-                                                      as String,
-                                                  style: GoogleFonts.roboto(
-                                                    fontSize: 18,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: Colors.black,
-                                                  ),
+                                                          ?.toString() ??
+                                                      'Client',
+                                                  style: AppTextStyles.h3
+                                                      .copyWith(fontSize: 17),
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                 ),
-                                                const SizedBox(height: 8),
+                                                const SizedBox(height: 5),
                                                 Row(
                                                   children: [
                                                     const Icon(
-                                                      Icons.location_on,
-                                                      color: kGrey600,
-                                                      size: 16,
+                                                      FeatherIcons.mapPin,
+                                                      color:
+                                                          AppColors.textMuted,
+                                                      size: 14,
                                                     ),
                                                     const SizedBox(width: 4),
                                                     Expanded(
                                                       child: Text(
                                                         widget.selectedAgent[
                                                                     'location']
-                                                                as String? ??
+                                                                ?.toString() ??
                                                             'Location not available',
-                                                        style:
-                                                            GoogleFonts.roboto(
-                                                          fontSize: 13,
-                                                          color: const Color(
-                                                              0xFF666666),
-                                                        ),
+                                                        style: AppTextStyles
+                                                            .bodySmall,
                                                         maxLines: 1,
                                                         overflow: TextOverflow
                                                             .ellipsis,
@@ -336,84 +329,46 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 20),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        height: 52,
-                                        child: ElevatedButton(
-                                          onPressed:
-                                              (_isDismissing || _isNavigating)
-                                                  ? null
-                                                  : _handleChatButtonPressed,
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor:
-                                                const Color(0xFF0066CC),
-                                            foregroundColor: Colors.white,
-                                            disabledBackgroundColor:
-                                                const Color(0xFF0066CC)
-                                                    .withValues(alpha: 0.6),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(16),
-                                            ),
-                                            elevation: 0,
-                                          ),
-                                          child: _isNavigating
-                                              ? const SizedBox(
-                                                  height: 20,
-                                                  width: 20,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                    strokeWidth: 2,
-                                                    valueColor:
-                                                        AlwaysStoppedAnimation<
-                                                            Color>(kWhite),
-                                                  ),
-                                                )
-                                              : Text(
-                                                  'Chat',
-                                                  style: GoogleFonts.roboto(
-                                                    fontSize: 18,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
+                                      const SizedBox(height: 18),
+                                      PrimaryButton(
+                                        text: 'Chat',
+                                        isLoading: _isNavigating,
+                                        icon: const Icon(
+                                          FeatherIcons.messageCircle,
+                                          size: 17,
                                         ),
+                                        onPressed:
+                                            (_isDismissing || _isNavigating)
+                                                ? null
+                                                : _handleChatButtonPressed,
                                       ),
                                       const SizedBox(height: 12),
-                                      // Distance indicator with styled badge
                                       Row(
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,
                                         children: [
-                                          // Animated glowing indicator
                                           AnimatedBuilder(
                                             animation: _glowController,
                                             builder: (context, child) {
-                                              final isOnline =
-                                                  widget.selectedAgent[
-                                                          'isOnline'] ==
-                                                      true;
                                               return Container(
-                                                width: 10,
-                                                height: 10,
+                                                width: 8,
+                                                height: 8,
                                                 decoration: BoxDecoration(
                                                   color: isOnline
-                                                      ? const Color(0xFF4CAF50)
-                                                      : Colors.grey,
+                                                      ? AppColors.success
+                                                      : AppColors.textMuted,
                                                   shape: BoxShape.circle,
                                                   boxShadow: isOnline
                                                       ? [
                                                           BoxShadow(
-                                                            color: const Color(
-                                                                    0xFF4CAF50)
+                                                            color: AppColors
+                                                                .success
                                                                 .withValues(
-                                                                    alpha: 0.4 *
-                                                                        _glowAnimation
-                                                                            .value),
-                                                            blurRadius: 8 *
-                                                                _glowAnimation
-                                                                    .value,
-                                                            spreadRadius: 3 *
+                                                              alpha: 0.35 *
+                                                                  _glowAnimation
+                                                                      .value,
+                                                            ),
+                                                            blurRadius: 6 *
                                                                 _glowAnimation
                                                                     .value,
                                                           ),
@@ -423,29 +378,30 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
                                               );
                                             },
                                           ),
-                                          const SizedBox(width: 10),
+                                          const SizedBox(width: 8),
                                           Text(
                                             'Close to you',
-                                            style: GoogleFonts.roboto(
-                                              color: const Color(0xFF666666),
-                                              fontSize: 13,
-                                            ),
+                                            style: AppTextStyles.bodySmall,
                                           ),
-                                          const SizedBox(width: 10),
+                                          const SizedBox(width: 8),
                                           Container(
                                             padding: const EdgeInsets.symmetric(
-                                                horizontal: 12, vertical: 4),
+                                              horizontal: 10,
+                                              vertical: 3,
+                                            ),
                                             decoration: BoxDecoration(
-                                              color: const Color(0xFFE3F2FD),
+                                              color: AppColors.primaryLight,
                                               borderRadius:
-                                                  BorderRadius.circular(12),
+                                                  BorderRadius.circular(
+                                                AppDimens.radiusPill,
+                                              ),
                                             ),
                                             child: Text(
-                                              '${widget.selectedAgent['distance'] ?? '< 1'}km',
-                                              style: GoogleFonts.roboto(
-                                                color: const Color(0xFF0066CC),
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
+                                              '${widget.selectedAgent['distance'] ?? '< 1'} km',
+                                              style: AppTextStyles.caption
+                                                  .copyWith(
+                                                color: AppColors.primary,
+                                                fontWeight: FontWeight.w700,
                                               ),
                                             ),
                                           ),
@@ -454,11 +410,10 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
                                     ],
                                   ),
                                 ),
-                                // Close button
                                 if (!_isNavigating)
                                   Positioned(
-                                    top: -12,
-                                    right: -12,
+                                    top: -10,
+                                    right: -10,
                                     child: AnimatedBuilder(
                                       animation:
                                           widget.closeButtonAnimationController,
@@ -466,29 +421,12 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
                                         return Transform.scale(
                                           scale:
                                               _closeButtonScaleAnimation.value,
-                                          child: GestureDetector(
-                                            onTap: _onCloseButtonPressed,
-                                            behavior: HitTestBehavior.opaque,
-                                            child: Container(
-                                              width: 32,
-                                              height: 32,
-                                              decoration: const BoxDecoration(
-                                                color: kWhite,
-                                                shape: BoxShape.circle,
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: kBlack26,
-                                                    blurRadius: 8,
-                                                    offset: Offset(0, 2),
-                                                  ),
-                                                ],
-                                              ),
-                                              child: const Icon(
-                                                Icons.close,
-                                                color: kBlack87,
-                                                size: 18,
-                                              ),
-                                            ),
+                                          child: CircularIconButton(
+                                            icon: FeatherIcons.x,
+                                            iconColor: AppColors.textPrimary,
+                                            iconSize: 16,
+                                            padding: 6,
+                                            onPressed: _onCloseButtonPressed,
                                           ),
                                         );
                                       },

@@ -1,13 +1,14 @@
 import 'dart:async';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'verification_banner.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../constants.dart';
-import '../../services/agent_notification_service.dart';
-import '../../services/agent_inspection_service.dart';
-import '../../provider/agent_provider.dart';
 import 'package:provider/provider.dart';
+import '../../provider/agent_provider.dart';
+import '../../services/agent_inspection_service.dart';
+import '../../services/agent_notification_service.dart';
+import 'verification_banner.dart';
 
 class AppHeaderContent extends StatefulWidget {
   final double horizontalPadding;
@@ -111,17 +112,21 @@ class _AppHeaderContentState extends State<AppHeaderContent> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Card(
-          margin: EdgeInsets.zero,
-          color: kWhite,
-          elevation: 2.0,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.zero,
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(
+              bottom: BorderSide(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
+            ),
           ),
           child: Padding(
             padding: EdgeInsets.only(
-              left: 12.0,
-              right: 12.0,
+              left: 14.0,
+              right: 14.0,
               top: widget.verticalPadding,
               bottom: widget.verticalPadding,
             ),
@@ -129,21 +134,17 @@ class _AppHeaderContentState extends State<AppHeaderContent> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _LocationInfo(area: widget.area),
-
-                /// Real-time inspection count and notification count
                 Row(
                   children: [
                     _HeaderActionButton(
-                      svgPath: 'assets/icons/calender.svg',
+                      icon: FeatherIcons.calendar,
                       onPressed: widget.onCalendarPressed,
-                      backgroundColor: kGrey100,
                       count: _upcomingInspectionsCount,
                     ),
                     const SizedBox(width: 8),
                     _HeaderActionButton(
-                      svgPath: 'assets/icons/notification.svg',
+                      icon: FeatherIcons.bell,
                       onPressed: widget.onNotificationPressed,
-                      backgroundColor: kGrey100,
                       count: _unreadNotificationsCount,
                     ),
                   ],
@@ -186,19 +187,11 @@ class _LocationInfo extends StatelessWidget {
                 children: [
                   Text(
                     'Cribs Agents',
-                    style: GoogleFonts.roboto(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: kBlack,
-                    ),
+                    style: AppTextStyles.h3.copyWith(fontSize: 19),
                   ),
                   Text(
                     locationText,
-                    style: GoogleFonts.roboto(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      color: kBlack54,
-                    ),
+                    style: AppTextStyles.caption,
                   ),
                 ],
               ),
@@ -211,37 +204,38 @@ class _LocationInfo extends StatelessWidget {
 }
 
 class _HeaderActionButton extends StatelessWidget {
-  final String svgPath;
+  final IconData icon;
   final VoidCallback onPressed;
-  final Color? backgroundColor;
   final int? count;
 
   const _HeaderActionButton({
-    required this.svgPath,
+    required this.icon,
     required this.onPressed,
-    this.backgroundColor,
     this.count,
   });
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      onPressed: onPressed,
-      splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-      icon: Stack(
+    return GestureDetector(
+      onTap: onPressed,
+      child: Stack(
         clipBehavior: Clip.none,
         children: [
           Container(
-            padding: const EdgeInsets.all(4),
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
-              color: backgroundColor ?? Colors.transparent,
+              color: AppColors.primaryLight,
               shape: BoxShape.circle,
+              border: Border.all(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
             ),
-            child: SvgPicture.asset(
-              svgPath,
-              height: 25,
-              width: 25,
+            child: Icon(
+              icon,
+              size: 18,
+              color: AppColors.primary,
             ),
           ),
           if (count != null && count! > 0)
@@ -249,23 +243,24 @@ class _HeaderActionButton extends StatelessWidget {
               top: -4,
               right: -4,
               child: Container(
-                padding: const EdgeInsets.all(4),
+                padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: kPrimaryColor,
+                  color: AppColors.primary,
                   shape: BoxShape.circle,
-                  border: Border.all(color: kWhite, width: 1.5),
+                  border: Border.all(color: AppColors.surface, width: 1.5),
                 ),
                 constraints: const BoxConstraints(
-                  minWidth: 20,
-                  minHeight: 20,
+                  minWidth: 18,
+                  minHeight: 18,
                 ),
                 child: Center(
                   child: Text(
-                    count.toString(),
-                    style: GoogleFonts.roboto(
-                      color: kWhite,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
+                    count! > 99 ? '99+' : count.toString(),
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.textInverse,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      height: 1.0,
                     ),
                     textAlign: TextAlign.center,
                   ),

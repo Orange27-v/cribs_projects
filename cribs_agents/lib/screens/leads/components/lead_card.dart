@@ -1,9 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/core/utils/formatters.dart';
 import 'package:cribs_agents/models/lead.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:cribs_agents/widgets/app_network_image.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 
+/// Flat Sendalli-styled lead card matching Cribs Arena.
 class LeadCard extends StatelessWidget {
   final Lead lead;
   final VoidCallback? onChatPressed;
@@ -22,36 +26,33 @@ class LeadCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header: User Info
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(1.5),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(
-                        color: kPrimaryColor.withValues(alpha: 0.1),
-                        width: 1.5),
+                      color: AppColors.border,
+                      width: AppDimens.borderWidth,
+                    ),
                   ),
-                  child: CircleAvatar(
-                    radius: 20,
-                    backgroundColor: kGrey200,
-                    backgroundImage: _getImageProvider(user?.profilePictureUrl),
+                  clipBehavior: Clip.antiAlias,
+                  child: AppNetworkImage.avatar(
+                    imagePath: user?.profilePictureUrl,
+                    width: 42,
+                    height: 42,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -61,26 +62,26 @@ class LeadCard extends StatelessWidget {
                     children: [
                       Text(
                         user?.fullName ?? 'Unknown User',
-                        style: GoogleFonts.outfit(
-                          color: kBlack,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.h4.copyWith(fontSize: 15),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 3),
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
-                          color: kPrimaryColor.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(6),
+                          color: AppColors.primaryLight,
+                          borderRadius:
+                              BorderRadius.circular(AppDimens.radiusPill),
                         ),
                         child: Text(
                           'Interested in property',
-                          style: GoogleFonts.roboto(
-                            color: kPrimaryColor,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -90,39 +91,24 @@ class LeadCard extends StatelessWidget {
               ],
             ),
           ),
-
           if (property != null) ...[
-            const Divider(height: 1, color: Color(0xFFEEEEEE)),
-            // Property Section
+            const Divider(height: 1, color: AppColors.border),
             Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: (property.mainImageUrl != null &&
-                            property.mainImageUrl!.isNotEmpty)
-                        ? Image.network(
-                            _getResolvedImageUrl(property.mainImageUrl,
-                                isProperty: true),
-                            width: 60,
-                            height: 60,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                Container(
-                                    width: 60,
-                                    height: 60,
-                                    color: kGrey100,
-                                    child: const Icon(Icons.error,
-                                        size: 20, color: kGrey)),
-                          )
-                        : Container(
-                            width: 60,
-                            height: 60,
-                            color: kGrey100,
-                            child:
-                                const Icon(Icons.home, size: 20, color: kGrey),
-                          ),
+                    borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+                    child: SizedBox(
+                      width: 60,
+                      height: 60,
+                      child: AppNetworkImage(
+                        imagePath: property.mainImageUrl,
+                        isProperty: true,
+                        width: 60,
+                        height: 60,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -133,39 +119,35 @@ class LeadCard extends StatelessWidget {
                           property.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.outfit(
-                            color: kBlack,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
+                          style: AppTextStyles.h4.copyWith(fontSize: 14),
                         ),
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            const Icon(Icons.location_on_outlined,
-                                size: 14, color: kGrey),
+                            const Icon(
+                              FeatherIcons.mapPin,
+                              size: 13,
+                              color: AppColors.textMuted,
+                            ),
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
                                 property.address,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.roboto(
-                                  color: kGrey,
-                                  fontSize: 12,
-                                ),
+                                style: AppTextStyles.bodySmall,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 5),
                         Text(
-                          '₦${_formatPrice(property.price)}',
-                          style: GoogleFonts.outfit(
-                            color: kPrimaryColor,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
+                          AppFormatters.formatCompactNaira(
+                            double.tryParse(
+                                    property.price.replaceAll(',', '')) ??
+                                0,
                           ),
+                          style: AppTextStyles.priceTag.copyWith(fontSize: 14),
                         ),
                       ],
                     ),
@@ -174,138 +156,48 @@ class LeadCard extends StatelessWidget {
               ),
             ),
           ],
-
-          const SizedBox(height: 8),
-
-          // Action Button
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: _buildActionButton(
-              'assets/icons/chat.svg',
-              'Chat',
-              onChatPressed,
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            child: InkWell(
+              onTap: onChatPressed,
+              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+              child: Container(
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.2),
+                    width: AppDimens.borderWidth,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      FeatherIcons.messageCircle,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Chat with Client',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.button.copyWith(
+                          fontSize: 13,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
-  }
-
-  Widget _buildActionButton(
-    String iconPath,
-    String label,
-    VoidCallback? onPressed,
-  ) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: kLightBlue,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SvgPicture.asset(
-              iconPath,
-              height: 18,
-              width: 18,
-              colorFilter: const ColorFilter.mode(
-                kPrimaryColor,
-                BlendMode.srcIn,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize10,
-                fontWeight: FontWeight.w500,
-                color: kPrimaryColor,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Helper method to resolve image URLs
-  String _getResolvedImageUrl(String? path, {bool isProperty = false}) {
-    if (path == null || path.isEmpty) return '';
-    if (path.startsWith('http')) return path;
-
-    // Remove trailing slash from base URL
-    final String baseUrl = kMainBaseUrl.endsWith('/')
-        ? kMainBaseUrl.substring(0, kMainBaseUrl.length - 1)
-        : kMainBaseUrl;
-
-    String finalPath = path;
-
-    // Handle property images specifically if they are just filenames
-    if (isProperty) {
-      if (!finalPath.contains('/') &&
-          !finalPath.startsWith('property_images/')) {
-        finalPath = 'property_images/$finalPath';
-      }
-    }
-
-    // Ensure it starts with storage/ if not already present
-    if (!finalPath.startsWith('storage/') &&
-        !finalPath.startsWith('/storage/')) {
-      finalPath =
-          'storage/${finalPath.startsWith('/') ? finalPath.substring(1) : finalPath}';
-    }
-
-    // Ensure single slash between base URL and path
-    if (finalPath.startsWith('/')) {
-      return '$baseUrl$finalPath';
-    } else {
-      return '$baseUrl/$finalPath';
-    }
-  }
-
-  ImageProvider _getImageProvider(String? path) {
-    if (path == null || path.isEmpty) {
-      return const AssetImage('assets/images/default_profile.jpg');
-    }
-
-    return NetworkImage(_getResolvedImageUrl(path));
-  }
-
-  // Helper method to format price in summarized format
-  static String _formatPrice(String price) {
-    try {
-      // Remove any commas and parse to double
-      final numericPrice = double.parse(price.replaceAll(',', ''));
-
-      if (numericPrice >= 1000000000) {
-        // Billions
-        final formatted = (numericPrice / 1000000000);
-        return formatted % 1 == 0
-            ? '${formatted.toInt()}B'
-            : '${formatted.toStringAsFixed(1)}B';
-      } else if (numericPrice >= 1000000) {
-        // Millions
-        final formatted = (numericPrice / 1000000);
-        return formatted % 1 == 0
-            ? '${formatted.toInt()}M'
-            : '${formatted.toStringAsFixed(1)}M';
-      } else if (numericPrice >= 1000) {
-        // Thousands
-        final formatted = (numericPrice / 1000);
-        return formatted % 1 == 0
-            ? '${formatted.toInt()}K'
-            : '${formatted.toStringAsFixed(1)}K';
-      } else {
-        // Less than 1000, show as is
-        return numericPrice.toStringAsFixed(0);
-      }
-    } catch (e) {
-      // If parsing fails, return original price
-      return price;
-    }
   }
 }

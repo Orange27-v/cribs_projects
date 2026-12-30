@@ -1,9 +1,12 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:cribs_agents/constants.dart';
 import 'package:cribs_agents/services/wallet_service.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
 
 class TransactionDetailsScreen extends StatefulWidget {
@@ -124,20 +127,9 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: PrimaryAppBar(
-        title: Text(
-          widget.transactionTitle ?? 'Transaction Details',
-          style: GoogleFonts.outfit(
-            color: kPrimaryColor,
-            fontWeight: FontWeight.w600,
-            fontSize: 18,
-          ),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: kPrimaryColor),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+      backgroundColor: AppColors.background,
+      appBar: AppHeaderBar(
+        title: widget.transactionTitle ?? 'Transaction Details',
       ),
       body: _buildBody(),
     );
@@ -230,10 +222,9 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                   // Amount
                   Text(
                     '${isCredit ? '+' : '-'} ${_formatCurrency(amount)}',
-                    style: GoogleFonts.outfit(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: kWhite,
+                    style: AppTextStyles.h1.copyWith(
+                      fontSize: 30,
+                      color: AppColors.textInverse,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -247,10 +238,9 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                     ),
                     child: Text(
                       _getTransactionTypeLabel(type),
-                      style: GoogleFonts.roboto(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: kWhite,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textInverse,
                       ),
                     ),
                   ),
@@ -268,11 +258,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                 children: [
                   Text(
                     'Transaction Details',
-                    style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: kBlack,
-                    ),
+                    style: AppTextStyles.h3.copyWith(fontSize: 16),
                   ),
                   const SizedBox(height: 16),
 
@@ -343,11 +329,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                 children: [
                   Text(
                     'Balance Impact',
-                    style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: kBlack,
-                    ),
+                    style: AppTextStyles.h3.copyWith(fontSize: 16),
                   ),
                   const SizedBox(height: 16),
                   _buildDetailRow(
@@ -385,10 +367,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
         children: [
           Text(
             label,
-            style: GoogleFonts.roboto(
-              fontSize: 14,
-              color: kGrey,
-            ),
+            style: AppTextStyles.bodyMedium,
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -398,10 +377,9 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                 Flexible(
                   child: Text(
                     value,
-                    style: GoogleFonts.roboto(
-                      fontSize: 14,
-                      fontWeight: isBold ? FontWeight.w600 : FontWeight.w500,
-                      color: valueColor ?? kBlack87,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      fontWeight: isBold ? FontWeight.w700 : FontWeight.w600,
+                      color: valueColor ?? AppColors.textPrimary,
                     ),
                     textAlign: TextAlign.right,
                     overflow: TextOverflow.ellipsis,
@@ -412,10 +390,10 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                   const SizedBox(width: 8),
                   GestureDetector(
                     onTap: onCopy,
-                    child: Icon(
-                      Icons.copy_rounded,
-                      size: 16,
-                      color: kGrey400,
+                    child: const Icon(
+                      FeatherIcons.copy,
+                      size: 15,
+                      color: AppColors.textMuted,
                     ),
                   ),
                 ],

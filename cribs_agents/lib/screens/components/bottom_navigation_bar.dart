@@ -1,14 +1,17 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:provider/provider.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/provider/agent_provider.dart';
 import 'package:cribs_agents/services/chat_service.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
-import '../../constants.dart';
+import 'package:cribs_agents/widgets/app_network_image.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+/// Clean flat Sendalli-styled bottom navigation bar using [FeatherIcons].
 class CustomBottomNavigationBar extends StatelessWidget {
   final int currentIndex;
-  final Function(int) onTap;
+  final ValueChanged<int> onTap;
 
   const CustomBottomNavigationBar({
     super.key,
@@ -20,25 +23,28 @@ class CustomBottomNavigationBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: kWhite,
-        border: Border(top: BorderSide(color: Colors.black12, width: 1)),
+        color: AppColors.surface,
+        border: Border(
+          top: BorderSide(
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
+          ),
+        ),
       ),
       child: SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 12),
+          padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
             children: [
               Expanded(
                 child: _buildNavItem(
-                  context: context,
-                  icon: SvgPicture.asset(
-                    'assets/icons/map-square.svg',
-                    width: 20,
-                    height: 20,
-                    colorFilter: ColorFilter.mode(
-                      currentIndex == 0 ? kPrimaryColor : Colors.grey,
-                      BlendMode.srcIn,
-                    ),
+                  icon: Icon(
+                    FeatherIcons.map,
+                    size: 21,
+                    color: currentIndex == 0
+                        ? AppColors.primary
+                        : AppColors.textMuted,
                   ),
                   label: 'Home',
                   index: 0,
@@ -46,15 +52,12 @@ class CustomBottomNavigationBar extends StatelessWidget {
               ),
               Expanded(
                 child: _buildNavItem(
-                  context: context,
-                  icon: SvgPicture.asset(
-                    'assets/icons/group.svg',
-                    width: 20,
-                    height: 20,
-                    colorFilter: ColorFilter.mode(
-                      currentIndex == 1 ? kPrimaryColor : Colors.grey,
-                      BlendMode.srcIn,
-                    ),
+                  icon: Icon(
+                    FeatherIcons.users,
+                    size: 21,
+                    color: currentIndex == 1
+                        ? AppColors.primary
+                        : AppColors.textMuted,
                   ),
                   label: 'Leads',
                   index: 1,
@@ -62,15 +65,12 @@ class CustomBottomNavigationBar extends StatelessWidget {
               ),
               Expanded(
                 child: _buildNavItem(
-                  context: context,
-                  icon: SvgPicture.asset(
-                    'assets/icons/house.svg',
-                    width: 20,
-                    height: 20,
-                    colorFilter: ColorFilter.mode(
-                      currentIndex == 2 ? kPrimaryColor : Colors.grey,
-                      BlendMode.srcIn,
-                    ),
+                  icon: Icon(
+                    FeatherIcons.home,
+                    size: 21,
+                    color: currentIndex == 2
+                        ? AppColors.primary
+                        : AppColors.textMuted,
                   ),
                   label: 'Properties',
                   index: 2,
@@ -78,12 +78,9 @@ class CustomBottomNavigationBar extends StatelessWidget {
               ),
               Expanded(
                 child: _buildNavItem(
-                  context: context,
                   icon: Consumer<AgentProvider>(
-                    builder: (context, agentProvider, child) {
-                      final agent = agentProvider.agent;
-                      final agentId = agent?.agentId;
-
+                    builder: (context, agentProvider, _) {
+                      final agentId = agentProvider.agent?.agentId;
                       return StreamBuilder<int>(
                         stream: agentId != null
                             ? ChatService()
@@ -93,14 +90,12 @@ class CustomBottomNavigationBar extends StatelessWidget {
                         builder: (context, snapshot) {
                           final unreadCount = snapshot.data ?? 0;
                           return _buildIconWithBadge(
-                            icon: SvgPicture.asset(
-                              'assets/icons/chat.svg',
-                              width: 20,
-                              height: 20,
-                              colorFilter: ColorFilter.mode(
-                                currentIndex == 3 ? kPrimaryColor : Colors.grey,
-                                BlendMode.srcIn,
-                              ),
+                            icon: Icon(
+                              FeatherIcons.messageCircle,
+                              size: 20,
+                              color: currentIndex == 3
+                                  ? AppColors.primary
+                                  : AppColors.textMuted,
                             ),
                             badgeCount: unreadCount,
                           );
@@ -114,27 +109,27 @@ class CustomBottomNavigationBar extends StatelessWidget {
               ),
               Expanded(
                 child: _buildNavItem(
-                  context: context,
                   icon: Consumer<AgentProvider>(
-                    builder: (context, agentProvider, child) {
-                      final agent = agentProvider.agent;
-                      final profileImageUrl = agent?.profilePictureUrl;
-
+                    builder: (context, agentProvider, _) {
+                      final profileImageUrl =
+                          agentProvider.agent?.profilePictureUrl;
                       return Container(
-                        width: 28,
-                        height: 28,
+                        width: 26,
+                        height: 26,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          image: DecorationImage(
-                            image: getResolvedImageProvider(profileImageUrl),
-                            fit: BoxFit.cover,
-                          ),
                           border: Border.all(
                             color: currentIndex == 4
-                                ? kPrimaryColor
-                                : Colors.transparent,
-                            width: 2,
+                                ? AppColors.primary
+                                : AppColors.border,
+                            width: currentIndex == 4 ? 2.0 : 0.5,
                           ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: AppNetworkImage.avatar(
+                          imagePath: profileImageUrl,
+                          width: 26,
+                          height: 26,
                         ),
                       );
                     },
@@ -160,24 +155,23 @@ class CustomBottomNavigationBar extends StatelessWidget {
         icon,
         if (badgeCount > 0)
           Positioned(
-            right: -6,
-            top: -6,
+            right: -7,
+            top: -5,
             child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: const BoxDecoration(
-                color: Colors.green,
-                shape: BoxShape.circle,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+              decoration: BoxDecoration(
+                color: AppColors.success,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.surface, width: 1.5),
               ),
-              constraints: const BoxConstraints(
-                minWidth: 16,
-                minHeight: 16,
-              ),
+              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
               child: Text(
-                badgeCount > 99 ? '99+' : badgeCount.toString(),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 8,
-                  fontWeight: FontWeight.bold,
+                badgeCount > 99 ? '99+' : '$badgeCount',
+                style: AppTextStyles.caption.copyWith(
+                  color: AppColors.textInverse,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.0,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -188,7 +182,6 @@ class CustomBottomNavigationBar extends StatelessWidget {
   }
 
   Widget _buildNavItem({
-    required BuildContext context,
     required Widget icon,
     required String label,
     required int index,
@@ -201,13 +194,15 @@ class CustomBottomNavigationBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           icon,
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Text(
             label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: isSelected ? kPrimaryColor : Colors.grey,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.caption.copyWith(
+              fontSize: 10.5,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+              color: isSelected ? AppColors.primary : AppColors.textMuted,
             ),
           ),
         ],

@@ -1,6 +1,8 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
 import 'package:intl/intl.dart';
 
 class BalanceCard extends StatelessWidget {
@@ -26,21 +28,10 @@ class BalanceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [kPrimaryColor, Color(0xFF1E3A5F)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [
-          BoxShadow(
-            color: kPrimaryColor.withValues(alpha: 0.3),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,62 +41,62 @@ class BalanceCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: kWhite.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
+                  color: AppColors.textInverse.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(AppDimens.radius),
                 ),
                 child: const Icon(
-                  Icons.account_balance_wallet_rounded,
-                  color: kWhite,
-                  size: 24,
+                  FeatherIcons.creditCard,
+                  color: AppColors.textInverse,
+                  size: 20,
                 ),
               ),
               const SizedBox(width: 12),
-              Text(
-                'Available Balance',
-                style: GoogleFonts.roboto(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: kWhite.withValues(alpha: 0.9),
+              Expanded(
+                child: Text(
+                  'Available Balance',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textInverse.withValues(alpha: 0.9),
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Text(
             _formatCurrency(availableBalance),
-            style: GoogleFonts.roboto(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: kWhite,
-              letterSpacing: -0.2,
+            style: AppTextStyles.h1.copyWith(
+              fontSize: 26,
+              color: AppColors.textInverse,
+              letterSpacing: -0.3,
             ),
           ),
           if (pendingBalance > 0) ...[
             const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: Colors.orange.shade400.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: Colors.orange.shade300.withValues(alpha: 0.5),
-                ),
+                color: AppColors.textInverse.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.access_time_rounded,
-                    size: 14,
-                    color: Colors.orange.shade100,
+                  const Icon(
+                    FeatherIcons.clock,
+                    size: 13,
+                    color: AppColors.textInverse,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    '${_formatCurrency(pendingBalance)} pending',
-                    style: GoogleFonts.roboto(
-                      fontSize: 12,
-                      color: Colors.orange.shade50,
-                      fontWeight: FontWeight.w500,
+                  Flexible(
+                    child: Text(
+                      '${_formatCurrency(pendingBalance)} pending',
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textInverse,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],

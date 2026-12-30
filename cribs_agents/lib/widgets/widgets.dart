@@ -1,10 +1,17 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../constants.dart';
+import '../core/constants/app_colors.dart';
+import '../core/constants/app_dimens.dart';
+import '../core/constants/app_text_styles.dart';
+import '../core/utils/formatters.dart';
+import 'app_header_bar.dart';
+import 'full_screen_image_viewer.dart';
+import 'settings_kit.dart';
 
 class CircleImageContainer extends StatelessWidget {
   final String imagePath;
@@ -54,41 +61,52 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: kSizedBoxH48,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: double.infinity,
+        minHeight: AppDimens.buttonHeight,
+      ),
       child: ElevatedButton(
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: backgroundColor ?? kPrimaryColor,
-          shape: const RoundedRectangleBorder(
-            borderRadius: kRadius32,
+          backgroundColor: backgroundColor ?? AppColors.primary,
+          foregroundColor: AppColors.textInverse,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
           ),
-          elevation: kSizedBoxH2,
-          padding: kPaddingZero,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
         ),
         child: isLoading
             ? const CustomLoadingIndicator(
-                size: 24.0,
-                strokeWidth: 2.5,
-                color: kWhite,
+                size: 22.0,
+                strokeWidth: 2.2,
+                color: AppColors.textInverse,
                 backgroundColor: Colors.transparent,
               )
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    text,
-                    style: GoogleFonts.roboto(
-                      fontSize: kFontSize14,
-                      fontWeight: FontWeight.w500,
-                      color: kWhite,
+                  Flexible(
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.button.copyWith(
+                        color: AppColors.textInverse,
+                      ),
                     ),
                   ),
                   if (icon != null) ...[
-                    const SizedBox(width: kSizedBoxW10),
-                    icon!,
+                    const SizedBox(width: 8),
+                    IconTheme(
+                      data: const IconThemeData(
+                        color: AppColors.textInverse,
+                        size: 18,
+                      ),
+                      child: icon!,
+                    ),
                   ],
                 ],
               ),
@@ -171,6 +189,7 @@ class OutlinedActionButton extends StatelessWidget {
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (iconWidget != null) ...[
             iconWidget!,
@@ -179,11 +198,15 @@ class OutlinedActionButton extends StatelessWidget {
             Icon(icon, color: textColor ?? kPrimaryColor, size: kIconSize20),
             const SizedBox(width: kSizedBoxW8),
           ],
-          Text(
-            text,
-            style: GoogleFonts.roboto(
-              color: textColor ?? kPrimaryColor,
-              fontWeight: FontWeight.w500,
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.button.copyWith(
+                color: textColor ?? AppColors.primary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -235,26 +258,25 @@ class AgreementCheckbox extends StatelessWidget {
             onTap: onTap,
             child: RichText(
               text: TextSpan(
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize14,
-                  color: kBlack87,
-                  height: kSizedBoxH1_4, // Assuming kSizedBoxH1_4 is 1.4
+                style: AppTextStyles.bodyMedium.copyWith(
+                  color: AppColors.textPrimary,
+                  height: 1.4,
                 ),
                 children: [
                   const TextSpan(text: 'I have read and agree to the '),
                   TextSpan(
                     text: termsText,
-                    style: GoogleFonts.roboto(
-                      color: kPrimaryColor,
-                      fontWeight: FontWeight.w500,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const TextSpan(text: ' and '),
                   TextSpan(
                     text: privacyText,
-                    style: GoogleFonts.roboto(
-                      color: kPrimaryColor,
-                      fontWeight: FontWeight.w500,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -313,7 +335,7 @@ class AuthTopBar extends StatelessWidget {
 }
 
 class AuthHeader extends StatelessWidget {
-  final String? title; // Added optional title parameter
+  final String? title;
   const AuthHeader({super.key, this.title});
 
   @override
@@ -322,23 +344,23 @@ class AuthHeader extends StatelessWidget {
       children: [
         Image.asset(
           'assets/images/cribs_agents_logo_dark.png',
-          height: kSizedBoxH150,
+          height: 80,
+          fit: BoxFit.contain,
         ),
-        const SizedBox(height: kSizedBoxH0),
+        const SizedBox(height: kSizedBoxH8),
         Image.asset(
           'assets/images/avatar_person.png',
           height: kSizedBoxH50,
           width: kSizedBoxW50,
         ),
-        const SizedBox(height: kSizedBoxH30),
-        if (title != null) // Conditionally display title
+        const SizedBox(height: kSizedBoxH20),
+        if (title != null)
           Text(
             title!,
-            style:
-                kAuthHeaderTitleStyle, // Assuming this style is defined in constants.dart
+            textAlign: TextAlign.center,
+            style: kAuthHeaderTitleStyle,
           ),
-        if (title != null)
-          const SizedBox(height: kSizedBoxH20), // Spacing after title
+        if (title != null) const SizedBox(height: kSizedBoxH8),
       ],
     );
   }
@@ -392,10 +414,11 @@ class CustomTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveFillColor = fillColor ?? AppColors.surface;
     return TextFormField(
       controller: controller,
       readOnly: readOnly,
-      onTap: onTap, // Use the nullable onTap
+      onTap: onTap,
       keyboardType: keyboardType,
       initialValue: initialValue,
       validator: validator,
@@ -405,33 +428,55 @@ class CustomTextField extends StatelessWidget {
       inputFormatters: inputFormatters,
       enabled: enabled,
       onChanged: onChanged,
+      style: AppTextStyles.bodyLarge.copyWith(color: AppColors.textPrimary),
       decoration: InputDecoration(
         hintText: hintText,
         labelText: labelText,
-        border: const OutlineInputBorder(
-          borderRadius: kRadius8,
+        hintStyle: AppTextStyles.bodyMedium.copyWith(color: AppColors.textMuted),
+        labelStyle: AppTextStyles.bodyMedium,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
+          ),
         ),
-        enabledBorder: const OutlineInputBorder(
-          borderRadius: kRadius8,
-          borderSide: BorderSide(color: kGrey300, width: kStrokeWidth1_5),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
+          ),
         ),
-        focusedBorder: const OutlineInputBorder(
-          borderRadius: kRadius8,
-          borderSide: BorderSide(color: kPrimaryColor, width: kStrokeWidth2),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.primary,
+            width: 1.5,
+          ),
         ),
-        errorBorder: const OutlineInputBorder(
-          borderRadius: kRadius8,
-          borderSide: BorderSide(color: kRed, width: kStrokeWidth1_5),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.danger,
+            width: AppDimens.borderWidthMedium,
+          ),
         ),
-        focusedErrorBorder: const OutlineInputBorder(
-          borderRadius: kRadius8,
-          borderSide: BorderSide(color: kRed, width: kStrokeWidth2),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.danger,
+            width: 1.5,
+          ),
         ),
-        contentPadding: kPaddingAll16,
-        prefixIcon: prefixIcon != null ? Icon(prefixIcon) : null,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        prefixIcon: prefixIcon != null
+            ? Icon(prefixIcon, size: 18, color: AppColors.textSecondary)
+            : null,
         suffixIcon: suffixIcon,
-        filled: filled,
-        fillColor: fillColor,
+        filled: true,
+        fillColor: effectiveFillColor,
       ),
     );
   }
@@ -535,51 +580,49 @@ class OtpTextField extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final ValueChanged<String> onChanged;
-  const OtpTextField(
-      {super.key,
-      required this.controller,
-      required this.focusNode,
-      required this.onChanged});
+  const OtpTextField({
+    super.key,
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: kPaddingH10,
-      width: kSizedBoxW50,
-      height: kSizedBoxH50,
-      decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(kSizedBoxW5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: kBlurRadius6,
-            offset: kOffset02,
+    final screenW = MediaQuery.sizeOf(context).width;
+    final boxSide = (screenW * 0.13).clamp(46.0, 60.0);
+
+    return SizedBox(
+      width: boxSide,
+      height: boxSide,
+      child: Container(
+        decoration: BoxDecoration(
+          color: kWhite,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border, width: 1.0),
+        ),
+        child: Center(
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textAlign: TextAlign.center,
+            maxLength: 1,
+            style: GoogleFonts.urbanist(
+              fontSize: kFontSize22,
+              fontWeight: FontWeight.w700,
+              color: kBlack87,
+            ),
+            decoration: const InputDecoration(
+              counterText: '',
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+              isDense: true,
+              filled: false,
+            ),
+            onChanged: onChanged,
           ),
-        ],
-        border: Border.all(color: Colors.black12, width: kStrokeWidth1_5),
-      ),
-      child: Center(
-        child: TextField(
-          controller: controller,
-          focusNode: focusNode,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          textAlign: TextAlign.center,
-          maxLength: 1,
-          style: GoogleFonts.roboto(
-            fontSize: kFontSize22,
-            fontWeight: FontWeight.w500,
-            letterSpacing: kSizedBoxH1,
-            color: kBlack87,
-          ),
-          decoration: const InputDecoration(
-            counterText: '',
-            border: InputBorder.none,
-            contentPadding: kPaddingOnlyBottom2,
-            filled: false,
-          ),
-          onChanged: onChanged,
         ),
       ),
     );
@@ -662,18 +705,18 @@ class VerifiedBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SvgPicture.asset(
-            'assets/icons/success.svg',
-            height: kIconSize16,
-            width: kIconSize16,
+          Icon(
+            FeatherIcons.checkCircle,
+            size: kIconSize14,
+            color: Colors.green.shade700,
           ),
           const SizedBox(width: kSizedBoxW4),
           Text(
             'Verified',
-            style: GoogleFonts.roboto(
+            style: GoogleFonts.urbanist(
               color: Colors.green.shade700,
-              fontSize: kFontSize8,
-              fontWeight: FontWeight.w500,
+              fontSize: kFontSize10,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -682,8 +725,7 @@ class VerifiedBadge extends StatelessWidget {
   }
 }
 
-/// Custom loading indicator with primary color and white background
-/// Use this instead of CircularProgressIndicator for consistent branding
+/// Clean circular loading indicator without surrounding container padding or shadows.
 class CustomLoadingIndicator extends StatelessWidget {
   final double size;
   final double strokeWidth;
@@ -692,32 +734,26 @@ class CustomLoadingIndicator extends StatelessWidget {
 
   const CustomLoadingIndicator({
     super.key,
-    this.size = 40.0,
-    this.strokeWidth = 4.0,
+    this.size = 28.0,
+    this.strokeWidth = 2.8,
     this.color,
     this.backgroundColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final Color resolvedColor = color ?? AppColors.primary;
+    final Color trackColor =
+        backgroundColor ?? resolvedColor.withValues(alpha: 0.16);
+
+    return SizedBox(
       width: size,
       height: size,
-      padding: const EdgeInsets.all(8.0),
-      decoration: BoxDecoration(
-        color: backgroundColor ?? kWhite,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
       child: CircularProgressIndicator(
         strokeWidth: strokeWidth,
-        valueColor: AlwaysStoppedAnimation<Color>(color ?? kPrimaryColor),
+        strokeCap: StrokeCap.round,
+        color: resolvedColor,
+        backgroundColor: trackColor,
       ),
     );
   }
@@ -746,30 +782,26 @@ class LoadingDialog extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
             decoration: BoxDecoration(
-              color: kWhite,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
-                  blurRadius: 15,
-                  offset: const Offset(0, 5),
-                ),
-              ],
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppDimens.radius),
+              border: Border.all(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const CustomLoadingIndicator(
-                  size: 50,
-                  strokeWidth: 4,
+                  size: 44,
+                  strokeWidth: 3.5,
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 Text(
                   message,
-                  style: GoogleFonts.roboto(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: kBlack87,
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -831,19 +863,18 @@ class ViewAgentProfileButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              SvgPicture.asset(
-                'assets/icons/profile_user.svg',
-                height: kIconSize20,
-                width: kIconSize20,
-                colorFilter: const ColorFilter.mode(kWhite, BlendMode.srcIn),
+              const Icon(
+                FeatherIcons.user,
+                size: kIconSize20,
+                color: kWhite,
               ),
               const SizedBox(width: kSizedBoxW8),
               Text(
                 kViewAgentProfileText,
-                style: GoogleFonts.roboto(
+                style: GoogleFonts.urbanist(
                   color: kWhite,
                   fontSize: kFontSize14,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -859,7 +890,6 @@ class _AnimatedFloatingActionButtonState
     with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<double> _scaleAnimation;
-  bool _isPressed = false;
 
   @override
   void initState() {
@@ -885,21 +915,18 @@ class _AnimatedFloatingActionButtonState
 
   void _handleTapDown(TapDownDetails details) {
     if (!widget.isLoading) {
-      setState(() => _isPressed = true);
       _animationController.forward();
     }
   }
 
   void _handleTapUp(TapUpDetails details) {
     if (!widget.isLoading) {
-      setState(() => _isPressed = false);
       _animationController.reverse();
     }
   }
 
   void _handleTapCancel() {
     if (!widget.isLoading) {
-      setState(() => _isPressed = false);
       _animationController.reverse();
     }
   }
@@ -915,11 +942,10 @@ class _AnimatedFloatingActionButtonState
     }
 
     if (widget.customSvgPath != null) {
-      return SvgPicture.asset(
-        widget.customSvgPath!,
-        height: kSizedBoxH20,
-        width: kSizedBoxW20,
-        colorFilter: const ColorFilter.mode(kWhite, BlendMode.srcIn),
+      return Icon(
+        featherIconForAssetPath(widget.customSvgPath!),
+        color: kWhite,
+        size: kIconSize20,
       );
     }
 
@@ -931,12 +957,10 @@ class _AnimatedFloatingActionButtonState
       );
     }
 
-    // Default SVG icon
-    return SvgPicture.asset(
-      kMapSearchIconPath,
-      height: kSizedBoxH20,
-      width: kSizedBoxW20,
-      colorFilter: const ColorFilter.mode(kWhite, BlendMode.srcIn),
+    return const Icon(
+      FeatherIcons.search,
+      color: kWhite,
+      size: kIconSize20,
     );
   }
 
@@ -961,58 +985,46 @@ class _AnimatedFloatingActionButtonState
               onTapUp: _handleTapUp,
               onTapCancel: _handleTapCancel,
               onTap: widget.isLoading ? null : widget.onPressed,
-              child: AnimatedContainer(
-                duration: kDuration200ms,
-                width: double.infinity,
-                height: kSizedBoxH48,
-                decoration: BoxDecoration(
-                  color: widget.isLoading
-                      ? kPrimaryColor.withValues(alpha: 0.8)
-                      : kPrimaryColor,
-                  borderRadius: kRadius28,
-                  boxShadow: [
-                    BoxShadow(
-                      color: kPrimaryColor.withValues(
-                          alpha: _isPressed ? 0.2 : 0.3),
-                      blurRadius: _isPressed ? kBlurRadius4 : kBlurRadius8,
-                      offset: _isPressed ? kOffset02 : kOffset04,
-                      spreadRadius: _isPressed ? 0 : kSizedBoxH1,
+                  child: AnimatedContainer(
+                    duration: kDuration200ms,
+                    width: double.infinity,
+                    height: AppDimens.buttonHeight,
+                    decoration: BoxDecoration(
+                      color: widget.isLoading
+                          ? AppColors.primary.withValues(alpha: 0.85)
+                          : AppColors.primary,
+                      borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                     ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: kRadius28,
-                    onTap: widget.isLoading ? null : widget.onPressed,
-                    splashColor: kWhiteOpacity01,
-                    highlightColor: kWhiteOpacity005,
-                    child: Container(
-                      padding: kPaddingH16V8,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _buildIcon(),
-                          const SizedBox(width: kSizedBoxW12),
-                          Flexible(
-                            child: Text(
-                              _getButtonText(),
-                              style: GoogleFonts.roboto(
-                                color: kWhite,
-                                fontSize: kFontSize14,
-                                fontWeight: FontWeight.w500,
-                                letterSpacing: 0.5,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                        onTap: widget.isLoading ? null : widget.onPressed,
+                        splashColor: kWhiteOpacity01,
+                        highlightColor: kWhiteOpacity005,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _buildIcon(),
+                              const SizedBox(width: 10),
+                              Flexible(
+                                child: Text(
+                                  _getButtonText(),
+                                  style: AppTextStyles.button.copyWith(
+                                    color: AppColors.textInverse,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
             ),
           );
         },
@@ -1075,40 +1087,32 @@ class PrimaryAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveBackgroundColor = backgroundColor ?? kWhite;
-    final effectiveForegroundColor = foregroundColor ?? kPrimaryColor;
+    final effectiveBackgroundColor = backgroundColor ?? AppColors.surface;
+    final effectiveForegroundColor = foregroundColor ?? AppColors.textPrimary;
 
-    return AppBar(
-      backgroundColor: effectiveBackgroundColor,
-      foregroundColor: effectiveForegroundColor,
-      elevation: elevation,
-      scrolledUnderElevation:
-          elevation > 0 ? elevation + kSizedBoxH2 : kSizedBoxH0,
-      centerTitle: centerTitle,
-      title: title != null
+    return AppHeaderBar(
+      titleWidget: title != null
           ? DefaultTextStyle(
-              style: GoogleFonts.roboto(
+              style: AppTextStyles.headerTitle.copyWith(
                 color: effectiveForegroundColor,
-                fontWeight: FontWeight.bold,
-                fontSize: kFontSize18,
+                fontSize: 19,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               child: title!,
             )
           : null,
       leading: leading,
+      showBack: leading == null,
+      leadingIcon: FeatherIcons.arrowLeft,
+      centerTitle: centerTitle,
+      backgroundColor: effectiveBackgroundColor,
       actions: actions,
-      iconTheme: IconThemeData(color: effectiveForegroundColor),
-      systemOverlayStyle: systemOverlayStyle ??
-          SystemUiOverlayStyle(
-            statusBarColor: effectiveBackgroundColor,
-            statusBarIconBrightness: Brightness.dark, // For light backgrounds
-            statusBarBrightness: Brightness.light, // For iOS
-          ),
     );
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => const Size.fromHeight(58.0);
 }
 
 /// Helper function to convert exceptions to user-friendly messages
@@ -1210,7 +1214,7 @@ class NetworkErrorWidget extends StatelessWidget {
 
     return Center(
       child: Padding(
-        padding: kPaddingAll24,
+        padding: const EdgeInsets.all(24),
         child: CardContainer(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1218,46 +1222,41 @@ class NetworkErrorWidget extends StatelessWidget {
             children: [
               Container(
                 decoration: BoxDecoration(
-                  color: kCircleBg.withValues(alpha: 0.8),
+                  color: AppColors.primaryLight,
                   shape: BoxShape.circle,
-                  boxShadow: kCircleBoxShadow,
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
                 ),
-                padding: kPaddingAll32,
+                padding: const EdgeInsets.all(20),
                 child: Icon(
-                  icon ?? Icons.wifi_off_rounded,
-                  size: kSize60,
-                  color: kGrey500,
+                  icon ?? FeatherIcons.wifiOff,
+                  size: 36,
+                  color: AppColors.primary,
                 ),
               ),
-              const SizedBox(height: kSizedBoxH24),
+              const SizedBox(height: 16),
               if (title != null) ...[
                 Text(
                   title!,
-                  style: GoogleFonts.roboto(
-                    fontSize: kFontSize18,
-                    fontWeight: FontWeight.bold,
-                    color: kDarkTextColor,
-                  ),
+                  style: AppTextStyles.h3.copyWith(fontSize: 17),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: kSizedBoxH12),
+                const SizedBox(height: 8),
               ],
               Text(
                 displayMessage,
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize14,
-                  color: kGrey600,
-                  height: 1.5,
-                ),
+                style: AppTextStyles.bodyMedium.copyWith(height: 1.5),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: kSizedBoxH32),
+              const SizedBox(height: 20),
               OutlinedActionButton(
-                text: 'Pull down to refresh',
-                icon: Icons.refresh,
+                text: 'Retry',
+                icon: FeatherIcons.refreshCw,
                 onPressed: onRefresh,
-                borderColor: kPrimaryColor,
-                textColor: kPrimaryColor,
+                borderColor: AppColors.primary,
+                textColor: AppColors.primary,
               ),
             ],
           ),
@@ -1308,11 +1307,11 @@ class OptionTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            SvgPicture.asset(svgPath,
-                colorFilter: ColorFilter.mode(
-                    onTap != null ? kPrimaryColor : kGrey, BlendMode.srcIn),
-                width: kSize24,
-                height: kSize24),
+            Icon(
+              featherIconForAssetPath(svgPath),
+              color: onTap != null ? kPrimaryColor : kGrey,
+              size: 20,
+            ),
             const SizedBox(width: kSizedBoxW12),
             Expanded(
               child: Column(
@@ -1321,8 +1320,8 @@ class OptionTile extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: GoogleFonts.roboto(
-                      fontWeight: FontWeight.w500,
+                    style: GoogleFonts.urbanist(
+                      fontWeight: FontWeight.w600,
                       fontSize: kFontSize14,
                       color: onTap != null ? kBlack : kGrey,
                     ),
@@ -1330,7 +1329,7 @@ class OptionTile extends StatelessWidget {
                   if (subtitle != null)
                     Text(
                       subtitle!,
-                      style: GoogleFonts.roboto(
+                      style: GoogleFonts.urbanist(
                         fontSize: kFontSize12,
                         color: kGrey,
                       ),
@@ -1339,12 +1338,11 @@ class OptionTile extends StatelessWidget {
               ),
             ),
             trailing ??
-                SvgPicture.asset('assets/icons/arrow_forward_ios.svg',
-                    colorFilter: ColorFilter.mode(
-                        onTap != null ? kGrey : kGrey.withValues(alpha: 0.5),
-                        BlendMode.srcIn),
-                    width: kIconSize16,
-                    height: kIconSize16),
+                Icon(
+                  FeatherIcons.chevronRight,
+                  color: onTap != null ? kGrey : kGrey.withValues(alpha: 0.5),
+                  size: 18,
+                ),
           ],
         ),
       ),
@@ -1494,7 +1492,31 @@ class CustomRefreshIndicator extends StatelessWidget {
   }
 }
 
-// CustomLoadingSpinner was removed in favor of CustomLoadingIndicator above.
+/// Alias for [CustomLoadingIndicator] kept for backwards compatibility.
+class CustomLoadingSpinner extends StatelessWidget {
+  final Color? color;
+  final double? size;
+  final double? strokeWidth;
+  final Color? backgroundColor;
+
+  const CustomLoadingSpinner({
+    super.key,
+    this.color,
+    this.size,
+    this.strokeWidth,
+    this.backgroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomLoadingIndicator(
+      size: size ?? 28.0,
+      strokeWidth: strokeWidth ?? 2.8,
+      color: color,
+      backgroundColor: backgroundColor,
+    );
+  }
+}
 
 // --- Custom Bottom Sheet Widget ---
 /// A reusable bottom sheet widget with consistent styling
@@ -1650,18 +1672,15 @@ class SectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: margin,
-      padding: padding ?? kPaddingAll12,
+      padding: padding ?? const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: backgroundColor ?? kWhite,
-        borderRadius: borderRadius ?? kRadius12,
-        boxShadow: boxShadow ??
-            [
-              BoxShadow(
-                color: kBlack.withValues(alpha: 0.08),
-                blurRadius: kBlurRadius8,
-                offset: kOffset02,
-              ),
-            ],
+        color: backgroundColor ?? AppColors.surface,
+        borderRadius: borderRadius ?? BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
+        boxShadow: boxShadow,
       ),
       child: child,
     );
@@ -1690,10 +1709,14 @@ class ListItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final container = Container(
       margin: margin ?? const EdgeInsets.only(bottom: 12),
-      padding: padding ?? kPaddingAll16,
+      padding: padding ?? const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: backgroundColor ?? kWhite,
-        borderRadius: kRadius12,
+        color: backgroundColor ?? AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: child,
     );
@@ -1701,7 +1724,7 @@ class ListItemCard extends StatelessWidget {
     if (onTap != null) {
       return InkWell(
         onTap: onTap,
-        borderRadius: kRadius12,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
         child: container,
       );
     }
@@ -1710,8 +1733,7 @@ class ListItemCard extends StatelessWidget {
   }
 }
 
-/// 3. CircularIconButton - Circular button with icon
-/// Used for floating action buttons and icon buttons
+/// 3. CircularIconButton - Circular button with hairline border
 class CircularIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onPressed;
@@ -1735,18 +1757,23 @@ class CircularIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: backgroundColor ?? kWhite,
-      shape: const CircleBorder(),
-      elevation: elevation ?? 3,
+      color: backgroundColor ?? AppColors.surface,
+      shape: const CircleBorder(
+        side: BorderSide(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
+      ),
+      elevation: 0,
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onPressed,
         child: Padding(
-          padding: EdgeInsets.all(padding ?? 5),
+          padding: EdgeInsets.all(padding ?? 7),
           child: Icon(
             icon,
-            color: iconColor ?? kPrimaryColor,
-            size: iconSize ?? kIconSize18,
+            color: iconColor ?? AppColors.primary,
+            size: iconSize ?? 18,
           ),
         ),
       ),
@@ -1773,18 +1800,18 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: padding ?? kPaddingOnlyLeft16Bottom8,
+      padding: padding ?? const EdgeInsets.only(left: 4, bottom: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             title.toUpperCase(),
             style: textStyle ??
-                GoogleFonts.roboto(
-                  fontSize: kFontSize12,
-                  fontWeight: FontWeight.w500,
-                  color: kGrey600,
-                  letterSpacing: 1.2,
+                AppTextStyles.caption.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                  letterSpacing: 0.7,
                 ),
           ),
           if (trailing != null) trailing!,
@@ -1939,10 +1966,10 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: padding ?? kPaddingH12V6,
+      padding: padding ?? const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: backgroundColor ?? kPrimaryColorOpacity01,
-        borderRadius: borderRadius ?? kRadius16,
+        color: backgroundColor ?? AppColors.primaryLight,
+        borderRadius: borderRadius ?? BorderRadius.circular(AppDimens.radiusPill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1950,17 +1977,16 @@ class StatusChip extends StatelessWidget {
           if (icon != null) ...[
             Icon(
               icon,
-              size: kIconSize12,
-              color: textColor ?? kPrimaryColor,
+              size: 12,
+              color: textColor ?? AppColors.primary,
             ),
             const SizedBox(width: 4),
           ],
           Text(
             label,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize10,
-              fontWeight: FontWeight.w500,
-              color: textColor ?? kPrimaryColor,
+            style: AppTextStyles.caption.copyWith(
+              fontWeight: FontWeight.w700,
+              color: textColor ?? AppColors.primary,
             ),
           ),
         ],
@@ -1970,7 +1996,6 @@ class StatusChip extends StatelessWidget {
 }
 
 /// 9. SettingsListTile - Consistent settings list item
-/// Used for settings and profile menu items
 class SettingsListTile extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -1995,38 +2020,34 @@ class SettingsListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: Container(
-        padding: kPaddingAll8,
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: iconBackgroundColor ?? kPrimaryColorOpacity01,
-          borderRadius: kRadius8,
+          color: iconBackgroundColor ?? AppColors.primaryLight,
+          borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
         ),
         child: Icon(
           icon,
-          color: iconColor ?? kPrimaryColor,
-          size: kIconSize20,
+          color: iconColor ?? AppColors.primary,
+          size: 20,
         ),
       ),
       title: Text(
         title,
-        style: GoogleFonts.roboto(
-          fontSize: kFontSize14,
-          fontWeight: FontWeight.w500,
-          color: kBlack87,
+        style: AppTextStyles.bodyLarge.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
         ),
       ),
       subtitle: subtitle != null
           ? Text(
               subtitle!,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize12,
-                color: kBlack54,
-              ),
+              style: AppTextStyles.bodySmall,
             )
           : null,
       trailing: trailing ??
           const Icon(
-            Icons.chevron_right,
-            color: kGrey400,
+            FeatherIcons.chevronRight,
+            color: AppColors.textMuted,
           ),
       onTap: onTap,
     );
@@ -2034,7 +2055,6 @@ class SettingsListTile extends StatelessWidget {
 }
 
 /// 10. InfoRow - Icon + text row pattern
-/// Used for displaying information with icons
 class InfoRow extends StatelessWidget {
   final IconData icon;
   final String text;
@@ -2065,17 +2085,16 @@ class InfoRow extends StatelessWidget {
       children: [
         Icon(
           icon,
-          size: iconSize ?? kIconSize16,
-          color: iconColor ?? kGrey,
+          size: iconSize ?? 15,
+          color: iconColor ?? AppColors.textMuted,
         ),
         SizedBox(width: spacing ?? 5),
         Flexible(
           child: Text(
             text,
             style: textStyle ??
-                GoogleFonts.roboto(
-                  fontSize: kFontSize12,
-                  color: textColor ?? kBlack54,
+                AppTextStyles.bodySmall.copyWith(
+                  color: textColor ?? AppColors.textSecondary,
                 ),
             overflow: TextOverflow.ellipsis,
           ),
@@ -2101,16 +2120,9 @@ class TransactionListItem extends StatelessWidget {
     final isIncoming = transaction.type.toString().contains('incoming');
     final status = transaction.status?.toString().toLowerCase() ?? 'success';
 
-    // Modern gradient colors
-    final Color iconBgStart = isIncoming
-        ? const Color(0xFF10B981) // Emerald
-        : const Color(0xFFEF4444); // Red
-    final Color iconBgEnd = isIncoming
-        ? const Color(0xFF34D399) // Lighter emerald
-        : const Color(0xFFF87171); // Lighter red
     final Color amountColor = isIncoming
-        ? const Color(0xFF059669) // Dark emerald
-        : const Color(0xFFDC2626); // Dark red
+        ? AppColors.success
+        : AppColors.danger;
 
     return Material(
       color: Colors.transparent,
@@ -2120,27 +2132,18 @@ class TransactionListItem extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              // Beautiful gradient icon container
-              Container(
-                width: 25,
-                height: 25,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [iconBgStart, iconBgEnd],
-                  ),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+              CircleAvatar(
+                radius: 19,
+                backgroundColor: amountColor.withValues(alpha: 0.1),
                 child: Icon(
                   isIncoming
-                      ? Icons.south_west_rounded
-                      : Icons.north_east_rounded,
-                  color: kWhite,
-                  size: 10,
+                      ? FeatherIcons.arrowDownLeft
+                      : FeatherIcons.arrowUpRight,
+                  color: amountColor,
+                  size: 17,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               // Transaction details
               Expanded(
                 child: Column(
@@ -2148,19 +2151,16 @@ class TransactionListItem extends StatelessWidget {
                   children: [
                     Text(
                       transaction.title,
-                      style: GoogleFonts.roboto(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        color: const Color(0xFF1F2937),
-                        letterSpacing: -0.2,
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Row(
                       children: [
-                        // Status indicator dot
                         Container(
                           width: 6,
                           height: 6,
@@ -2170,12 +2170,12 @@ class TransactionListItem extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          transaction.date,
-                          style: GoogleFonts.roboto(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w400,
-                            color: const Color(0xFF6B7280),
+                        Flexible(
+                          child: Text(
+                            transaction.date,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.caption,
                           ),
                         ),
                       ],
@@ -2183,38 +2183,44 @@ class TransactionListItem extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              // Amount with beautiful styling
+              const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
                     '${isIncoming ? '+' : '-'}${NumberFormat.currency(symbol: nairaSymbol, decimalDigits: 2).format(transaction.amount)}',
-                    style: GoogleFonts.roboto(
+                    style: AppTextStyles.bodyMedium.copyWith(
                       fontSize: 14,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w700,
                       color: amountColor,
-                      letterSpacing: -0.3,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: _getStatusColor(status).withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(4),
+                      color: _getStatusColor(status).withValues(alpha: 0.12),
+                      borderRadius:
+                          BorderRadius.circular(AppDimens.radiusPill),
                     ),
                     child: Text(
                       _getStatusLabel(status),
-                      style: GoogleFonts.roboto(
+                      style: AppTextStyles.caption.copyWith(
                         fontSize: 10,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w700,
                         color: _getStatusColor(status),
                       ),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                FeatherIcons.chevronRight,
+                size: 15,
+                color: AppColors.textMuted,
               ),
             ],
           ),
@@ -2276,34 +2282,36 @@ class EmptyStateWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              color: kCircleBg.withValues(alpha: 0.8),
-              shape: BoxShape.circle,
-              boxShadow: kCircleBoxShadow,
-            ),
-            padding: kPaddingAll32,
-            child: iconWidget ??
-                Icon(
-                  icon,
-                  size: kSize60,
-                  color: kPrimaryColor,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
                 ),
-          ),
-          const SizedBox(height: kSizedBoxH20),
-          Text(
-            message,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize12,
-              color: kGrey,
-              fontWeight: FontWeight.w400,
+              ),
+              padding: const EdgeInsets.all(20),
+              child: iconWidget ??
+                  Icon(
+                    icon,
+                    size: 40,
+                    color: AppColors.primary,
+                  ),
             ),
-            textAlign: TextAlign.center,
-          ),
-        ],
+            const SizedBox(height: 16),
+            Text(
+              message,
+              style: AppTextStyles.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2311,50 +2319,33 @@ class EmptyStateWidget extends StatelessWidget {
 
 /// Helper method to resolve image URLs consistently across the app
 String getResolvedImageUrl(String? path, {bool isProperty = false}) {
-  if (path == null || path.isEmpty) return '';
-  if (path.startsWith('http')) return path;
-
-  // Remove trailing slash from base URL
-  final String baseUrl = kMainBaseUrl.endsWith('/')
-      ? kMainBaseUrl.substring(0, kMainBaseUrl.length - 1)
-      : kMainBaseUrl;
-
-  String finalPath = path;
-
-  // Handle property images specifically if they are just filenames
-  if (isProperty) {
-    if (!finalPath.contains('/') && !finalPath.startsWith('property_images/')) {
-      finalPath = 'property_images/$finalPath';
-    }
-  }
-
-  // Ensure it starts with storage/ if not already present
-  if (!finalPath.startsWith('storage/') && !finalPath.startsWith('/storage/')) {
-    finalPath =
-        'storage/${finalPath.startsWith('/') ? finalPath.substring(1) : finalPath}';
-  }
-
-  // Ensure single slash between base URL and path
-  if (finalPath.startsWith('/')) {
-    return '$baseUrl$finalPath';
-  } else {
-    return '$baseUrl/$finalPath';
-  }
+  return AppFormatters.resolveStorageUrl(path, isProperty: isProperty);
 }
 
-/// Helper to get an image provider (Network or Asset)
+/// Helper to get an image provider (Network or Asset) safely.
 ImageProvider getResolvedImageProvider(String? path,
     {bool isProperty = false}) {
-  if (path == null ||
-      path.isEmpty ||
-      path == 'default_profile.jpg' ||
-      path.contains('default_profile')) {
-    return const AssetImage('assets/images/default_profile.jpg');
+  if (FullScreenImageViewer.isPlaceholder(path)) {
+    return AssetImage(
+      isProperty
+          ? 'assets/images/property_skeleton.jpg'
+          : 'assets/images/default_profile.jpg',
+    );
   }
 
-  if (path.startsWith('assets/')) {
-    return AssetImage(path);
+  final trimmed = path!.trim();
+  if (trimmed.startsWith('assets/')) {
+    return AssetImage(trimmed);
   }
 
-  return NetworkImage(getResolvedImageUrl(path, isProperty: isProperty));
+  final resolved = getResolvedImageUrl(trimmed, isProperty: isProperty);
+  if (resolved.startsWith('http://') || resolved.startsWith('https://')) {
+    return NetworkImage(resolved);
+  }
+
+  return AssetImage(
+    isProperty
+        ? 'assets/images/property_skeleton.jpg'
+        : 'assets/images/default_profile.jpg',
+  );
 }

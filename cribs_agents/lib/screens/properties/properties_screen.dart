@@ -1,30 +1,40 @@
 import 'dart:async';
-import 'package:cribs_agents/screens/components/modern_header.dart';
-import 'package:cribs_agents/screens/agents/user_widgets/searchbar.dart';
-import 'package:cribs_agents/services/property_service.dart';
-import 'package:flutter/material.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/models/property.dart';
-import 'package:cribs_agents/screens/properties/components/property_card.dart';
-import 'package:cribs_agents/screens/properties/add_property_screen.dart';
-import 'package:intl/intl.dart';
-import 'package:cribs_agents/services/plan_service.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:cribs_agents/screens/agents/user_widgets/searchbar.dart';
 import 'package:cribs_agents/screens/plans/plans_screen.dart';
-import 'package:cribs_agents/screens/notification/notification_screen.dart';
-import 'package:cribs_agents/screens/schedule/schedule_screen.dart';
+import 'package:cribs_agents/screens/properties/add_property_screen.dart';
+import 'package:cribs_agents/screens/properties/components/property_card.dart';
+import 'package:cribs_agents/services/plan_service.dart';
+import 'package:cribs_agents/services/property_service.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/segmented_pill_bar.dart';
+import 'package:cribs_agents/widgets/shimmer_box.dart';
+import 'package:cribs_agents/widgets/state_views.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 class PropertiesScreen extends StatefulWidget {
-  const PropertiesScreen({super.key});
+  final PropertyService? propertyService;
+  final PlanService? planService;
+
+  const PropertiesScreen({
+    super.key,
+    this.propertyService,
+    this.planService,
+  });
 
   @override
   State<PropertiesScreen> createState() => _PropertiesScreenState();
 }
 
 class _PropertiesScreenState extends State<PropertiesScreen> {
-  final PropertyService _propertyService = PropertyService();
-  final PlanService _planService = PlanService();
+  late final PropertyService _propertyService;
+  late final PlanService _planService;
   List<Property> _properties = [];
   List<Property> _filteredProperties = [];
   bool _isLoading = true;
@@ -34,10 +44,15 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
   bool _isPlanExpired = false;
   StreamSubscription<Map<String, dynamic>?>? _subscriptionStream;
   final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _listingTypeFilter = 'All'; // All | For Rent | For Sale | Shortlet
+  double? _maxPriceFilter;
 
   @override
   void initState() {
     super.initState();
+    _propertyService = widget.propertyService ?? PropertyService();
+    _planService = widget.planService ?? PlanService();
     _loadProperties();
     _setupSubscriptionStream();
   }
@@ -133,7 +148,7 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
         if (propertyResult['success'] == true) {
           setState(() {
             _properties = propertyResult['properties'] as List<Property>;
-            _filteredProperties = _properties;
+            _applyFilters();
             _isLoading = false;
           });
         } else {
@@ -157,129 +172,290 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
 
   Future<void> _refreshProperties() async {
     _searchController.clear();
+    _searchQuery = '';
+    _listingTypeFilter = 'All';
+    _maxPriceFilter = null;
     await _loadProperties();
   }
 
   void _filterProperties(String query) {
-    if (query.isEmpty) {
-      setState(() {
-        _filteredProperties = _properties;
-      });
-      return;
-    }
-
-    final lowercaseQuery = query.toLowerCase();
     setState(() {
-      _filteredProperties = _properties.where((property) {
-        final titleMatch =
-            property.title.toLowerCase().contains(lowercaseQuery);
-        final addressMatch =
-            property.address?.toLowerCase().contains(lowercaseQuery) ?? false;
-        final cityMatch =
-            property.location.toLowerCase().contains(lowercaseQuery);
-        return titleMatch || addressMatch || cityMatch;
-      }).toList();
+      _searchQuery = query;
+      _applyFilters();
     });
+  }
+
+  void _applyFilters() {
+    final q = _searchQuery.trim().toLowerCase();
+    _filteredProperties = _properties.where((property) {
+      final matchesQuery = q.isEmpty ||
+          property.title.toLowerCase().contains(q) ||
+          (property.address?.toLowerCase().contains(q) ?? false) ||
+          property.location.toLowerCase().contains(q);
+      final matchesListing = _listingTypeFilter == 'All' ||
+          property.listingType.toLowerCase() ==
+              _listingTypeFilter.toLowerCase();
+      final matchesPrice =
+          _maxPriceFilter == null || property.price <= _maxPriceFilter!;
+      return matchesQuery && matchesListing && matchesPrice;
+    }).toList();
+  }
+
+  bool get _hasActiveFilters =>
+      _listingTypeFilter != 'All' || _maxPriceFilter != null;
+
+  void _openFilterSheet() {
+    String draftListing = _listingTypeFilter;
+    double? draftMaxPrice = _maxPriceFilter;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final listingIdx = ['All', 'For Rent', 'For Sale']
+                .indexOf(draftListing)
+                .clamp(0, 2);
+
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(AppDimens.horizontalPadding(context)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Filter Properties', style: AppTextStyles.h3),
+                        TextButton(
+                          onPressed: () {
+                            setSheetState(() {
+                              draftListing = 'All';
+                              draftMaxPrice = null;
+                            });
+                          },
+                          child: const Text('Reset'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Listing Type',
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SegmentedPillBar(
+                      items: const [
+                        SegmentTabItem(label: 'All'),
+                        SegmentTabItem(label: 'For Rent'),
+                        SegmentTabItem(label: 'For Sale'),
+                      ],
+                      selectedIndex: listingIdx,
+                      onChanged: (idx) => setSheetState(() {
+                        draftListing = ['All', 'For Rent', 'For Sale'][idx];
+                      }),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Max Price',
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final cap in <double?>[
+                          null,
+                          1000000,
+                          3000000,
+                          10000000,
+                          50000000,
+                        ])
+                          ChoiceChip(
+                            label: Text(
+                              cap == null
+                                  ? 'Any'
+                                  : '≤ ₦${NumberFormat.compact().format(cap)}',
+                            ),
+                            selected: draftMaxPrice == cap,
+                            selectedColor: AppColors.primary,
+                            backgroundColor: AppColors.surfaceSubtle,
+                            labelStyle: AppTextStyles.caption.copyWith(
+                              color: draftMaxPrice == cap
+                                  ? AppColors.textInverse
+                                  : AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            side: BorderSide(
+                              color: draftMaxPrice == cap
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                              width: AppDimens.borderWidth,
+                            ),
+                            showCheckmark: false,
+                            onSelected: (_) =>
+                                setSheetState(() => draftMaxPrice = cap),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    PrimaryButton(
+                      text: 'Apply Filters',
+                      onPressed: () {
+                        setState(() {
+                          _listingTypeFilter = draftListing;
+                          _maxPriceFilter = draftMaxPrice;
+                          _applyFilters();
+                        });
+                        Navigator.pop(sheetCtx);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final hPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kGrey100,
+      backgroundColor: AppColors.background,
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            ModernHeader(
-              title: 'PROPERTIES',
-              onCalendarPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const MyScheduleScreen()),
-                );
-              },
-              onNotificationPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const NotificationScreen()),
-                );
-              },
+            AppHeaderBar(
+              title: 'Properties',
+              showBack: false,
+              showBottomBorder: false,
+              showScheduleAndNotifications: true,
               actions: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: kLightBlue,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: IconButton(
-                    icon: const Icon(
-                      Icons.auto_awesome_outlined,
-                      color: kPrimaryColor,
-                      size: 20,
-                    ),
-                    onPressed: () async {
-                      final result = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const PlansScreen(),
-                        ),
-                      );
-                      // Refresh when returning from plans screen
-                      if (result == true || result == null) {
-                        _loadProperties();
-                      }
-                    },
-                  ),
+                HeaderCircleAction(
+                  icon: FeatherIcons.award,
+                  tooltip: 'Subscription Plans',
+                  onPressed: () async {
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const PlansScreen()),
+                    );
+                    if (result == true || result == null) {
+                      _loadProperties();
+                    }
+                  },
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: kPrimaryColor,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: IconButton(
-                    icon: const Icon(Icons.add, color: kWhite, size: 20),
-                    onPressed: () async {
-                      final result = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const AddPropertyScreen(),
-                        ),
-                      );
-                      if (result == true) {
-                        _refreshProperties();
-                      }
-                    },
-                  ),
+                const SizedBox(width: 6),
+                HeaderCircleAction(
+                  icon: FeatherIcons.plus,
+                  filled: true,
+                  tooltip: 'Add Property',
+                  onPressed: () async {
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AddPropertyScreen(),
+                      ),
+                    );
+                    if (result == true) {
+                      _refreshProperties();
+                    }
+                  },
                 ),
               ],
             ),
-            // Styled plan banner - show for active or expired plans
-            if (_activePlanName != null || _isPlanExpired) _buildPlanBanner(),
             Container(
-              color: kWhite,
-              padding: const EdgeInsets.all(16),
+              color: AppColors.surface,
+              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 10),
               child: Column(
                 children: [
-                  SearchBarWidget(
-                    hintText: 'Search property by title, address, or city...',
-                    controller: _searchController,
-                    onChanged: _filterProperties,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SearchBarWidget(
+                          hintText: 'Search listings by title or area...',
+                          controller: _searchController,
+                          onChanged: _filterProperties,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: _openFilterSheet,
+                        borderRadius: BorderRadius.circular(24),
+                        child: Container(
+                          padding: const EdgeInsets.all(11),
+                          decoration: BoxDecoration(
+                            color: _hasActiveFilters
+                                ? AppColors.primaryLight
+                                : AppColors.surface,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _hasActiveFilters
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                              width: AppDimens.borderWidthMedium,
+                            ),
+                          ),
+                          child: Icon(
+                            FeatherIcons.sliders,
+                            size: 18,
+                            color: _hasActiveFilters
+                                ? AppColors.primary
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SegmentedPillBar(
+                    items: const [
+                      SegmentTabItem(label: 'All'),
+                      SegmentTabItem(label: 'For Sale'),
+                      SegmentTabItem(label: 'For Rent'),
+                    ],
+                    selectedIndex: ['All', 'For Sale', 'For Rent']
+                        .indexOf(_listingTypeFilter)
+                        .clamp(0, 2),
+                    onChanged: (idx) {
+                      setState(() {
+                        _listingTypeFilter =
+                            ['All', 'For Sale', 'For Rent'][idx];
+                        _applyFilters();
+                      });
+                    },
                   ),
                 ],
               ),
             ),
+            const Divider(height: 0.5, thickness: 0.5),
             Expanded(
               child: _isLoading
-                  ? const Center(child: CustomLoadingIndicator())
+                  ? ListView.separated(
+                      padding: EdgeInsets.all(hPad),
+                      itemCount: 3,
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      itemBuilder: (_, __) => const SkeletonPropertyCard(),
+                    )
                   : _errorMessage != null
-                      ? NetworkErrorWidget(
-                          errorMessage: _errorMessage!,
-                          onRefresh: _refreshProperties,
+                      ? ErrorStateView(
+                          message: _errorMessage!,
+                          onRetry: _refreshProperties,
                         )
                       : CustomRefreshIndicator(
                           onRefresh: _refreshProperties,
@@ -292,165 +468,103 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
     );
   }
 
-  Widget _buildPlanBanner() {
-    // Determine if showing expired state
+  Widget _buildPlanBanner(double hPad) {
     final bool showExpired = _isPlanExpired || _activePlanName == null;
+    final Color accentColor =
+        showExpired ? AppColors.danger : AppColors.primary;
 
-    // Theme colors based on state
-    final Color primaryThemeColor = showExpired ? kRed : kPrimaryColor;
-    final Color backgroundStart =
-        showExpired ? const Color(0xFFFFF5F5) : const Color(0xFFF0F7FF);
-    final Color backgroundEnd =
-        showExpired ? const Color(0xFFFFF0F0) : const Color(0xFFE6F0FA);
-    final Color iconBg =
-        showExpired ? const Color(0xFFFFEBEB) : const Color(0xFFE1EFFE);
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4), // Reduced margins
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12), // Slightly smaller radius
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [backgroundStart, backgroundEnd],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-        border: Border.all(
-          color: primaryThemeColor.withValues(alpha: 0.1),
-          width: 0.5,
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: Colors.transparent,
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
         child: InkWell(
           onTap: () async {
             await Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => const PlansScreen()),
+              MaterialPageRoute(builder: (_) => const PlansScreen()),
             );
             _loadProperties();
           },
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-                horizontal: 12, vertical: 10), // Reduced visible padding
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppDimens.radius),
+              border: Border.all(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
+            ),
             child: Row(
               children: [
-                // Icon Section
                 Container(
-                  width: 36, // Smaller icon container
-                  height: 36,
+                  width: 8,
+                  height: 8,
                   decoration: BoxDecoration(
-                    color: iconBg,
+                    color: accentColor,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: primaryThemeColor.withValues(alpha: 0.1),
-                      width: 1,
-                    ),
-                  ),
-                  child: Center(
-                    child: Icon(
-                      showExpired
-                          ? Icons.warning_rounded
-                          : Icons.workspace_premium_rounded,
-                      size: 18, // Smaller icon
-                      color: primaryThemeColor,
-                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
-
-                // Text Content
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            showExpired
-                                ? (_activePlanName ?? 'No Active Plan')
-                                : _activePlanName!,
-                            style: GoogleFonts.outfit(
-                              fontSize: 14, // Smaller title
-                              fontWeight: FontWeight.w700,
-                              color: kBlack,
-                              height: 1.1,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          if (!showExpired)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: kGreen,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                              child: Text(
-                                'PRO',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 7, // Smaller badge text
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                        ],
+                      Text(
+                        showExpired
+                            ? (_activePlanName ?? 'No Active Plan')
+                            : _activePlanName!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.h4.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 1),
                       Text(
                         showExpired
                             ? 'Plan expired'
-                            : 'Valid until $_planExpiry',
-                        style: GoogleFonts.outfit(
-                          fontSize: 11, // Smaller subtitle
-                          color: showExpired ? kRed : kGrey600,
-                          fontWeight:
-                              showExpired ? FontWeight.w500 : FontWeight.w400,
+                            : 'Valid until ${_planExpiry ?? ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption.copyWith(
+                          color: showExpired
+                              ? AppColors.danger
+                              : AppColors.textSecondary,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
                   ),
                 ),
-
-                // Button
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4), // Compact button
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
-                    color: showExpired ? kRed : kWhite,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: showExpired
-                          ? kRed
-                          : primaryThemeColor.withValues(alpha: 0.5),
-                    ),
-                    boxShadow: showExpired
-                        ? [
-                            BoxShadow(
-                              color: kRed.withValues(alpha: 0.3),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            )
-                          ]
-                        : null,
+                    color: showExpired
+                        ? AppColors.danger
+                        : AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                    border: showExpired
+                        ? null
+                        : Border.all(
+                            color: AppColors.border,
+                            width: AppDimens.borderWidth,
+                          ),
                   ),
                   child: Text(
                     showExpired ? 'Renew' : 'Manage',
-                    style: GoogleFonts.outfit(
-                      fontSize: 11, // Smaller button text
-                      fontWeight: FontWeight.w600,
-                      color: showExpired ? kWhite : primaryThemeColor,
+                    style: AppTextStyles.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: showExpired
+                          ? AppColors.textInverse
+                          : AppColors.textPrimary,
                     ),
                   ),
                 ),
@@ -463,29 +577,131 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
   }
 
   Widget _buildPropertyList(List<Property> propertyList) {
+    final hPad = AppDimens.horizontalPadding(context);
+    final showPlan = _activePlanName != null || _isPlanExpired;
+    final showSummary = _properties.isNotEmpty;
+
     if (propertyList.isEmpty) {
       return ListView(
+        padding: EdgeInsets.all(hPad),
         children: [
-          SizedBox(
-            height: MediaQuery.of(context).size.height * 0.5,
-            child: const EmptyStateWidget(
-              message:
-                  'No Properties Found\nYou have not listed any properties yet. Tap the \'+\' button to add one.',
-              icon: Icons.home_work_outlined,
+          if (showPlan) _buildPlanBanner(hPad),
+          if (showSummary) ...[
+            _buildPortfolioSummaryStrip(),
+            const SizedBox(height: 12),
+          ],
+          Padding(
+            padding: const EdgeInsets.only(top: 32),
+            child: EmptyStateView(
+              icon: FeatherIcons.home,
+              title: _searchQuery.isNotEmpty || _hasActiveFilters
+                  ? 'No Matching Properties'
+                  : 'No Properties Found',
+              subtitle: _searchQuery.isNotEmpty || _hasActiveFilters
+                  ? 'Try clearing your search or price filters.'
+                  : 'You have not listed any properties yet. Tap + to add your first property.',
             ),
           ),
         ],
       );
     }
+
     return ListView.builder(
-      padding: kPaddingAll16,
-      itemCount: propertyList.length,
+      padding: EdgeInsets.all(hPad),
+      itemCount: propertyList.length + 1,
       itemBuilder: (context, index) {
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showPlan) _buildPlanBanner(hPad),
+              if (showSummary) ...[
+                _buildPortfolioSummaryStrip(),
+                const SizedBox(height: 12),
+              ],
+            ],
+          );
+        }
         return PropertyCard(
-          property: propertyList[index],
+          property: propertyList[index - 1],
           onDelete: _refreshProperties,
         );
       },
+    );
+  }
+
+  Widget _buildPortfolioSummaryStrip() {
+    final total = _properties.length;
+    final active =
+        _properties.where((p) => p.status.toLowerCase() == 'active').length;
+    final totalViews = _properties.fold<int>(0, (sum, p) => sum + p.viewCount);
+    final totalLeads = _properties.fold<int>(0, (sum, p) => sum + p.leadsCount);
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        _PortfolioStatChip(
+          icon: FeatherIcons.home,
+          label: '$total ${total == 1 ? 'Listing' : 'Listings'}',
+        ),
+        _PortfolioStatChip(
+          icon: FeatherIcons.checkCircle,
+          label: '$active Active',
+          accentColor: AppColors.success,
+        ),
+        _PortfolioStatChip(
+          icon: FeatherIcons.eye,
+          label: '$totalViews Views',
+        ),
+        _PortfolioStatChip(
+          icon: FeatherIcons.users,
+          label: '$totalLeads Leads',
+        ),
+      ],
+    );
+  }
+}
+
+class _PortfolioStatChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color accentColor;
+
+  const _PortfolioStatChip({
+    required this.icon,
+    required this.label,
+    this.accentColor = AppColors.primary,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12.5, color: accentColor),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: AppTextStyles.caption.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 11.5,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

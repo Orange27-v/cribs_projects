@@ -1,5 +1,7 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import '../../constants.dart';
 import '../../provider/agent_provider.dart';
@@ -77,19 +79,8 @@ class _ClientsScreenState extends State<ClientsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        backgroundColor: kWhite,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: kPrimaryColor),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Clients',
-          style: TextStyle(color: kPrimaryColor, fontWeight: FontWeight.bold),
-        ),
-      ),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'Clients'),
       body: _buildBody(),
     );
   }
@@ -333,16 +324,11 @@ class _ClientsScreenState extends State<ClientsScreen> {
                     ],
                   ),
                 ),
-                // Simple chat button with SVG icon
                 IconButton(
-                  icon: SvgPicture.asset(
-                    'assets/icons/chat.svg',
-                    width: 24,
-                    height: 24,
-                    colorFilter: const ColorFilter.mode(
-                      kPrimaryColor,
-                      BlendMode.srcIn,
-                    ),
+                  icon: const Icon(
+                    FeatherIcons.messageCircle,
+                    size: 20,
+                    color: AppColors.primary,
                   ),
                   onPressed: () => _navigateToChat(client),
                 ),

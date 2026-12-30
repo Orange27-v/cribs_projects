@@ -1,99 +1,89 @@
+import 'package:cribs_agents/widgets/currency_input_well.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:intl/intl.dart';
 
+/// Nelo-styled deposit amount panel + 3x2 preset grid with live minimum credit validation.
 class DepositAmountInput extends StatelessWidget {
   final TextEditingController controller;
+  final double platformFee;
+  final double currentAmount;
+  final double? availableBalance;
+  final bool isLoadingBalance;
+  final ValueChanged<double>? onPresetSelected;
+
+  static const List<double> _presets = [
+    2000,
+    5000,
+    10000,
+    20000,
+    25000,
+    50000,
+  ];
 
   const DepositAmountInput({
     super.key,
     required this.controller,
+    this.platformFee = 0.0,
+    this.currentAmount = 0.0,
+    this.availableBalance,
+    this.isLoadingBalance = false,
+    this.onPresetSelected,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Deposit Amount',
-            style: GoogleFonts.roboto(
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
-              color: kGrey600,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                '₦',
-                style: GoogleFonts.roboto(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w400,
-                  color: kPrimaryColor,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextFormField(
-                  controller: controller,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                  ],
-                  style: GoogleFonts.roboto(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w400,
-                    color: kPrimaryColor,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: '0.00',
-                    hintStyle: GoogleFonts.roboto(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
-                      color: kGrey.withValues(alpha: 0.5), // Standardized
-                    ),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Icon(Icons.info_outline,
-                  size: 14, color: kGrey.withValues(alpha: 0.5)),
-              const SizedBox(width: 6),
-              Text(
-                'Minimum: ₦1,000',
-                style: GoogleFonts.roboto(
-                  fontSize: 12,
-                  color: kGrey,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    final minGross = 1000.0 + platformFee;
+    final hasAmount = currentAmount > 0;
+    final netCredit = currentAmount - platformFee;
+    final showMinError = hasAmount && netCredit < 1000;
+    final fmt = NumberFormat('#,##0');
+    final moneyFmt = NumberFormat.currency(
+      locale: 'en_NG',
+      symbol: '₦',
+      decimalDigits: 2,
+    );
+
+    final subtitle = isLoadingBalance
+        ? 'Available : Loading...'
+        : (availableBalance != null
+            ? 'Available : ${moneyFmt.format(availableBalance)}'
+            : null);
+
+    final helperText = showMinError
+        ? 'Minimum deposit is ₦${fmt.format(minGross.ceil())} for ₦1,000 net credit'
+        : (platformFee > 0
+            ? '₦${fmt.format(minGross.ceil())} minimum · ₦${fmt.format(platformFee)} fee'
+            : '₦${fmt.format(minGross.ceil())} minimum · Instant Paystack credit');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NeloAmountPanel(
+          controller: controller,
+          label: 'Enter amount',
+          subtitle: subtitle,
+          helperText: helperText,
+          hasError: showMinError,
+        ),
+        const SizedBox(height: 14),
+        NeloPresetGrid(
+          options: _presets.map((preset) {
+            final label = '₦${fmt.format(preset)}';
+            return NeloPresetOption(
+              label: label,
+              selected: (currentAmount - preset).abs() < 0.01,
+              onTap: () {
+                final formatted = fmt.format(preset);
+                controller.text = formatted;
+                controller.selection = TextSelection.collapsed(
+                  offset: formatted.length,
+                );
+                onPresetSelected?.call(preset);
+              },
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 }

@@ -1,24 +1,32 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/screens/transactions/transactions_screen.dart';
+import 'package:cribs_agents/services/wallet_service.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
-import '../../constants.dart';
-import '../../services/wallet_service.dart';
-import '../transactions/transactions_screen.dart';
 
+/// Nelo-inspired agent balance card: headline balance + visibility toggle first,
+/// subtle geometric vector backdrop, clear available subtitle, goal bar, and compact footer.
 class EarningsCard extends StatefulWidget {
-  const EarningsCard({super.key});
+  final WalletService? walletService;
+
+  const EarningsCard({
+    super.key,
+    this.walletService,
+  });
 
   @override
   State<EarningsCard> createState() => _EarningsCardState();
 }
 
 class _EarningsCardState extends State<EarningsCard> {
-  final WalletService _walletService = WalletService();
+  late final WalletService _walletService;
 
   bool _isBalanceVisible = true;
   bool _isLoading = true;
 
-  // Wallet data
   double _availableBalance = 0.0;
   double _pendingBalance = 0.0;
   double _totalEarned = 0.0;
@@ -27,6 +35,7 @@ class _EarningsCardState extends State<EarningsCard> {
   @override
   void initState() {
     super.initState();
+    _walletService = widget.walletService ?? WalletService();
     _loadWalletData();
   }
 
@@ -37,26 +46,28 @@ class _EarningsCardState extends State<EarningsCard> {
 
     final result = await _walletService.getWallet();
 
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-        if (result['success'] == true) {
-          final wallet = result['wallet'];
-          _availableBalance = (wallet?['available_balance'] ?? 0).toDouble();
-          _pendingBalance = (wallet?['pending_balance'] ?? 0).toDouble();
-          _totalEarned = (wallet?['total_earned'] ?? 0).toDouble();
-        }
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      if (result['success'] == true) {
+        final wallet = result['wallet'];
+        final rawAvail =
+            wallet?['available_balance'] ?? wallet?['balance'] ?? 0;
+        final rawPending = wallet?['pending_balance'] ?? 0;
+        final rawEarned = wallet?['total_earned'] ?? 0;
+        _availableBalance = double.tryParse(rawAvail.toString()) ?? 0.0;
+        _pendingBalance = double.tryParse(rawPending.toString()) ?? 0.0;
+        _totalEarned = double.tryParse(rawEarned.toString()) ?? 0.0;
+      }
+    });
   }
 
   String _formatCurrency(double amount) {
-    final formatter = NumberFormat.currency(
+    return NumberFormat.currency(
       locale: 'en_NG',
       symbol: '₦',
       decimalDigits: 2,
-    );
-    return formatter.format(amount);
+    ).format(amount);
   }
 
   String _formatCurrencyCompact(double amount) {
@@ -70,250 +81,294 @@ class _EarningsCardState extends State<EarningsCard> {
 
   @override
   Widget build(BuildContext context) {
-    double goalProgress =
+    final goalProgress =
         _monthlyGoal > 0 ? (_totalEarned / _monthlyGoal).clamp(0.0, 1.0) : 0.0;
 
-    return GestureDetector(
-      onTap: _loadWalletData,
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          gradient: LinearGradient(
-            colors: [
-              kPrimaryColor,
-              Color.lerp(kPrimaryColor, const Color(0xFF1E3A5F), 0.6)!,
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: kPrimaryColor.withValues(alpha: 0.3),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppDimens.radius),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppColors.primary,
+                    Color.lerp(
+                      AppColors.primary,
+                      const Color(0xFF0A2E5C),
+                      0.42,
+                    )!,
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: const CustomPaint(painter: _NeloCardBackdropPainter()),
             ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header: Label + Visibility Toggle
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          ),
+          Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Nelo headline figure row: prominent balance paired with eye toggle.
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: kWhite.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: SvgPicture.asset(
-                        'assets/icons/coin-alt.svg',
-                        colorFilter:
-                            const ColorFilter.mode(kWhite, BlendMode.srcIn),
-                        width: 16,
-                        height: 16,
-                      ),
+                    Expanded(
+                      child: _isLoading
+                          ? SizedBox(
+                              height: 34,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.textInverse
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _isBalanceVisible
+                                    ? _formatCurrency(_availableBalance)
+                                    : '₦ ••••••',
+                                style: AppTextStyles.displayLarge.copyWith(
+                                  fontSize: 29,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textInverse,
+                                  letterSpacing: -0.4,
+                                  height: 1.15,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
                     ),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Available Balance',
-                      style: TextStyle(
-                        color: kWhite.withValues(alpha: 0.85),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                    const SizedBox(width: 8),
+                    IconButton(
+                      onPressed: () {
+                        setState(() {
+                          _isBalanceVisible = !_isBalanceVisible;
+                        });
+                      },
+                      tooltip:
+                          _isBalanceVisible ? 'Hide balance' : 'Show balance',
+                      constraints:
+                          const BoxConstraints(minWidth: 36, minHeight: 36),
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        _isBalanceVisible
+                            ? FeatherIcons.eye
+                            : FeatherIcons.eyeOff,
+                        color: AppColors.textInverse.withValues(alpha: 0.9),
+                        size: 20,
                       ),
                     ),
                   ],
                 ),
-                GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _isBalanceVisible = !_isBalanceVisible;
-                    });
-                  },
-                  child: Icon(
-                    _isBalanceVisible
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: kWhite.withValues(alpha: 0.7),
-                    size: 20,
+                const SizedBox(height: 4),
+                Text(
+                  'Available Balance',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    color: AppColors.textInverse.withValues(alpha: 0.82),
+                    fontWeight: FontWeight.w500,
+                    fontSize: 13.5,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // Main Balance
-            _isLoading
-                ? SizedBox(
-                    height: 48,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: kWhite.withValues(alpha: 0.5),
-                        ),
-                      ),
-                    ),
-                  )
-                : Text(
-                    _isBalanceVisible
-                        ? _formatCurrency(_availableBalance)
-                        : '₦ • • • • • •',
-                    style: const TextStyle(
-                      color: kWhite,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -0.5,
-                      height: 1.1,
-                    ),
-                  ),
-            const SizedBox(height: 12),
-
-            // Goal Progress Bar
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+                const SizedBox(height: 14),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
                       'Monthly Goal',
-                      style: TextStyle(
-                        color: kWhite.withValues(alpha: 0.7),
-                        fontSize: 11,
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textInverse.withValues(alpha: 0.78),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                     Text(
                       '${(goalProgress * 100).toStringAsFixed(0)}%',
-                      style: TextStyle(
-                        color: kWhite,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textInverse,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                   child: LinearProgressIndicator(
                     value: goalProgress,
-                    minHeight: 6,
-                    backgroundColor: kWhite.withValues(alpha: 0.15),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      Colors.green.shade400,
+                    minHeight: 5,
+                    backgroundColor:
+                        AppColors.textInverse.withValues(alpha: 0.18),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      Color(0xFF4ADE80),
                     ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // Footer Stats (Pending & Target)
-            Row(
-              children: [
-                _buildCompactStat(
-                  'Pending',
-                  _isBalanceVisible
-                      ? _formatCurrencyCompact(_pendingBalance)
-                      : '***',
-                  Icons.hourglass_empty_rounded,
-                  Colors.orange.shade200,
-                ),
+                const SizedBox(height: 14),
                 Container(
-                  height: 24,
-                  width: 1,
-                  margin: const EdgeInsets.symmetric(horizontal: 16),
-                  color: kWhite.withValues(alpha: 0.15),
-                ),
-                _buildCompactStat(
-                  'Target',
-                  _formatCurrencyCompact(_monthlyGoal),
-                  Icons.flag_rounded,
-                  Colors.blue.shade200,
-                ),
-                const Spacer(),
-                GestureDetector(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const TransactionsScreen(),
+                  padding: const EdgeInsets.only(top: 12),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(
+                        color: AppColors.textInverse.withValues(alpha: 0.16),
+                        width: AppDimens.borderWidth,
                       ),
-                    );
-                  },
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: kWhite.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Row(
-                      children: [
-                        Text(
-                          'History',
-                          style: TextStyle(
-                            color: kWhite,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _buildCompactStat(
+                          'Pending',
+                          _isBalanceVisible
+                              ? _formatCurrencyCompact(_pendingBalance)
+                              : '••••',
+                          FeatherIcons.clock,
+                        ),
+                      ),
+                      Container(
+                        height: 22,
+                        width: 1,
+                        margin: const EdgeInsets.symmetric(horizontal: 10),
+                        color: AppColors.textInverse.withValues(alpha: 0.18),
+                      ),
+                      Expanded(
+                        child: _buildCompactStat(
+                          'Goal',
+                          _formatCurrencyCompact(_monthlyGoal),
+                          FeatherIcons.target,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const TransactionsScreen(),
+                            ),
+                          );
+                        },
+                        borderRadius:
+                            BorderRadius.circular(AppDimens.radiusPill),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                AppColors.textInverse.withValues(alpha: 0.16),
+                            borderRadius:
+                                BorderRadius.circular(AppDimens.radiusPill),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'History',
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColors.textInverse,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(
+                                FeatherIcons.arrowRight,
+                                size: 12,
+                                color: AppColors.textInverse,
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 12,
-                          color: kWhite,
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildCompactStat(
-      String label, String value, IconData icon, Color iconColor) {
+  Widget _buildCompactStat(String label, String value, IconData icon) {
     return Row(
       children: [
-        Icon(icon, size: 14, color: iconColor),
+        Icon(
+          icon,
+          size: 13,
+          color: AppColors.textInverse.withValues(alpha: 0.78),
+        ),
         const SizedBox(width: 6),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: kWhite.withValues(alpha: 0.6),
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.caption.copyWith(
+                  color: AppColors.textInverse.withValues(alpha: 0.72),
+                  fontSize: 10,
+                ),
               ),
-            ),
-            Text(
-              value,
-              style: TextStyle(
-                color: kWhite.withValues(alpha: 0.95),
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.caption.copyWith(
+                  color: AppColors.textInverse,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
   }
+}
+
+class _NeloCardBackdropPainter extends CustomPainter {
+  const _NeloCardBackdropPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.06)
+      ..style = PaintingStyle.fill;
+
+    canvas.drawCircle(
+      Offset(size.width * 0.92, size.height * 0.12),
+      size.height * 0.55,
+      paint,
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.12, size.height * 0.95),
+      size.height * 0.4,
+      paint..color = Colors.white.withValues(alpha: 0.04),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

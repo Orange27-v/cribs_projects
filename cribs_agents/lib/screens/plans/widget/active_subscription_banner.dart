@@ -1,9 +1,10 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-/// A banner widget that displays active subscription information.
+/// Flat Sendalli-styled active subscription banner.
 class ActiveSubscriptionBanner extends StatelessWidget {
   final String? planName;
   final String? expiryDate;
@@ -19,32 +20,28 @@ class ActiveSubscriptionBanner extends StatelessWidget {
     if (planName == null) return const SizedBox.shrink();
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 20),
+      margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0F7FF),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: kPrimaryColor, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.35),
+          width: AppDimens.borderWidth,
+        ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: kPrimaryColor.withValues(alpha: 0.1),
+              color: AppColors.primary.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: SvgPicture.asset(
-              'assets/icons/success.svg',
-              height: 20,
-              width: 20,
+            child: const Icon(
+              FeatherIcons.checkCircle,
+              size: 18,
+              color: AppColors.success,
             ),
           ),
           const SizedBox(width: 10),
@@ -59,11 +56,10 @@ class ActiveSubscriptionBanner extends StatelessWidget {
                   children: [
                     Text(
                       'CURRENT PLAN',
-                      style: GoogleFonts.outfit(
+                      style: AppTextStyles.caption.copyWith(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: kGrey600,
-                        letterSpacing: 1.0,
+                        letterSpacing: 0.8,
                       ),
                     ),
                     Container(
@@ -72,16 +68,17 @@ class ActiveSubscriptionBanner extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: kGreen,
-                        borderRadius: BorderRadius.circular(4),
+                        color: AppColors.success,
+                        borderRadius:
+                            BorderRadius.circular(AppDimens.radiusPill),
                       ),
                       child: Text(
                         'ACTIVE',
-                        style: GoogleFonts.outfit(
-                          fontSize: 8,
+                        style: AppTextStyles.caption.copyWith(
+                          fontSize: 8.5,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: 0.5,
+                          color: AppColors.textInverse,
+                          letterSpacing: 0.4,
                         ),
                       ),
                     ),
@@ -90,12 +87,7 @@ class ActiveSubscriptionBanner extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '$planName Plan',
-                  style: GoogleFonts.outfit(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: kBlack,
-                    height: 1.2,
-                  ),
+                  style: AppTextStyles.h4.copyWith(fontSize: 13.5),
                 ),
               ],
             ),
@@ -107,9 +99,12 @@ class ActiveSubscriptionBanner extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: kWhite,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: kGrey.withValues(alpha: 0.1)),
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -117,18 +112,17 @@ class ActiveSubscriptionBanner extends StatelessWidget {
                   children: [
                     Text(
                       'Renews',
-                      style: GoogleFonts.outfit(
-                        fontSize: 9,
-                        color: kGrey600,
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 9.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
                       expiryDate!,
-                      style: GoogleFonts.outfit(
+                      style: AppTextStyles.caption.copyWith(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: kBlack,
+                        color: AppColors.textPrimary,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),

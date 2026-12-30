@@ -1,12 +1,15 @@
 import 'dart:async';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/services/active_areas_service.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:cribs_agents/screens/map/map_section_widget.dart';
 import 'package:cribs_agents/screens/map/map_screen.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -298,36 +301,28 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        backgroundColor: kWhite,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: kPrimaryColor),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          'Set Areas',
-          style: GoogleFonts.roboto(
-            color: kPrimaryColor,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'Set Areas'),
       body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: kPrimaryColor),
-            )
+          ? const Center(child: CustomLoadingIndicator())
           : _errorMessage != null
               ? _buildErrorState()
               : _buildContent(),
       bottomNavigationBar: _isLoading || _errorMessage != null
           ? null
-          : Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
-              child: PrimaryButton(
-                text: _isSaving ? 'Saving...' : 'Confirm',
-                onPressed: _isSaving ? null : _saveActiveAreas,
+          : SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  AppDimens.horizontalPadding(context),
+                  12,
+                  AppDimens.horizontalPadding(context),
+                  20,
+                ),
+                child: PrimaryButton(
+                  text: _isSaving ? 'Saving...' : 'Confirm',
+                  isLoading: _isSaving,
+                  onPressed: _isSaving ? null : _saveActiveAreas,
+                ),
               ),
             ),
     );
@@ -341,44 +336,26 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Colors.red.shade300,
+              FeatherIcons.alertCircle,
+              size: 56,
+              color: AppColors.danger.withValues(alpha: 0.7),
             ),
             const SizedBox(height: 16),
             Text(
               'Error loading active areas',
-              style: GoogleFonts.roboto(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: kPrimaryColor,
-              ),
+              style: AppTextStyles.h3.copyWith(fontSize: 18),
             ),
             const SizedBox(height: 8),
             Text(
               _errorMessage ?? 'An unknown error occurred',
               textAlign: TextAlign.center,
-              style: GoogleFonts.roboto(
-                fontSize: 14,
-                color: kGrey,
-              ),
+              style: AppTextStyles.bodyMedium,
             ),
             const SizedBox(height: 24),
-            ElevatedButton.icon(
+            OutlinedActionButton(
               onPressed: _fetchActiveAreas,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: kPrimaryColor,
-                foregroundColor: kWhite,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
+              icon: FeatherIcons.refreshCw,
+              text: 'Retry',
             ),
           ],
         ),
@@ -414,10 +391,9 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
             // Section title
             Text(
               'Your Active Areas',
-              style: GoogleFonts.roboto(
+              style: AppTextStyles.h4.copyWith(
                 fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: kGrey600,
+                color: AppColors.textSecondary,
               ),
             ),
             const SizedBox(height: 12),
@@ -438,19 +414,15 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
             // Map Section
             Text(
               'Your Current Location',
-              style: GoogleFonts.roboto(
+              style: AppTextStyles.h4.copyWith(
                 fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: kGrey600,
+                color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               'Drag the map to set your precise operating location',
-              style: GoogleFonts.roboto(
-                fontSize: 12,
-                color: kGrey500,
-              ),
+              style: AppTextStyles.caption,
             ),
             const SizedBox(height: 12),
 
@@ -496,42 +468,44 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: kGrey.shade200),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
             children: [
-              const Icon(Icons.location_on_rounded,
-                  color: kPrimaryColor, size: 20),
+              const Icon(FeatherIcons.mapPin,
+                  color: AppColors.primary, size: 18),
               const SizedBox(width: 8),
               Text(
                 'Active Areas',
-                style: GoogleFonts.roboto(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: kGrey600,
+                style: AppTextStyles.bodyMedium.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
                 ),
               ),
             ],
           ),
           RichText(
             text: TextSpan(
-              style: GoogleFonts.roboto(fontSize: 14, color: kGrey600),
+              style: AppTextStyles.bodyMedium,
               children: [
                 TextSpan(
                   text: '${_activeAreas.length}',
                   style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: kPrimaryColor,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
                   ),
                 ),
-                TextSpan(
+                const TextSpan(
                   text: '/20',
-                  style: const TextStyle(color: kGrey400),
+                  style: TextStyle(color: AppColors.textMuted),
                 ),
               ],
             ),
@@ -547,10 +521,9 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
       children: [
         Text(
           'Add New Area',
-          style: GoogleFonts.roboto(
+          style: AppTextStyles.h4.copyWith(
             fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: kGrey600,
+            color: AppColors.textSecondary,
           ),
         ),
         const SizedBox(height: 8),
@@ -559,32 +532,27 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: kWhite,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppDimens.radius),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
                 ),
                 child: TextField(
                   controller: _areaController,
                   focusNode: _searchFocusNode,
-                  style: GoogleFonts.roboto(
-                    fontSize: 16,
+                  style: AppTextStyles.bodyLarge.copyWith(
                     fontWeight: FontWeight.w500,
-                    color: kBlack87,
+                    color: AppColors.textPrimary,
                   ),
                   decoration: InputDecoration(
                     hintText: 'Search city, state or area...',
-                    hintStyle: GoogleFonts.roboto(
-                      color: kGrey400,
-                      fontSize: 15,
+                    hintStyle: AppTextStyles.bodyMedium.copyWith(
+                      color: AppColors.textMuted,
                     ),
                     filled: true,
-                    fillColor: kWhite,
+                    fillColor: AppColors.surface,
                     prefixIcon: _isSearching
                         ? const Padding(
                             padding: EdgeInsets.all(12),
@@ -669,10 +637,7 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
               Expanded(
                 child: Text(
                   'No areas found. Press + to add manually.',
-                  style: GoogleFonts.roboto(
-                    color: kGrey500,
-                    fontSize: 13,
-                  ),
+                  style: AppTextStyles.bodySmall,
                 ),
               ),
             ],
@@ -683,61 +648,59 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
     }
 
     return Container(
-      margin: const EdgeInsets.only(top: 4),
+      margin: const EdgeInsets.only(top: 6),
       constraints: const BoxConstraints(maxHeight: 200),
       decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: ListView.separated(
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 8),
         itemCount: _suggestions.length,
-        separatorBuilder: (context, index) => const Divider(height: 1),
+        separatorBuilder: (context, index) =>
+            const Divider(height: 1, color: AppColors.border),
         itemBuilder: (context, index) {
           final suggestion = _suggestions[index];
           final isAlreadyAdded = _activeAreas.contains(suggestion.mainText);
 
           return ListTile(
             leading: Icon(
-              Icons.location_on_outlined,
-              color: isAlreadyAdded ? kGrey400 : kPrimaryColor,
-              size: 20,
+              FeatherIcons.mapPin,
+              color: isAlreadyAdded ? AppColors.textMuted : AppColors.primary,
+              size: 18,
             ),
             title: Text(
               suggestion.mainText,
-              style: GoogleFonts.roboto(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: isAlreadyAdded ? kGrey400 : kBlack87,
+              style: AppTextStyles.bodyMedium.copyWith(
+                fontWeight: FontWeight.w600,
+                color:
+                    isAlreadyAdded ? AppColors.textMuted : AppColors.textPrimary,
               ),
             ),
             subtitle: suggestion.secondaryText.isNotEmpty
                 ? Text(
                     suggestion.secondaryText,
-                    style: GoogleFonts.roboto(
-                      fontSize: 12,
-                      color: kGrey500,
-                    ),
+                    style: AppTextStyles.caption,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   )
                 : null,
             trailing: isAlreadyAdded
-                ? SvgPicture.asset(
-                    'assets/icons/success.svg',
-                    height: 20,
-                    width: 20,
+                ? const Icon(
+                    FeatherIcons.checkCircle,
+                    color: AppColors.success,
+                    size: 18,
                   )
-                : const Icon(Icons.add_circle_outline,
-                    color: kPrimaryColor, size: 20),
+                : const Icon(
+                    FeatherIcons.plusCircle,
+                    color: AppColors.primary,
+                    size: 18,
+                  ),
             onTap: isAlreadyAdded
                 ? null
                 : () => _addAreaFromSuggestion(suggestion),
@@ -753,27 +716,23 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.location_off_outlined,
-            size: 64,
-            color: kGrey300,
+          const Icon(
+            FeatherIcons.mapPin,
+            size: 48,
+            color: AppColors.textMuted,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Text(
             'No active areas yet',
-            style: GoogleFonts.roboto(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              color: kGrey500,
+            style: AppTextStyles.bodyLarge.copyWith(
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             'Search and add areas where you operate',
-            style: GoogleFonts.roboto(
-              fontSize: 13,
-              color: kGrey400,
-            ),
+            style: AppTextStyles.caption,
           ),
         ],
       ),
@@ -782,30 +741,29 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
 
   Widget _buildAreaChip(String area) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: kPrimaryColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
         border: Border.all(
-          color: kPrimaryColor.withValues(alpha: 0.3),
-          width: 1,
+          color: AppColors.primary.withValues(alpha: 0.25),
+          width: AppDimens.borderWidth,
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(
-            Icons.location_on,
-            size: 16,
-            color: kPrimaryColor,
+            FeatherIcons.mapPin,
+            size: 14,
+            color: AppColors.primary,
           ),
           const SizedBox(width: 6),
           Text(
             area,
-            style: GoogleFonts.roboto(
-              color: kPrimaryColor,
-              fontWeight: FontWeight.w500,
-              fontSize: 13,
+            style: AppTextStyles.bodySmall.copyWith(
+              color: AppColors.primary,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(width: 6),

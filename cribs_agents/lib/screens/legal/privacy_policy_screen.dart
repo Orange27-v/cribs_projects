@@ -1,9 +1,10 @@
-import 'package:cribs_agents/widgets/widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/services/legal_document_service.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
 
 class PrivacyPolicyScreen extends StatefulWidget {
   const PrivacyPolicyScreen({super.key});
@@ -26,7 +27,7 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
+      backgroundColor: AppColors.background,
       appBar: const PrimaryAppBar(
         title: Text('Privacy Policy'),
         elevation: 0.3,
@@ -36,7 +37,7 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
-              child: CustomLoadingIndicator(color: kPrimaryColor),
+              child: CustomLoadingIndicator(color: AppColors.primary),
             );
           }
 
@@ -73,28 +74,21 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.shield_outlined,
-              size: 64,
-              color: Colors.grey.shade400,
+            const Icon(
+              FeatherIcons.shield,
+              size: 56,
+              color: AppColors.textMuted,
             ),
             const SizedBox(height: 16),
             Text(
               'No Content Available',
-              style: GoogleFonts.roboto(
-                fontSize: 18,
-                fontWeight: FontWeight.w500,
-                color: Colors.grey.shade800,
-              ),
+              style: AppTextStyles.h3.copyWith(fontSize: 18),
             ),
             const SizedBox(height: 8),
             Text(
               'Please ensure the backend server is running and serving the legal documents correctly.',
               textAlign: TextAlign.center,
-              style: GoogleFonts.roboto(
-                fontSize: 14,
-                color: Colors.grey.shade600,
-              ),
+              style: AppTextStyles.bodyMedium,
             ),
           ],
         ),
@@ -121,33 +115,30 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
                 vertical: 10,
               ),
               styleSheet: MarkdownStyleSheet(
-                p: GoogleFonts.roboto(
+                p: AppTextStyles.bodyMedium.copyWith(
                   fontSize: 15,
                   height: 1.55,
-                  color: Colors.grey.shade900,
+                  color: AppColors.textPrimary,
                 ),
-                h1: GoogleFonts.roboto(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  height: 2,
-                  color: kPrimaryColor,
-                ),
-                h2: GoogleFonts.roboto(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  height: 2,
-                  color: Colors.grey.shade800,
-                ),
-                h3: GoogleFonts.roboto(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w500,
+                h1: AppTextStyles.h1.copyWith(
+                  fontSize: 24,
                   height: 1.8,
-                  color: Colors.grey.shade800,
+                  color: AppColors.primary,
                 ),
-                listBullet: GoogleFonts.roboto(
+                h2: AppTextStyles.h2.copyWith(
+                  fontSize: 20,
+                  height: 1.8,
+                  color: AppColors.textPrimary,
+                ),
+                h3: AppTextStyles.h3.copyWith(
+                  fontSize: 18,
+                  height: 1.6,
+                  color: AppColors.textPrimary,
+                ),
+                listBullet: AppTextStyles.bodyMedium.copyWith(
                   fontSize: 15,
                   height: 1.5,
-                  color: Colors.grey.shade900,
+                  color: AppColors.textPrimary,
                 ),
               ),
             ),

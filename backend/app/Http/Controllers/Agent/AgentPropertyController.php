@@ -32,17 +32,34 @@ class AgentPropertyController extends Controller
             $query = Property::where('agent_id', $agent->agent_id);
 
             // Filter by status if provided
-            if ($request->has('status')) {
+            if ($request->filled('status')) {
                 $query->where('status', $request->status);
             }
 
             // Filter by listing type if provided
-            if ($request->has('listing_type')) {
+            if ($request->filled('listing_type')) {
                 $query->where('listing_type', $request->listing_type);
             }
 
+            // Search query & price range filtering for Agent properties list
+            if ($request->filled('q')) {
+                $term = '%' . trim((string) $request->q) . '%';
+                $query->where(function ($sub) use ($term) {
+                    $sub->where('title', 'like', $term)
+                        ->orWhere('location', 'like', $term)
+                        ->orWhere('address', 'like', $term)
+                        ->orWhere('type', 'like', $term);
+                });
+            }
+            if ($request->filled('min_price')) {
+                $query->where('price', '>=', (float) $request->min_price);
+            }
+            if ($request->filled('max_price')) {
+                $query->where('price', '<=', (float) $request->max_price);
+            }
+
             // Paginate results
-            $perPage = $request->get('per_page', 20);
+            $perPage = max(1, min((int) $request->get('per_page', 20), 50));
             $properties = $query->orderBy('created_at', 'desc')
                 ->paginate($perPage);
 

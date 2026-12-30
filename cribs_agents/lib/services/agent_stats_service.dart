@@ -1,10 +1,12 @@
-import 'package:cribs_agents/constants.dart';
+import 'dart:async';
 import 'dart:convert';
+import 'package:cribs_agents/constants.dart';
 import 'package:http/http.dart' as http;
 import 'token_storage_service.dart';
 
 /// Service for fetching agent dashboard statistics
 class AgentStatsService {
+  static const Duration _requestTimeout = Duration(seconds: 25);
   static final String baseUrl = kAgentBaseUrl;
   static final TokenStorageService _tokenService = TokenStorageService();
 
@@ -26,7 +28,7 @@ class AgentStatsService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -56,7 +58,9 @@ class AgentStatsService {
     } catch (e) {
       return {
         'success': false,
-        'error': 'Network error: ${e.toString()}',
+        'error': e is TimeoutException
+            ? 'Request timed out while loading stats.'
+            : 'Network error: ${e.toString()}',
       };
     }
   }

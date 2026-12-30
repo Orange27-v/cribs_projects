@@ -1,10 +1,12 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:cribs_agents/services/agent_notification_service.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/services/agent_inspection_service.dart';
+import 'package:cribs_agents/services/agent_notification_service.dart';
+import 'package:cribs_agents/widgets/settings_kit.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 
 class ModernHeader extends StatefulWidget {
   final String title;
@@ -109,12 +111,12 @@ class _ModernHeaderState extends State<ModernHeader> {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      decoration: BoxDecoration(
-        color: kWhite,
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
         border: Border(
           bottom: BorderSide(
-            color: kGrey.withValues(alpha: 0.1),
-            width: 1,
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
           ),
         ),
       ),
@@ -128,10 +130,9 @@ class _ModernHeaderState extends State<ModernHeader> {
               children: [
                 Text(
                   widget.title,
-                  style: GoogleFonts.roboto(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: kPrimaryColor,
+                  style: AppTextStyles.h2.copyWith(
+                    fontSize: 22,
+                    color: AppColors.textPrimary,
                   ),
                 ),
                 if (widget.subtitle != null)
@@ -141,17 +142,19 @@ class _ModernHeaderState extends State<ModernHeader> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (widget.subtitle!.contains('Plan:'))
-                          const Icon(Icons.star, size: 14, color: Colors.amber),
+                          const Icon(
+                            FeatherIcons.star,
+                            size: 13,
+                            color: AppColors.warning,
+                          ),
                         if (widget.subtitle!.contains('Plan:'))
                           const SizedBox(width: 4),
-                        Text(
-                          widget.subtitle!,
-                          style: widget.subtitleStyle ??
-                              GoogleFonts.roboto(
-                                fontSize: 13,
-                                color: kGrey600,
-                                fontWeight: FontWeight.w500,
-                              ),
+                        Flexible(
+                          child: Text(
+                            widget.subtitle!,
+                            style: widget.subtitleStyle ??
+                                AppTextStyles.bodySmall,
+                          ),
                         ),
                       ],
                     ),
@@ -172,7 +175,7 @@ class _ModernHeaderState extends State<ModernHeader> {
                   ),
                 if (widget.onCalendarPressed != null &&
                     widget.onNotificationPressed != null)
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                 if (widget.onNotificationPressed != null)
                   _HeaderIconButton(
                     svgPath: 'assets/icons/notification.svg',
@@ -200,25 +203,26 @@ class _HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      onPressed: onPressed,
-      splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-      icon: Stack(
+    return GestureDetector(
+      onTap: onPressed,
+      child: Stack(
         clipBehavior: Clip.none,
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
-              color: kGrey.withValues(alpha: 0.1),
+              color: AppColors.primaryLight,
               shape: BoxShape.circle,
+              border: Border.all(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
             ),
-            child: SvgPicture.asset(
-              svgPath,
-              height: 22,
-              width: 22,
-              colorFilter:
-                  const ColorFilter.mode(kPrimaryColor, BlendMode.srcIn),
+            child: Icon(
+              featherIconForAssetPath(svgPath),
+              size: 18,
+              color: AppColors.primary,
             ),
           ),
           if (count != null && count! > 0)
@@ -226,23 +230,24 @@ class _HeaderIconButton extends StatelessWidget {
               top: -4,
               right: -4,
               child: Container(
-                padding: const EdgeInsets.all(4),
+                padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: kPrimaryColor,
+                  color: AppColors.primary,
                   shape: BoxShape.circle,
-                  border: Border.all(color: kWhite, width: 1.5),
+                  border: Border.all(color: AppColors.surface, width: 1.5),
                 ),
                 constraints: const BoxConstraints(
-                  minWidth: 20,
-                  minHeight: 20,
+                  minWidth: 18,
+                  minHeight: 18,
                 ),
                 child: Center(
                   child: Text(
-                    count.toString(),
-                    style: const TextStyle(
-                      color: kWhite,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
+                    count! > 99 ? '99+' : count.toString(),
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.textInverse,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      height: 1.0,
                     ),
                     textAlign: TextAlign.center,
                   ),

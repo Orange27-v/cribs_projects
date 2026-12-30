@@ -1,14 +1,18 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/services/withdrawal_service.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 
+/// Destination bank account selector with add and delete support.
 class BankAccountList extends StatelessWidget {
   final List<BankAccount> bankAccounts;
   final BankAccount? selectedAccount;
   final Function(BankAccount) onAccountSelected;
   final VoidCallback onAddAccount;
+  final Function(BankAccount)? onDeleteAccount;
 
   const BankAccountList({
     super.key,
@@ -16,6 +20,7 @@ class BankAccountList extends StatelessWidget {
     required this.selectedAccount,
     required this.onAccountSelected,
     required this.onAddAccount,
+    this.onDeleteAccount,
   });
 
   @override
@@ -27,34 +32,42 @@ class BankAccountList extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Destination Account',
-                style: GoogleFonts.roboto(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: kGrey600,
+              Flexible(
+                child: Text(
+                  'Destination Account',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.h4.copyWith(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: onAddAccount,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: kPrimaryColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
+                    color: AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                   ),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.add, size: 16, color: kPrimaryColor),
+                      const Icon(
+                        FeatherIcons.plus,
+                        size: 14,
+                        color: AppColors.primary,
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         'Add New',
-                        style: GoogleFonts.roboto(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: kPrimaryColor,
+                        style: AppTextStyles.caption.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
                         ),
                       ),
                     ],
@@ -78,11 +91,11 @@ class BankAccountList extends StatelessWidget {
 
   Widget _buildNoBankState() {
     return const Padding(
-      padding: EdgeInsets.all(24),
+      padding: EdgeInsets.all(20),
       child: EmptyStateWidget(
         message:
             'No bank account added\nAdd a bank account to receive your funds',
-        icon: Icons.account_balance_outlined,
+        icon: FeatherIcons.briefcase,
       ),
     );
   }
@@ -91,25 +104,17 @@ class BankAccountList extends StatelessWidget {
     final isSelected = selectedAccount?.id == account.id;
     return InkWell(
       onTap: () => onAccountSelected(account),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppDimens.radius),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? kPrimaryColor.withValues(alpha: 0.04) : kWhite,
-          borderRadius: BorderRadius.circular(12),
+          color: isSelected ? AppColors.primaryLight : AppColors.surface,
+          borderRadius: BorderRadius.circular(AppDimens.radius),
           border: Border.all(
-            color: isSelected ? kPrimaryColor : kGrey.shade200,
-            width: isSelected ? 1.5 : 1,
+            color: isSelected ? AppColors.primary : AppColors.border,
+            width: isSelected ? 1.5 : AppDimens.borderWidth,
           ),
-          boxShadow: [
-            if (!isSelected)
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-          ],
         ),
         child: Row(
           children: [
@@ -117,14 +122,14 @@ class BankAccountList extends StatelessWidget {
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? kPrimaryColor.withValues(alpha: 0.1)
-                    : kGrey.shade50,
+                    ? AppColors.primary.withValues(alpha: 0.12)
+                    : AppColors.surfaceMuted,
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Icons.account_balance_rounded,
-                color: isSelected ? kPrimaryColor : kGrey.shade400,
-                size: 18,
+                FeatherIcons.briefcase,
+                color: isSelected ? AppColors.primary : AppColors.textMuted,
+                size: 16,
               ),
             ),
             const SizedBox(width: 12),
@@ -134,11 +139,9 @@ class BankAccountList extends StatelessWidget {
                 children: [
                   Text(
                     account.bankName,
-                    style: GoogleFonts.roboto(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13, // Slightly smaller for compactness
-                      color: kBlack87,
-                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.h4.copyWith(fontSize: 13.5),
                   ),
                   const SizedBox(height: 2),
                   Row(
@@ -146,9 +149,7 @@ class BankAccountList extends StatelessWidget {
                       Flexible(
                         child: Text(
                           account.accountName,
-                          style: GoogleFonts.roboto(
-                            fontSize: 11,
-                            color: kGrey600,
+                          style: AppTextStyles.caption.copyWith(
                             fontWeight: FontWeight.w500,
                           ),
                           overflow: TextOverflow.ellipsis,
@@ -156,33 +157,39 @@ class BankAccountList extends StatelessWidget {
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text('•',
-                            style: GoogleFonts.roboto(
-                                fontSize: 10, color: kGrey400)),
+                        child: Text('•', style: AppTextStyles.caption),
                       ),
                       Text(
                         account.accountNumber,
-                        style: GoogleFonts.roboto(
-                          fontSize: 11,
-                          color: kGrey600,
-                        ),
+                        style: AppTextStyles.caption,
                       ),
                     ],
                   ),
                 ],
               ),
             ),
+            if (onDeleteAccount != null)
+              IconButton(
+                tooltip: 'Remove account',
+                onPressed: () => onDeleteAccount!(account),
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  FeatherIcons.trash2,
+                  size: 15,
+                  color: AppColors.textMuted,
+                ),
+              ),
             if (isSelected)
               Container(
-                margin: const EdgeInsets.only(left: 8),
+                margin: const EdgeInsets.only(left: 4),
                 padding: const EdgeInsets.all(4),
                 decoration: const BoxDecoration(
-                  color: kPrimaryColor,
+                  color: AppColors.primary,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
-                  Icons.check,
-                  color: kWhite,
+                  FeatherIcons.check,
+                  color: AppColors.textInverse,
                   size: 10,
                 ),
               ),

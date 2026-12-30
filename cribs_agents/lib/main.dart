@@ -96,12 +96,10 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Load environment variables (Consistent with Arena)
+  // .env is optional (only bundled in local dev overrides); skip noisy logging when absent.
   try {
-    await dotenv.load(fileName: ".env");
-  } catch (e) {
-    debugPrint('Error loading .env file: $e');
-  }
+    await dotenv.load(fileName: '.env');
+  } catch (_) {}
 
   // ✅ Initialize Firebase ONLY if not already initialized
   // This handles both cold starts and hot restarts

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cribs_agents/constants.dart';
@@ -113,6 +114,8 @@ class Withdrawal {
 
 /// Service for managing agent withdrawals and bank accounts
 class WithdrawalService {
+  static const Duration _requestTimeout = Duration(seconds: 25);
+
   final String baseUrl = kBaseUrl;
   final TokenStorageService _tokenStorage = TokenStorageService();
 
@@ -125,7 +128,7 @@ class WithdrawalService {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Get banks response status: ${response.statusCode}');
 
@@ -150,7 +153,9 @@ class WithdrawalService {
       debugPrint('Error fetching banks: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out while loading banks. Please retry.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -180,7 +185,7 @@ class WithdrawalService {
           'account_number': accountNumber,
           'bank_code': bankCode,
         }),
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Verify bank response status: ${response.statusCode}');
       debugPrint('Verify bank response body: ${response.body}');
@@ -204,7 +209,9 @@ class WithdrawalService {
       debugPrint('Error verifying bank account: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Verification timed out. Please tap retry.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -238,7 +245,7 @@ class WithdrawalService {
           'bank_name': bankName,
           'account_name': accountName,
         }),
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Save bank response status: ${response.statusCode}');
       debugPrint('Save bank response body: ${response.body}');
@@ -261,7 +268,9 @@ class WithdrawalService {
       debugPrint('Error saving bank account: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Saving bank account timed out. Please try again.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -284,7 +293,7 @@ class WithdrawalService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Get bank accounts response status: ${response.statusCode}');
 
@@ -316,7 +325,9 @@ class WithdrawalService {
       debugPrint('Error fetching bank accounts: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out. Please try again.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -339,7 +350,7 @@ class WithdrawalService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Delete bank account response status: ${response.statusCode}');
 
@@ -359,7 +370,9 @@ class WithdrawalService {
       debugPrint('Error deleting bank account: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out while removing account.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -389,7 +402,7 @@ class WithdrawalService {
           'amount': amount,
           'recipient_id': recipientId,
         }),
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Withdraw response status: ${response.statusCode}');
       debugPrint('Withdraw response body: ${response.body}');
@@ -413,7 +426,9 @@ class WithdrawalService {
       debugPrint('Error initiating withdrawal: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Withdrawal request timed out. Please check your transaction history before retrying.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -447,7 +462,7 @@ class WithdrawalService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Get withdrawals response status: ${response.statusCode}');
 
@@ -480,7 +495,9 @@ class WithdrawalService {
       debugPrint('Error fetching withdrawals: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out. Please try again.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }

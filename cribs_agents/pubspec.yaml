@@ -38,7 +38,7 @@ dependencies:
   heroicons: ^0.9.0
   google_maps_flutter: ^2.5.3
   smooth_page_indicator: ^1.1.0
-  google_fonts: 5.1.0
+  google_fonts: ^6.3.3
   intl: ^0.18.1
   table_calendar: ^3.0.9
   url_launcher: ^6.2.4
@@ -72,6 +72,10 @@ dependencies:
   webview_flutter: ^4.13.1
   connectivity_plus: ^7.0.0
   in_app_purchase: ^3.3.1
+  feather_icons: ^1.2.0
+  skeletonizer: ^3.0.0
+  flutter_secure_storage: ^11.2.0
+  google_sign_in: ^7.2.0
 
 dev_dependencies:
   flutter_test:

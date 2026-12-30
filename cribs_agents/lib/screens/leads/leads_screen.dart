@@ -1,16 +1,16 @@
-import 'package:cribs_agents/screens/notification/notification_screen.dart';
-import 'package:cribs_agents/screens/schedule/schedule_screen.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/segmented_pill_bar.dart';
+import 'package:cribs_agents/widgets/shimmer_box.dart';
+import 'package:cribs_agents/widgets/state_views.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:cribs_agents/constants.dart';
-
 import 'package:cribs_agents/screens/agents/user_widgets/searchbar.dart';
 import 'package:cribs_agents/models/lead.dart';
 import 'package:cribs_agents/models/follower.dart';
 import 'package:cribs_agents/screens/leads/components/lead_card.dart';
 import 'package:cribs_agents/screens/leads/components/follower_card.dart';
-import 'package:cribs_agents/screens/leads/components/leads_tab_bar.dart';
-import 'package:cribs_agents/screens/components/modern_header.dart';
-
 import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:cribs_agents/services/leads_service.dart';
 import 'package:cribs_agents/services/chat_service.dart';
@@ -29,8 +29,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
   final ChatService _chatService = ChatService();
   final AgentProfileService _agentProfileService = AgentProfileService();
 
-  // Tab state
+  // Tab & search state
   int _selectedTabIndex = 0;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   // Saved Properties (Leads)
   List<Lead> _activeLeads = [];
@@ -46,6 +48,35 @@ class _LeadsScreenState extends State<LeadsScreen> {
   void initState() {
     super.initState();
     _fetchData();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Lead> get _filteredLeads {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return _activeLeads;
+    return _activeLeads.where((lead) {
+      final userName = lead.user?.fullName.toLowerCase() ?? '';
+      final propertyTitle = lead.property?.title.toLowerCase() ?? '';
+      final propertyAddr = lead.property?.address.toLowerCase() ?? '';
+      return userName.contains(q) ||
+          propertyTitle.contains(q) ||
+          propertyAddr.contains(q);
+    }).toList();
+  }
+
+  List<Follower> get _filteredFollowers {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return _followers;
+    return _followers.where((follower) {
+      final userName = follower.user?.fullName.toLowerCase() ?? '';
+      final email = follower.user?.email?.toLowerCase() ?? '';
+      return userName.contains(q) || email.contains(q);
+    }).toList();
   }
 
   Future<void> _fetchData() async {
@@ -204,99 +235,102 @@ class _LeadsScreenState extends State<LeadsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final hPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FD),
-      body: SafeArea(
-        child: Column(
-          children: [
-            ModernHeader(
-              title: 'LEADS',
-              onCalendarPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const MyScheduleScreen(),
-                  ),
-                );
-              },
-              onNotificationPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const NotificationScreen(),
-                  ),
-                );
-              },
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(30),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: 15,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: SearchBarWidget(
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(
+        title: 'Leads',
+        showBack: false,
+        showScheduleAndNotifications: true,
+      ),
+      body: Column(
+        children: [
+          Container(
+            color: AppColors.surface,
+            padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 10),
+            child: Column(
+              children: [
+                SearchBarWidget(
+                  controller: _searchController,
                   hintText: _selectedTabIndex == 0
                       ? 'Search lead by name or property'
                       : 'Search followers by name',
+                  onChanged: (value) {
+                    setState(() => _searchQuery = value);
+                  },
                 ),
-              ),
+                const SizedBox(height: 10),
+                SegmentedPillBar(
+                  items: [
+                    SegmentTabItem(
+                      label: 'Active Leads',
+                      icon: FeatherIcons.bookmark,
+                      badgeCount: _activeLeads.length,
+                    ),
+                    SegmentTabItem(
+                      label: 'Followers',
+                      icon: FeatherIcons.users,
+                      badgeCount: _followers.length,
+                    ),
+                  ],
+                  selectedIndex: _selectedTabIndex,
+                  onChanged: (index) {
+                    setState(() => _selectedTabIndex = index);
+                  },
+                ),
+              ],
             ),
-            // Tab Bar
-            LeadsTabBar(
-              selectedIndex: _selectedTabIndex,
-              onTabSelected: (index) {
-                setState(() {
-                  _selectedTabIndex = index;
-                });
-              },
-            ),
-            // Content
-            Expanded(
-              child: _selectedTabIndex == 0
-                  ? _buildLeadsList()
-                  : _buildFollowersList(),
-            ),
-          ],
-        ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: _selectedTabIndex == 0
+                ? _buildLeadsList()
+                : _buildFollowersList(),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildLeadsList() {
+    final leads = _filteredLeads;
     return CustomRefreshIndicator(
       onRefresh: _fetchLeads,
       child: _isLoadingLeads
-          ? const Center(child: CircularProgressIndicator(color: kPrimaryColor))
-          : _activeLeads.isEmpty
+          ? ListView.separated(
+              padding: EdgeInsets.all(AppDimens.horizontalPadding(context)),
+              itemCount: 5,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (_, __) => const SkeletonListRow(),
+            )
+          : leads.isEmpty
               ? SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  child: SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.5,
-                    child: const EmptyStateWidget(
-                      message:
-                          'No Saved Properties Yet\nWhen users save your properties, they\'ll appear here.',
-                      icon: Icons.home_outlined,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    child: EmptyStateView(
+                      icon: FeatherIcons.home,
+                      title: _searchQuery.isNotEmpty
+                          ? 'No matching leads'
+                          : 'No Saved Properties Yet',
+                      subtitle: _searchQuery.isNotEmpty
+                          ? 'Try a different name or property title.'
+                          : 'When clients save your listings, they appear here ready to message.',
                     ),
                   ),
                 )
               : ListView.builder(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  itemCount: _activeLeads.length,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppDimens.horizontalPadding(context),
+                    vertical: 10,
+                  ),
+                  itemCount: leads.length,
                   physics: const AlwaysScrollableScrollPhysics(),
                   itemBuilder: (context, index) {
                     return LeadCard(
-                      lead: _activeLeads[index],
-                      onChatPressed: () =>
-                          _handleChatWithLead(_activeLeads[index]),
+                      lead: leads[index],
+                      onChatPressed: () => _handleChatWithLead(leads[index]),
                     );
                   },
                 ),
@@ -304,32 +338,44 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   Widget _buildFollowersList() {
+    final followers = _filteredFollowers;
     return CustomRefreshIndicator(
       onRefresh: _fetchFollowers,
       child: _isLoadingFollowers
-          ? const Center(child: CircularProgressIndicator(color: kPrimaryColor))
-          : _followers.isEmpty
+          ? ListView.separated(
+              padding: EdgeInsets.all(AppDimens.horizontalPadding(context)),
+              itemCount: 5,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (_, __) => const SkeletonListRow(),
+            )
+          : followers.isEmpty
               ? SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  child: SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.5,
-                    child: const EmptyStateWidget(
-                      message:
-                          'No Followers Yet\nWhen users save you as their favorite agent, they\'ll appear here.',
-                      icon: Icons.people_outline,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    child: EmptyStateView(
+                      icon: FeatherIcons.users,
+                      title: _searchQuery.isNotEmpty
+                          ? 'No matching followers'
+                          : 'No Followers Yet',
+                      subtitle: _searchQuery.isNotEmpty
+                          ? 'Try searching for a different client name.'
+                          : 'Clients who favorite your agent profile appear here.',
                     ),
                   ),
                 )
               : ListView.builder(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  itemCount: _followers.length,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppDimens.horizontalPadding(context),
+                    vertical: 10,
+                  ),
+                  itemCount: followers.length,
                   physics: const AlwaysScrollableScrollPhysics(),
                   itemBuilder: (context, index) {
                     return FollowerCard(
-                      follower: _followers[index],
+                      follower: followers[index],
                       onChatPressed: () =>
-                          _handleChatWithFollower(_followers[index]),
+                          _handleChatWithFollower(followers[index]),
                     );
                   },
                 ),

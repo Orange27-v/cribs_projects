@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cribs_agents/constants.dart';
@@ -6,6 +7,8 @@ import 'token_storage_service.dart';
 
 /// Service for managing agent wallet operations
 class WalletService {
+  static const Duration _requestTimeout = Duration(seconds: 25);
+
   final String baseUrl = kBaseUrl;
   final TokenStorageService _tokenStorage = TokenStorageService();
 
@@ -27,7 +30,7 @@ class WalletService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Get wallet response status: ${response.statusCode}');
 
@@ -55,7 +58,9 @@ class WalletService {
       debugPrint('Error fetching wallet: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out. Please try again.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -91,7 +96,7 @@ class WalletService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Get transactions response status: ${response.statusCode}');
 
@@ -119,7 +124,9 @@ class WalletService {
       debugPrint('Error fetching transactions: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out. Please try again.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -142,7 +149,7 @@ class WalletService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Get summary response status: ${response.statusCode}');
 
@@ -169,7 +176,9 @@ class WalletService {
       debugPrint('Error fetching summary: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out. Please try again.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -193,7 +202,7 @@ class WalletService {
           'Accept': 'application/json',
         },
         body: jsonEncode({'amount': amount}),
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Initialize deposit response status: ${response.statusCode}');
 
@@ -214,7 +223,9 @@ class WalletService {
       debugPrint('Error initializing deposit: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out. Please check your connection and try again.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -238,7 +249,7 @@ class WalletService {
           'Accept': 'application/json',
         },
         body: jsonEncode({'reference': reference}),
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Verify deposit response status: ${response.statusCode}');
 
@@ -258,7 +269,9 @@ class WalletService {
       debugPrint('Error verifying deposit: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Verification timed out. Please check your wallet balance in a moment.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -272,7 +285,7 @@ class WalletService {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       if (response.statusCode == 200) {
         final responseData = jsonDecode(response.body);
@@ -305,7 +318,7 @@ class WalletService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint(
           'Get transaction details response status: ${response.statusCode}');
@@ -334,7 +347,9 @@ class WalletService {
       debugPrint('Error fetching transaction details: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out. Please try again.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }

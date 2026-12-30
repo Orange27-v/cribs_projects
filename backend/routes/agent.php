@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\Agent\RegisterAgentController;
 use App\Http\Controllers\Agent\LoginAgentController;
+use App\Http\Controllers\Agent\GoogleAuthAgentController;
 use App\Http\Controllers\Agent\ForgotPasswordAgentController;
 use App\Http\Controllers\Agent\AgentAuthController;
+use App\Http\Controllers\Agent\AgentReportController;
 use App\Http\Controllers\Agent\ChangePasswordController;
 use App\Http\Controllers\Agent\ProfilePictureController;
 use App\Http\Controllers\Agent\AgreeToTermsController;
@@ -29,6 +31,7 @@ use Illuminate\Support\Facades\Route;
 // Public Agent Routes
 Route::post('/register', [RegisterAgentController::class, 'register']);
 Route::post('/login', [LoginAgentController::class, 'login']);
+Route::post('/google-auth', GoogleAuthAgentController::class);
 Route::post('/check-email', [RegisterAgentController::class, 'checkEmail']);
 Route::post('/verify-email', [RegisterAgentController::class, 'verifyEmail']);
 Route::post('/resend-verification', [RegisterAgentController::class, 'resendVerificationCode']);
@@ -47,6 +50,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/profile', [AgentAuthController::class, 'profile']);
     Route::post('/device-tokens', [\App\Http\Controllers\NotificationController::class, 'storeDeviceToken']);
     Route::post('/update-profile-basic', [AgentAuthController::class, 'updateProfile']);
+    Route::post('/complete-onboarding', [AgentAuthController::class, 'completeOnboarding']);
     Route::post('/profile/location', [AgentAuthController::class, 'updateLocation']);
     Route::post('/change-password', [ChangePasswordController::class, 'changePassword']);
     Route::post('/profile-picture', [ProfilePictureController::class, 'updateProfilePicture']);
@@ -117,12 +121,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Dashboard Stats
     Route::get('/stats', [AgentStatsController::class, 'getStats']);
 
-    // Agent Reviews
+    // Agent Reviews & Client Reports
     Route::get('/reviews', [AgentReviewController::class, 'getMyReviews']);
+    Route::post('/reports', [AgentReportController::class, 'store']);
 
     // Agent Clients
     Route::get('/clients', [AgentClientController::class, 'getClients']);
-
-    // Agent Leads
-    Route::get('/leads', [AgentLeadsController::class, 'index']);
 });

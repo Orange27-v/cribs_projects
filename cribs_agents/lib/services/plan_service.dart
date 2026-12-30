@@ -507,6 +507,7 @@ class PlanService {
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
       if (data['success'] == true) {
+        await getCurrentSubscription();
         return;
       } else {
         throw Exception(data['message']);
@@ -514,6 +515,63 @@ class PlanService {
     } else {
       throw Exception('Verification failed: ${response.body}');
     }
+  }
+
+  /// Initializes a Paystack subscription payment session for iOS & cross-platform fallback.
+  Future<Map<String, String>> initializePaystackSubscription(int planId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('auth_token');
+
+    final response = await http.post(
+      Uri.parse('$kAgentBaseUrl/subscription/initialize'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({'plan_id': planId}),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode >= 200 &&
+        response.statusCode < 300 &&
+        data['success'] == true) {
+      final payload = data['data'] as Map<String, dynamic>;
+      return {
+        'authorization_url': payload['authorization_url']?.toString() ?? '',
+        'reference': payload['reference']?.toString() ?? '',
+      };
+    }
+    throw Exception(
+      data['message']?.toString() ?? 'Could not initialize subscription payment.',
+    );
+  }
+
+  /// Pays for a subscription plan using the agent's available wallet balance.
+  Future<void> subscribeWithWallet(int planId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('auth_token');
+
+    final response = await http.post(
+      Uri.parse('$kAgentBaseUrl/subscription/wallet-pay'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({'plan_id': planId}),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode >= 200 &&
+        response.statusCode < 300 &&
+        data['success'] == true) {
+      await getCurrentSubscription();
+      return;
+    }
+    throw Exception(
+      data['message']?.toString() ?? 'Wallet subscription payment failed.',
+    );
   }
 
   Future<double> fetchPlatformFee() async {

@@ -1,6 +1,9 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:intl/intl.dart';
@@ -53,34 +56,26 @@ class _BillingStatusScreenState extends State<BillingStatusScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        title: Text(
-          'PAYMENT STATUS',
-          style: GoogleFonts.roboto(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: kBlack87,
-            letterSpacing: 1.2,
-          ),
-        ),
-        centerTitle: true,
-        backgroundColor: kWhite,
-        elevation: 0,
-        automaticallyImplyLeading: false,
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(
+        title: 'Payment Status',
+        showBack: false,
       ),
       body: SingleChildScrollView(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
+          padding: EdgeInsets.symmetric(
+            horizontal: AppDimens.horizontalPadding(context),
+            vertical: 28.0,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildStatusHeader(),
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
               _buildExplanationCard(),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               _buildDetailsCard(),
-              const SizedBox(height: 48),
+              const SizedBox(height: 40),
               _buildActionButtons(context),
             ],
           ),
@@ -97,56 +92,47 @@ class _BillingStatusScreenState extends State<BillingStatusScreen> {
     if (_currentResult.status == PurchaseStatus.purchased ||
         _currentResult.status == PurchaseStatus.restored) {
       if (_currentResult.isAcknowledged) {
-        icon = Icons.check_circle_rounded;
-        color = kPrimaryColor;
+        icon = FeatherIcons.checkCircle;
+        color = AppColors.primary;
         title = 'Payment Successful';
       } else {
-        // Show a spinner for Awaiting Confirmation state
         return Column(
           children: [
-            const CustomLoadingIndicator(size: 80, strokeWidth: 4),
+            const CustomLoadingIndicator(size: 72, strokeWidth: 4),
             const SizedBox(height: 16),
             Text(
               'Awaiting Confirmation',
-              style: GoogleFonts.roboto(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: kBlack87,
-              ),
+              style: AppTextStyles.h2.copyWith(fontSize: 22),
               textAlign: TextAlign.center,
             ),
           ],
         );
       }
     } else if (_currentResult.status == PurchaseStatus.pending) {
-      icon = Icons.hourglass_top_rounded;
-      color = Colors.blue;
+      icon = FeatherIcons.clock;
+      color = AppColors.primary;
       title = 'Payment Pending';
     } else if (_currentResult.status == PurchaseStatus.error) {
-      icon = Icons.error_rounded;
-      color = kRed;
+      icon = FeatherIcons.xCircle;
+      color = AppColors.danger;
       title = 'Payment Failed';
     } else if (_currentResult.status == PurchaseStatus.canceled) {
-      icon = Icons.cancel_rounded;
-      color = kGrey600;
+      icon = FeatherIcons.slash;
+      color = AppColors.textMuted;
       title = 'Payment Cancelled';
     } else {
-      icon = Icons.help_outline_rounded;
-      color = kGrey500;
+      icon = FeatherIcons.helpCircle;
+      color = AppColors.textMuted;
       title = 'Unknown Status';
     }
 
     return Column(
       children: [
-        Icon(icon, size: 80, color: color),
+        Icon(icon, size: 72, color: color),
         const SizedBox(height: 16),
         Text(
           title,
-          style: GoogleFonts.roboto(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            color: kBlack87,
-          ),
+          style: AppTextStyles.h2.copyWith(fontSize: 22),
           textAlign: TextAlign.center,
         ),
       ],
@@ -185,23 +171,20 @@ class _BillingStatusScreenState extends State<BillingStatusScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: kBlack.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: Column(
         children: [
           Text(
             explanation,
-            style: GoogleFonts.roboto(
-              fontSize: 16,
-              color: kBlack87,
+            style: AppTextStyles.bodyLarge.copyWith(
+              fontSize: 15,
+              color: AppColors.textPrimary,
               height: 1.5,
             ),
             textAlign: TextAlign.center,
@@ -210,12 +193,7 @@ class _BillingStatusScreenState extends State<BillingStatusScreen> {
             const SizedBox(height: 12),
             Text(
               subTitle,
-              style: GoogleFonts.roboto(
-                fontSize: 13,
-                color: kGrey600,
-                height: 1.4,
-                fontStyle: FontStyle.italic,
-              ),
+              style: AppTextStyles.bodySmall.copyWith(height: 1.4),
               textAlign: TextAlign.center,
             ),
           ],
@@ -231,20 +209,21 @@ class _BillingStatusScreenState extends State<BillingStatusScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: kGrey200),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'PAYMENT DETAILS',
-            style: GoogleFonts.roboto(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: kGrey500,
-              letterSpacing: 1.0,
+            style: AppTextStyles.caption.copyWith(
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
             ),
           ),
           const SizedBox(height: 16),
@@ -282,17 +261,13 @@ class _BillingStatusScreenState extends State<BillingStatusScreen> {
         children: [
           Text(
             label,
-            style: GoogleFonts.roboto(fontSize: 14, color: kGrey600),
+            style: AppTextStyles.bodyMedium,
           ),
           const SizedBox(width: 8),
           Flexible(
             child: Text(
               value,
-              style: GoogleFonts.roboto(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: kBlack87,
-              ),
+              style: AppTextStyles.h4.copyWith(fontSize: 14),
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
             ),
@@ -360,7 +335,7 @@ class _BillingStatusScreenState extends State<BillingStatusScreen> {
             onPressed: () => Navigator.pop(context),
             child: Text(
               'Back to Plans',
-              style: GoogleFonts.roboto(color: kGrey600),
+              style: AppTextStyles.button.copyWith(color: AppColors.textMuted),
             ),
           ),
         ],

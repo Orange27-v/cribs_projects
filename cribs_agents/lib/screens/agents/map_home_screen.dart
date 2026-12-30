@@ -1,20 +1,35 @@
+import 'dart:async';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/core/constants/map_constants.dart';
+import 'package:cribs_agents/screens/agents/user_widgets/map_controls.dart';
 import 'package:cribs_agents/screens/map/user_info_popup.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
-import 'dart:ui';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'dart:async';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../constants.dart';
-
-import '../map/map_screen.dart';
-import '../map/glow_loading_widget.dart';
-import 'package:cribs_agents/screens/agents/user_widgets/map_controls.dart';
 import '../../services/map_service.dart';
-import 'package:geolocator/geolocator.dart';
+import '../map/map_screen.dart';
 
+/// Client discovery map matching Cribs Arena's non-blocking map UX,
+/// permission fallback, and Sendalli hairline chrome.
 class MapHomeScreen extends StatefulWidget {
-  const MapHomeScreen({super.key});
+  final double initialLatitude;
+  final double initialLongitude;
+  final MapService? mapService;
+  final Future<LatLng?> Function()? locationOverride;
+
+  const MapHomeScreen({
+    super.key,
+    this.initialLatitude = 0.0,
+    this.initialLongitude = 0.0,
+    this.mapService,
+    this.locationOverride,
+  });
 
   @override
   State<MapHomeScreen> createState() => _MapHomeScreenState();
@@ -23,27 +38,30 @@ class MapHomeScreen extends StatefulWidget {
 class _MapHomeScreenState extends State<MapHomeScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   final MapController _mapController = MapController();
-  final MapService _mapService = MapService();
-  Map<String, dynamic>? _selectedAgent;
+  late final MapService _mapService;
+  Map<String, dynamic>? _selectedClient;
 
-  // Animation controllers for popup
-  late AnimationController _popupAnimationController;
-  late AnimationController _closeButtonAnimationController;
+  late final AnimationController _popupAnimationController;
+  late final AnimationController _closeButtonAnimationController;
 
-  // Holds users to be displayed on the map
   List<Map<String, dynamic>> _users = [];
   LatLng? _initialMapCenter;
   LatLng? _currentCenter;
+  LatLng? _lastFetchedCenter;
+  bool _hasLocationPermission = false;
   bool _isSearching = false;
   bool _isFetchingUsers = false;
-  int _selectedTabIndex = 0; // 0: Active, 1: My Dashboard
-  Timer? _mapMoveDebounce;
+  bool _showSearchThisArea = false;
 
   @override
   void initState() {
     super.initState();
+    _mapService = widget.mapService ?? MapService();
+    // Mount MapScreen immediately on fallback/stored coordinates instead of blocking on GPS.
+    _initialMapCenter = _resolveFallbackCenter();
+    _currentCenter = _initialMapCenter;
+    _lastFetchedCenter = _initialMapCenter;
 
-    // Initialize animation controllers
     _popupAnimationController = AnimationController(
       duration: kDuration300ms,
       vsync: this,
@@ -55,14 +73,13 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initLocationAndLoadUsers(); // Initial call to find users
+      _initLocationAndLoadUsers();
     });
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
-    _mapMoveDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _popupAnimationController.dispose();
     _closeButtonAnimationController.dispose();
@@ -72,31 +89,122 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // When the app is resumed, refresh the map to ensure markers are visible
       if (_users.isNotEmpty && mounted) {
         _mapController.updateUserPositions();
       }
     }
   }
 
-  void _onAgentSelected(Map<String, dynamic> agent) {
+  LatLng _resolveFallbackCenter() {
+    if (widget.initialLatitude != 0.0 && widget.initialLongitude != 0.0) {
+      return LatLng(widget.initialLatitude, widget.initialLongitude);
+    }
+    return MapConstants.defaultCenter;
+  }
+
+  Future<({LatLng? position, bool permissionGranted, String? denialMessage})>
+      _resolveGpsLocation({required bool requestIfDenied}) async {
+    if (widget.locationOverride != null) {
+      try {
+        final pos = await widget.locationOverride!();
+        return (
+          position: pos,
+          permissionGranted: pos != null,
+          denialMessage: pos == null ? 'Location unavailable' : null,
+        );
+      } catch (_) {
+        return (
+          position: null,
+          permissionGranted: false,
+          denialMessage: 'Unable to fetch current location',
+        );
+      }
+    }
+
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        return (
+          position: null,
+          permissionGranted: false,
+          denialMessage: 'Enable location services to center on your GPS',
+        );
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied && requestIfDenied) {
+        permission = await Geolocator.requestPermission();
+      }
+      final granted = permission == LocationPermission.whileInUse ||
+          permission == LocationPermission.always;
+      if (!granted) {
+        return (
+          position: null,
+          permissionGranted: false,
+          denialMessage: 'Location permission denied — showing default area',
+        );
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+      return (
+        position: LatLng(pos.latitude, pos.longitude),
+        permissionGranted: true,
+        denialMessage: null,
+      );
+    } catch (e) {
+      debugPrint('MapHomeScreen location fallback: $e');
+      return (
+        position: null,
+        permissionGranted: false,
+        denialMessage: 'Unable to fetch current location',
+      );
+    }
+  }
+
+  Future<void> _initLocationAndLoadUsers() async {
+    if (!mounted) return;
+    setState(() {
+      _isSearching = true;
+      _selectedClient = null;
+    });
+    _popupAnimationController.reset();
+
+    final gps = await _resolveGpsLocation(requestIfDenied: true);
     if (!mounted) return;
 
+    final target = gps.position ?? _resolveFallbackCenter();
     setState(() {
-      _selectedAgent = agent;
+      _hasLocationPermission = gps.permissionGranted;
+      _initialMapCenter = target;
+      _currentCenter = target;
+      _lastFetchedCenter = target;
     });
-    // Animate popup in
+    if (gps.position != null) {
+      _mapController.centerOnPosition(target, MapConstants.defaultZoom);
+    }
+
+    await _fetchUsers(target, isAutoFetch: false);
+  }
+
+  void _onClientSelected(Map<String, dynamic> client) {
+    if (!mounted) return;
+    setState(() {
+      _selectedClient = client;
+    });
     _popupAnimationController.forward();
   }
 
-  void _dismissAgentPopup() {
+  void _dismissClientPopup() {
     if (!mounted) return;
-
-    // Animate popup out
     _popupAnimationController.reverse().then((_) {
       if (mounted) {
         setState(() {
-          _selectedAgent = null;
+          _selectedClient = null;
         });
       }
     });
@@ -104,84 +212,64 @@ class _MapHomeScreenState extends State<MapHomeScreen>
 
   void _onMapMoved(LatLng center) {
     _currentCenter = center;
-
-    // Debounce automatic fetching (only fetch if user stops for 5 seconds)
-    _mapMoveDebounce?.cancel();
-    _mapMoveDebounce = Timer(const Duration(seconds: 5), () {
-      if (mounted) {
-        debugPrint('🗺️ Auto-fetching users after 5s idle at: $center');
-        _fetchUsers(center, isAutoFetch: true);
+    final last = _lastFetchedCenter;
+    if (last != null) {
+      final moved = Geolocator.distanceBetween(
+        last.latitude,
+        last.longitude,
+        center.latitude,
+        center.longitude,
+      );
+      final shouldShow = moved >= MapConstants.searchAreaThresholdMeters;
+      if (shouldShow != _showSearchThisArea && mounted) {
+        setState(() => _showSearchThisArea = shouldShow);
       }
-    });
+    }
   }
 
-  /// Enhanced user search with glow loading
   Future<void> _findNearbyClients() async {
-    _mapMoveDebounce?.cancel();
-
-    if (_currentCenter == null && _initialMapCenter != null) {
-      _currentCenter = _initialMapCenter;
-    }
-
-    if (_currentCenter != null) {
-      debugPrint('🔍 Manual fetch at current map center: $_currentCenter');
-      await _fetchUsers(_currentCenter!, isAutoFetch: false);
-    } else {
-      // Fall back to initial location fetch
-      await _initLocationAndLoadUsers();
-    }
+    final target =
+        _currentCenter ?? _initialMapCenter ?? _resolveFallbackCenter();
+    await _fetchUsers(target, isAutoFetch: false);
   }
 
-  Future<void> _initLocationAndLoadUsers() async {
+  Future<void> _centerOnMyLocation() async {
+    final gps = await _resolveGpsLocation(requestIfDenied: true);
     if (!mounted) return;
 
-    setState(() {
-      _isSearching = true;
-      _selectedAgent = null;
-      _users = [];
-    });
-
-    _popupAnimationController.reset();
-
-    try {
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
-        ),
-      );
-      _initialMapCenter = LatLng(position.latitude, position.longitude);
-      _currentCenter = _initialMapCenter;
-
-      if (!mounted) return;
-
-      await _fetchUsers(_initialMapCenter!, isAutoFetch: false);
-    } catch (e) {
-      debugPrint('Location error: $e');
-      if (mounted) {
-        setState(() => _isSearching = false);
+    if (!gps.permissionGranted || gps.position == null) {
+      if (gps.denialMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(gps.denialMessage!)),
+        );
       }
+      return;
     }
+
+    if (!_hasLocationPermission) {
+      setState(() => _hasLocationPermission = true);
+    }
+
+    final target = gps.position!;
+    _mapController.centerOnPosition(target, MapConstants.defaultZoom);
+    await _fetchUsers(target, isAutoFetch: false);
   }
 
   Future<void> _fetchUsers(LatLng center, {required bool isAutoFetch}) async {
     if (!mounted || _isFetchingUsers) return;
 
     _isFetchingUsers = true;
-
-    // Only show loading overlay for manual fetches
+    _lastFetchedCenter = center;
     if (!isAutoFetch) {
       setState(() {
         _isSearching = true;
-        _selectedAgent = null;
+        _showSearchThisArea = false;
+        _selectedClient = null;
       });
       _popupAnimationController.reset();
     }
 
     try {
-      debugPrint(
-          '🔄 Fetching users at: ${center.latitude}, ${center.longitude}');
-
       final foundUsers = await _mapService
           .getNearbyUsers(
             latitude: center.latitude,
@@ -195,61 +283,34 @@ class _MapHomeScreenState extends State<MapHomeScreen>
 
       if (!mounted) return;
 
-      debugPrint('✅ Fetched ${foundUsers.length} users');
-
-      // Only update if users actually changed
       if (_usersChanged(foundUsers)) {
-        debugPrint('📦 Users list changed, updating UI');
         setState(() {
           _users = foundUsers;
           _currentCenter = center;
         });
       } else {
-        debugPrint('📦 Same users, skipping UI update');
         _currentCenter = center;
       }
 
-      // Give time for state to update, then refresh markers
-      await Future.delayed(const Duration(milliseconds: 150));
+      await Future.delayed(const Duration(milliseconds: 120));
       if (mounted) {
         _mapController.refreshUsersFully();
       }
-
-      // Show feedback if no results on manual fetch
-      if (foundUsers.isEmpty && !isAutoFetch && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No clients found within 50km radius'),
-            backgroundColor: kOrange,
-            duration: Duration(seconds: 3),
-          ),
-        );
-      }
     } catch (e) {
-      debugPrint('❌ Error loading users: $e');
-      if (mounted) {
-        setState(() {
-          _users = [];
-        });
-
-        // Determine user-friendly error message
+      debugPrint('Error loading clients on map: $e');
+      if (mounted && !isAutoFetch) {
         String errorMessage = 'Failed to load clients';
         if (e is TimeoutException) {
           errorMessage = 'Request timed out. Please try again.';
         } else if (e.toString().contains('Unauthorized') ||
             e.toString().contains('401')) {
           errorMessage = 'Session expired. Please log in again.';
-        } else if (e.toString().contains('No authentication token')) {
-          errorMessage = 'Please log in to continue.';
-        } else if (e.toString().contains('Location')) {
-          errorMessage = 'Location permission required to find nearby clients.';
         }
-
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(errorMessage),
-            backgroundColor: kRed,
-            duration: const Duration(seconds: 4),
+            backgroundColor: AppColors.danger,
+            duration: const Duration(seconds: 3),
           ),
         );
       }
@@ -261,89 +322,123 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     }
   }
 
-  /// Check if user list actually changed to prevent unnecessary rebuilds
   bool _usersChanged(List<Map<String, dynamic>> newUsers) {
     if (_users.length != newUsers.length) return true;
-
     final oldIds = _users.map((u) => u['id']?.toString() ?? '').toSet();
     final newIds = newUsers.map((u) => u['id']?.toString() ?? '').toSet();
-
     return !oldIds.containsAll(newIds) || !newIds.containsAll(oldIds);
   }
 
   @override
   Widget build(BuildContext context) {
+    final mapCenter = _initialMapCenter ?? _resolveFallbackCenter();
+
     return Scaffold(
-      body: SafeArea(
-        child: Stack(
-          children: [
-            // Main content
-            Positioned.fill(
-              child: Column(
-                children: [
-                  Expanded(
-                    child: _initialMapCenter == null
-                        ? Container() // Empty container while loading
-                        : Padding(
-                            padding: kPaddingOnlyTop4,
-                            child: MapScreen(
-                              controller: _mapController,
-                              users: _users,
-                              onUserSelected: _onAgentSelected,
-                              onMapMoved: _onMapMoved,
-                              initialCenter: _initialMapCenter!,
-                            ),
-                          ),
+      backgroundColor: AppColors.background,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: _initialMapCenter == null
+                ? const Center(child: CustomLoadingIndicator())
+                : MapScreen(
+                    controller: _mapController,
+                    users: _users,
+                    selectedUserId: _selectedClient?['id']?.toString(),
+                    onUserSelected: _onClientSelected,
+                    onMapMoved: _onMapMoved,
+                    initialCenter: mapCenter,
+                    myLocationEnabled: _hasLocationPermission,
+                    showCenterPin: false,
                   ),
-                ],
+          ),
+
+          // Non-blocking top progress bar matching Cribs Arena
+          if (_isSearching)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(
+                minHeight: 2.5,
+                color: AppColors.primary,
+                backgroundColor: AppColors.primaryLight,
               ),
             ),
 
-            // Top Section: Switcher & Primary Button
+          // Top-left nearby client count pill
+          if (_initialMapCenter != null)
             Positioned(
-              top: 16,
-              left: 16,
-              right: 16,
-              child: _buildSwitcher(),
-            ),
-            Positioned(
-              bottom: 65, // Position above the bottom nav bar or safe area
-              left: 0,
-              right: 0,
-              child: Center(
-                child: AnimatedFloatingActionButton(
-                  onPressed: _findNearbyClients,
-                  isLoading: _isSearching,
-                  customText: 'Find Nearby Clients',
-                  customIcon: Icons.person_search,
+              top: 12,
+              left: 14,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: _users.isNotEmpty
+                            ? AppColors.success
+                            : AppColors.textMuted,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      '${_users.length} ${_users.length == 1 ? 'client' : 'clients'} nearby',
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
 
-            // Glow loading animation overlay
-            if (_isSearching)
-              Positioned.fill(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 5.0, sigmaY: 5.0),
-                  child: Container(
-                    color: kBlackOpacity08,
-                    child: Stack(
-                      alignment: Alignment.center,
+          // Top-right "Search this area" floating pill when panned >500m
+          if (_showSearchThisArea && !_isSearching)
+            Positioned(
+              top: 12,
+              right: 14,
+              child: Material(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  onTap: _findNearbyClients,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        LocationPulseWidget(
-                          isVisible: true,
-                          pulseColor: kCyan,
-                          size: MediaQuery.of(context).size.width,
+                        const Icon(
+                          FeatherIcons.refreshCw,
+                          color: AppColors.textInverse,
+                          size: 13,
                         ),
-                        const Positioned(
-                          bottom: 100.0,
-                          child: Text(
-                            'Searching for clients nearby...',
-                            style: TextStyle(
-                              color: kWhite,
-                              fontSize: kFontSize14,
-                              fontWeight: FontWeight.w500,
-                            ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Search this area',
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textInverse,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
@@ -351,124 +446,57 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                   ),
                 ),
               ),
-
-            // Agent info popup - positioned over the map
-            if (_selectedAgent != null && !_isSearching)
-              AgentInfoPopup(
-                selectedAgent: _selectedAgent!,
-                onDismiss: _dismissAgentPopup,
-                popupAnimationController: _popupAnimationController,
-                closeButtonAnimationController: _closeButtonAnimationController,
-              ),
-
-            // Optional: Add refresh button (Removed in favor of PrimaryButton)
-            /*
-            Positioned(
-              top: kPaddingAll16.top,
-              right: kPaddingAll16.right,
-              child: _MapIconButton(
-                icon: Icons.refresh,
-                onPressed: _isSearching ? () {} : _findAgentsOnMap,
-              ),
             ),
-            */
 
-            // Find Nearby Clients Button (Moved to top)
-            /*
-            Positioned(
-              bottom: 120,
-              left: 16,
-              child: FloatingActionButton.extended(
-                onPressed: _isSearching ? null : _findAgentsOnMap,
-                backgroundColor: kPrimaryColor,
-                icon: const Icon(Icons.person_search, color: kWhite),
-                label: const Text(
-                  'Find Nearby Clients',
-                  style: TextStyle(color: kWhite),
-                ),
-              ),
+          // Bottom primary CTA (uses button's own horizontal padding without double inset)
+          Positioned(
+            bottom: 16,
+            left: 0,
+            right: 0,
+            child: AnimatedFloatingActionButton(
+              onPressed: _findNearbyClients,
+              isLoading: _isSearching,
+              customText: 'Find Nearby Clients',
+              customIcon: FeatherIcons.users,
             ),
-            */
+          ),
 
-            // Map Controls (Location & Zoom)
-            Positioned(
-              bottom: 150,
-              right: 16,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // My Location Button
+          // Client popup when marker is tapped
+          if (_selectedClient != null && !_isSearching)
+            AgentInfoPopup(
+              selectedAgent: _selectedClient!,
+              onDismiss: _dismissClientPopup,
+              popupAnimationController: _popupAnimationController,
+              closeButtonAnimationController: _closeButtonAnimationController,
+            ),
+
+          // Map fit, GPS center, and zoom controls matched to Cribs Arena
+          Positioned(
+            bottom: _selectedClient != null ? 185 : 88,
+            right: 14,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_users.isNotEmpty) ...[
                   MapIconButton(
-                    icon: Icons.my_location,
-                    onPressed: () {
-                      _mapController.centerToMyLocation();
-                    },
+                    icon: Icons.center_focus_strong_rounded,
+                    onPressed: () => _mapController.fitToUsers(),
                   ),
                   const SizedBox(height: 6),
-
-                  // Zoom Controls
-                  MapZoomControls(
-                    onZoomIn: () => _mapController.zoomIn(),
-                    onZoomOut: () => _mapController.zoomOut(),
-                  ),
                 ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSwitcher() {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 4,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          _buildTabItem('Active', 0),
-          _buildTabItem('My Dashboard', 1),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTabItem(String title, int index) {
-    final isSelected = _selectedTabIndex == index;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            _selectedTabIndex = index;
-          });
-        },
-        child: AnimatedContainer(
-          duration: kDuration200ms,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected ? kPrimaryColor : Colors.transparent,
-            borderRadius: BorderRadius.circular(25),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            title,
-            style: TextStyle(
-              color: isSelected ? kWhite : kBlack87,
-              fontWeight: FontWeight.w600,
-              fontSize: kFontSize14,
+                MapIconButton(
+                  icon: Icons.my_location_rounded,
+                  onPressed: _centerOnMyLocation,
+                ),
+                const SizedBox(height: 6),
+                MapZoomControls(
+                  onZoomIn: () => _mapController.zoomIn(),
+                  onZoomOut: () => _mapController.zoomOut(),
+                ),
+              ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

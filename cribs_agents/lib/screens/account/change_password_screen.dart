@@ -1,13 +1,13 @@
-import 'package:cribs_agents/utils/snackbar_helper.dart';
-import 'package:flash/flash.dart';
-import 'package:cribs_agents/utils/error_handler.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/services/auth_service.dart';
-
-import 'package:flutter/material.dart';
-
-import 'package:cribs_agents/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:cribs_agents/utils/error_handler.dart';
+import 'package:cribs_agents/utils/snackbar_helper.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:flash/flash.dart';
+import 'package:flutter/material.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -97,42 +97,40 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: const PrimaryAppBar(title: Text('Change Password')),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'Change Password'),
       body: SingleChildScrollView(
-        padding: kPaddingAll16,
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDimens.horizontalPadding(context),
+          vertical: 16,
+        ),
         child: CardContainer(
-          // Wrapped in CardContainer to match design
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'Update your password',
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize18,
-                  fontWeight: FontWeight.bold,
-                  color: kBlack,
-                ),
+                style: AppTextStyles.h3.copyWith(fontSize: 18),
               ),
-              const SizedBox(height: kSizedBoxH24),
+              const SizedBox(height: 20),
               CustomPasswordField(
                 controller: _currentPasswordController,
                 labelText: 'Current Password',
                 hintText: 'Enter your current password',
               ),
-              const SizedBox(height: kSizedBoxH16),
+              const SizedBox(height: 14),
               CustomPasswordField(
                 controller: _newPasswordController,
                 labelText: 'New Password',
                 hintText: 'Enter your new password',
               ),
-              const SizedBox(height: kSizedBoxH16),
+              const SizedBox(height: 14),
               CustomPasswordField(
                 controller: _confirmNewPasswordController,
                 labelText: 'Confirm New Password',
                 hintText: 'Confirm your new password',
               ),
-              const SizedBox(height: kSizedBoxH24),
+              const SizedBox(height: 22),
               _buildChangePasswordButton(),
             ],
           ),

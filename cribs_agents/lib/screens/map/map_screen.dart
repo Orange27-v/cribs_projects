@@ -1,25 +1,32 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/map_constants.dart';
+import 'package:cribs_agents/screens/map/user_marker_bitmap.dart';
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
-import '../../constants.dart';
-import 'user_marker.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 class MapScreen extends StatefulWidget {
   final MapController? controller;
   final List<Map<String, dynamic>> users;
+  final String? selectedUserId;
   final Function(Map<String, dynamic> user)? onUserSelected;
   final Function(LatLng)? onMapMoved;
   final LatLng initialCenter;
+  final bool myLocationEnabled;
+  final bool showCenterPin;
 
   const MapScreen({
     super.key,
     this.controller,
     this.users = const [],
+    this.selectedUserId,
     this.onUserSelected,
     this.onMapMoved,
     required this.initialCenter,
+    this.myLocationEnabled = false,
+    this.showCenterPin = false,
   });
 
   @override
@@ -33,7 +40,7 @@ class MapController {
   void _detach() => _state = null;
 
   void setUsersVisibility(bool visible) => _state?._setUsersVisibility(visible);
-  void updateUserPositions() => _state?._updateUserPositions();
+  void updateUserPositions() => _state?._rebuildMarkers();
   Future<void> centerToMyLocation() async =>
       await _state?._centerToMyLocation();
   void centerOnPosition(LatLng pos, double zoom) =>
@@ -46,45 +53,41 @@ class MapController {
 
 class _MapScreenState extends State<MapScreen> {
   GoogleMapController? _mapController;
-  final GlobalKey<UserMarkerState> _userMarkerKey =
-      GlobalKey<UserMarkerState>();
-  bool _mapReady = false;
-  bool _initialSetupDone = false;
-  Timer? _idleDebounceTimer;
+  final UserMarkerBitmapCache _bitmapCache = UserMarkerBitmapCache();
+
+  Set<Marker> _markers = {};
+  bool _markersVisible = true;
+  bool _hasFitInitialBounds = false;
   Timer? _notifyDebounceTimer;
   LatLng? _lastNotifiedCenter;
-  static const double _minNotifyDistanceMeters = 500;
   CameraPosition? _latestCameraPosition;
-  bool _isCameraMoving = false;
-  int _updateCounter = 0;
 
   @override
   void initState() {
     super.initState();
     widget.controller?._attach(this);
+    _rebuildMarkers();
   }
 
   @override
   void didUpdateWidget(covariant MapScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.users != widget.users) {
-      final usersChanged = !_areUserListsEqual(oldWidget.users, widget.users);
+    final usersChanged = !_areUserListsEqual(oldWidget.users, widget.users);
+    final selectionChanged = oldWidget.selectedUserId != widget.selectedUserId;
 
-      if (usersChanged) {
-        debugPrint(
-            '📦 Users changed: ${oldWidget.users.length} -> ${widget.users.length}');
-        _userMarkerKey.currentState?.setUsers(widget.users);
-
-        // If we already did initial setup, just update positions
-        if (_mapReady && _initialSetupDone && !_isCameraMoving) {
-          _scheduleMarkerUpdate();
-        }
-      }
+    if (usersChanged || selectionChanged) {
+      _rebuildMarkers();
+    }
+    if (usersChanged && widget.users.isNotEmpty && !_hasFitInitialBounds) {
+      _hasFitInitialBounds = true;
+      _zoomToFitUsers();
     }
   }
 
   bool _areUserListsEqual(
-      List<Map<String, dynamic>> oldList, List<Map<String, dynamic>> newList) {
+    List<Map<String, dynamic>> oldList,
+    List<Map<String, dynamic>> newList,
+  ) {
     if (oldList.length != newList.length) return false;
     final oldIds = oldList.map((u) => u['id']?.toString() ?? '').toSet();
     final newIds = newList.map((u) => u['id']?.toString() ?? '').toSet();
@@ -93,77 +96,86 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
-    _idleDebounceTimer?.cancel();
     _notifyDebounceTimer?.cancel();
     widget.controller?._detach();
     _mapController?.dispose();
     super.dispose();
   }
 
-  void _scheduleMarkerUpdate() {
-    _idleDebounceTimer?.cancel();
-    _idleDebounceTimer = Timer(const Duration(milliseconds: 150), () {
-      if (mounted && _mapController != null) {
-        _updateUserPositions();
+  Future<void> _rebuildMarkers() async {
+    if (!_markersVisible) {
+      if (mounted && _markers.isNotEmpty) {
+        setState(() => _markers = {});
       }
-    });
-  }
+      return;
+    }
 
-  void _refreshUsersFully() {
-    if (!mounted || _mapController == null) return;
+    final built = <Marker>{};
+    for (final user in widget.users) {
+      final point = _parseLatLng(user);
+      if (point == null) continue;
 
-    debugPrint('🔄 Refreshing users fully');
-    _userMarkerKey.currentState?.setUsers(widget.users);
+      final id = user['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
 
-    // Force visibility and update
-    _setUsersVisibility(true);
-    _scheduleMarkerUpdate();
-  }
+      final isSelected =
+          widget.selectedUserId != null && widget.selectedUserId == id;
 
-  Future<void> _performInitialSetup() async {
-    if (!mounted || _initialSetupDone || _mapController == null) return;
-    if (widget.users.isEmpty) return;
+      final icon = await _bitmapCache.getOrBuild(
+        user,
+        isSelected: isSelected,
+        onAvatarLoaded: () {
+          if (mounted) _rebuildMarkers();
+        },
+      );
 
-    debugPrint('🎬 Performing initial setup with ${widget.users.length} users');
-    _initialSetupDone = true;
+      built.add(
+        Marker(
+          markerId: MarkerId('client_$id'),
+          position: point,
+          icon: icon,
+          zIndexInt: isSelected ? 2 : 1,
+          anchor: const Offset(0.5, 0.88),
+          onTap: () {
+            widget.onUserSelected?.call(user);
+            _centerOnPosition(point, MapConstants.focusedZoom);
+          },
+        ),
+      );
+    }
 
-    try {
-      await _zoomToFitUsers();
-      await Future.delayed(
-          Duration(milliseconds: Platform.isAndroid ? 700 : 600));
-
-      if (!mounted) return;
-
-      await _userMarkerKey.currentState?.updatePositions(_mapController!);
-      _setUsersVisibility(true);
-
-      // Set initial center for notifications
-      if (_latestCameraPosition != null) {
-        _lastNotifiedCenter = _latestCameraPosition!.target;
-      }
-
-      debugPrint('✅ Initial setup complete');
-    } catch (e) {
-      debugPrint('❌ Initial setup error: $e');
-      _initialSetupDone = false;
+    if (mounted) {
+      setState(() => _markers = built);
     }
   }
 
-  Future<void> _updateUserPositions() async {
-    if (!mounted || _mapController == null || _isCameraMoving) return;
+  LatLng? _parseLatLng(Map<String, dynamic> user) {
+    final lat = user['lat'];
+    final lon = user['lon'];
+    if (lat == null || lon == null) return null;
 
-    _updateCounter++;
-    final currentUpdate = _updateCounter;
+    final latDouble =
+        (lat is num) ? lat.toDouble() : double.tryParse(lat.toString());
+    final lonDouble =
+        (lon is num) ? lon.toDouble() : double.tryParse(lon.toString());
+    if (latDouble == null || lonDouble == null) return null;
+    if (latDouble == 0.0 && lonDouble == 0.0) return null;
+    return LatLng(latDouble, lonDouble);
+  }
 
-    await Future.delayed(const Duration(milliseconds: 50));
-
-    if (!mounted || currentUpdate != _updateCounter) return;
-
-    await _userMarkerKey.currentState?.updatePositionsSmooth(_mapController!);
+  void _refreshUsersFully() {
+    if (!mounted) return;
+    _rebuildMarkers();
+    if (_mapController != null && widget.users.isNotEmpty) {
+      _hasFitInitialBounds = true;
+      _zoomToFitUsers();
+    }
   }
 
   void _setUsersVisibility(bool visible) {
-    _userMarkerKey.currentState?.setVisibility(visible);
+    if (_markersVisible == visible || !mounted) return;
+    _markersVisible = visible;
+    _rebuildMarkers();
   }
 
   Future<void> _centerToMyLocation() async {
@@ -171,19 +183,13 @@ class _MapScreenState extends State<MapScreen> {
     if (controller == null) return;
 
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        debugPrint('⚠️ Location services disabled');
-        return;
-      }
-
+      if (!await Geolocator.isLocationServiceEnabled()) return;
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) {
         perm = await Geolocator.requestPermission();
       }
-
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
-        debugPrint('⚠️ Location permission denied');
         return;
       }
 
@@ -195,178 +201,134 @@ class _MapScreenState extends State<MapScreen> {
       );
 
       if (!mounted) return;
-
-      debugPrint('📍 Centering to location: ${pos.latitude}, ${pos.longitude}');
-
       await controller.animateCamera(
-          CameraUpdate.newLatLng(LatLng(pos.latitude, pos.longitude)));
+        CameraUpdate.newLatLngZoom(
+          LatLng(pos.latitude, pos.longitude),
+          MapConstants.defaultZoom,
+        ),
+      );
     } catch (e) {
-      debugPrint('❌ Center error: $e');
+      debugPrint('MapScreen GPS center error: $e');
     }
   }
 
   Future<void> _centerOnPosition(LatLng position, double zoom) async {
     final controller = _mapController;
     if (controller == null) return;
-
     await controller.animateCamera(CameraUpdate.newLatLngZoom(position, zoom));
   }
 
   Future<void> _zoomIn() async {
-    final controller = _mapController;
-    if (controller == null) return;
-
-    await controller.animateCamera(CameraUpdate.zoomIn());
+    await _mapController?.animateCamera(CameraUpdate.zoomIn());
   }
 
   Future<void> _zoomOut() async {
-    final controller = _mapController;
-    if (controller == null) return;
-
-    await controller.animateCamera(CameraUpdate.zoomOut());
+    await _mapController?.animateCamera(CameraUpdate.zoomOut());
   }
 
   Future<void> _zoomToFitUsers() async {
     final controller = _mapController;
     if (controller == null || widget.users.isEmpty) return;
 
-    try {
-      if (widget.users.length == 1) {
-        final user = widget.users.first;
-        final lat = user['lat'];
-        final lng = user['lon'];
-        if (lat != null && lng != null) {
-          final latDouble =
-              (lat is num) ? lat.toDouble() : double.tryParse(lat.toString());
-          final lngDouble =
-              (lng is num) ? lng.toDouble() : double.tryParse(lng.toString());
+    final points = widget.users.map(_parseLatLng).whereType<LatLng>().toList();
+    if (points.isEmpty) return;
 
-          if (latDouble != null && lngDouble != null) {
-            final zoomLevel = Platform.isAndroid
-                ? kFixedZoomLevelAndroid
-                : kFixedZoomLevelIOS;
-            await controller.animateCamera(CameraUpdate.newLatLngZoom(
-                LatLng(latDouble, lngDouble), zoomLevel));
-          }
-        }
-      } else {
-        final bounds = _calculateBounds(widget.users);
-        if (bounds != null) {
-          final padding =
-              Platform.isAndroid ? kAndroidMapPadding : kIOSMapPadding;
-          await controller
-              .animateCamera(CameraUpdate.newLatLngBounds(bounds, padding));
-        }
+    try {
+      if (points.length == 1) {
+        await controller.animateCamera(
+          CameraUpdate.newLatLngZoom(points.first, MapConstants.focusedZoom),
+        );
+        return;
       }
+
+      var minLat = points.first.latitude;
+      var maxLat = points.first.latitude;
+      var minLng = points.first.longitude;
+      var maxLng = points.first.longitude;
+
+      for (final point in points) {
+        if (point.latitude < minLat) minLat = point.latitude;
+        if (point.latitude > maxLat) maxLat = point.latitude;
+        if (point.longitude < minLng) minLng = point.longitude;
+        if (point.longitude > maxLng) maxLng = point.longitude;
+      }
+
+      final spanMeters = Geolocator.distanceBetween(
+        minLat,
+        minLng,
+        maxLat,
+        maxLng,
+      );
+
+      // Same-street / identical coordinates -> center tightly at focusedZoom.
+      if (spanMeters < 180) {
+        final center = LatLng((minLat + maxLat) / 2, (minLng + maxLng) / 2);
+        await controller.animateCamera(
+          CameraUpdate.newLatLngZoom(center, MapConstants.focusedZoom),
+        );
+        return;
+      }
+
+      // Very wide spread (outlier cities) -> center on median cluster so pins stay large and readable.
+      if (spanMeters > MapConstants.maxFitClusterSpanMeters) {
+        final sortedLats = points.map((p) => p.latitude).toList()..sort();
+        final sortedLngs = points.map((p) => p.longitude).toList()..sort();
+        final medianCenter = LatLng(
+          sortedLats[sortedLats.length ~/ 2],
+          sortedLngs[sortedLngs.length ~/ 2],
+        );
+        await controller.animateCamera(
+          CameraUpdate.newLatLngZoom(medianCenter, MapConstants.defaultZoom),
+        );
+        return;
+      }
+
+      await controller.animateCamera(
+        CameraUpdate.newLatLngBounds(
+          LatLngBounds(
+            southwest: LatLng(minLat, minLng),
+            northeast: LatLng(maxLat, maxLng),
+          ),
+          MapConstants.fitBoundsPadding,
+        ),
+      );
     } catch (e) {
       debugPrint('ZoomToFit error: $e');
     }
   }
 
-  LatLngBounds? _calculateBounds(List<Map<String, dynamic>> users) {
-    final validPoints = <LatLng>[];
-
-    for (final user in users) {
-      final lat = user['lat'];
-      final lon = user['lon'];
-
-      if (lat != null && lon != null) {
-        final latDouble =
-            (lat is num) ? lat.toDouble() : double.tryParse(lat.toString());
-        final lonDouble =
-            (lon is num) ? lon.toDouble() : double.tryParse(lon.toString());
-
-        if (latDouble != null && lonDouble != null) {
-          validPoints.add(LatLng(latDouble, lonDouble));
-        }
-      }
-    }
-
-    if (validPoints.isEmpty) return null;
-
-    double minLat = validPoints.first.latitude;
-    double maxLat = validPoints.first.latitude;
-    double minLng = validPoints.first.longitude;
-    double maxLng = validPoints.first.longitude;
-
-    for (final point in validPoints) {
-      if (point.latitude < minLat) minLat = point.latitude;
-      if (point.latitude > maxLat) maxLat = point.latitude;
-      if (point.longitude < minLng) minLng = point.longitude;
-      if (point.longitude > maxLng) maxLng = point.longitude;
-    }
-
-    return LatLngBounds(
-      southwest: LatLng(minLat, minLng),
-      northeast: LatLng(maxLat, maxLng),
-    );
-  }
-
   void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
-    _mapReady = true;
-    _userMarkerKey.currentState?.setUsers(widget.users);
-
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted && !_initialSetupDone && widget.users.isNotEmpty) {
-        _performInitialSetup();
-      }
-    });
+    if (widget.users.isNotEmpty && !_hasFitInitialBounds) {
+      _hasFitInitialBounds = true;
+      Future.delayed(const Duration(milliseconds: 300), _zoomToFitUsers);
+    }
   }
 
   void _onCameraMove(CameraPosition pos) {
     _latestCameraPosition = pos;
-    _isCameraMoving = true;
-
-    _idleDebounceTimer?.cancel();
   }
 
-  void _onCameraIdle() async {
-    _isCameraMoving = false;
-
-    if (!_initialSetupDone && _mapReady && widget.users.isNotEmpty) {
-      _performInitialSetup();
-      return;
-    }
-
-    // Update marker positions after camera stops
-    _scheduleMarkerUpdate();
-
-    // Debounce parent notification
+  void _onCameraIdle() {
     _notifyDebounceTimer?.cancel();
-    _notifyDebounceTimer = Timer(const Duration(milliseconds: 300), () {
+    _notifyDebounceTimer = Timer(const Duration(milliseconds: 280), () {
       final camPos = _latestCameraPosition;
-      if (camPos != null && mounted) {
-        final center = camPos.target;
-        if (_shouldNotify(center)) {
-          final distance = _getDistanceFromLast(center);
-          debugPrint(
-              '🗺️ Map moved ${distance.toStringAsFixed(0)}m - notifying parent');
-          _lastNotifiedCenter = center;
-          widget.onMapMoved?.call(center);
-        }
+      if (camPos == null || !mounted) return;
+      final center = camPos.target;
+      final last = _lastNotifiedCenter;
+      final distance = last == null
+          ? double.infinity
+          : Geolocator.distanceBetween(
+              last.latitude,
+              last.longitude,
+              center.latitude,
+              center.longitude,
+            );
+      if (distance >= MapConstants.searchAreaThresholdMeters) {
+        _lastNotifiedCenter = center;
+        widget.onMapMoved?.call(center);
       }
     });
-  }
-
-  bool _shouldNotify(LatLng center) {
-    final last = _lastNotifiedCenter;
-    if (last == null) return true;
-
-    final distance = _getDistanceFromLast(center);
-    return distance >= _minNotifyDistanceMeters;
-  }
-
-  double _getDistanceFromLast(LatLng center) {
-    final last = _lastNotifiedCenter;
-    if (last == null) return double.infinity;
-
-    return Geolocator.distanceBetween(
-      last.latitude,
-      last.longitude,
-      center.latitude,
-      center.longitude,
-    );
   }
 
   @override
@@ -379,31 +341,32 @@ class _MapScreenState extends State<MapScreen> {
           onCameraIdle: _onCameraIdle,
           initialCameraPosition: CameraPosition(
             target: widget.initialCenter,
-            zoom: Platform.isAndroid
-                ? kInitialMapZoomAndroid
-                : kInitialMapZoomIOS,
+            zoom: MapConstants.defaultZoom,
           ),
+          markers: _markers,
           zoomControlsEnabled: false,
+          mapToolbarEnabled: false,
           mapType: MapType.normal,
-          myLocationEnabled: true,
+          myLocationEnabled: widget.myLocationEnabled,
           myLocationButtonEnabled: false,
-          minMaxZoomPreference: const MinMaxZoomPreference(5, 20),
+          minMaxZoomPreference: const MinMaxZoomPreference(
+            MapConstants.minZoom,
+            MapConstants.maxZoom,
+          ),
           compassEnabled: false,
           tiltGesturesEnabled: false,
           rotateGesturesEnabled: false,
         ),
-        UserMarker(
-          key: _userMarkerKey,
-          users: widget.users,
-          visible: _initialSetupDone,
-          mapController: _mapController,
-          onSelected: widget.onUserSelected,
-        ),
-        const IgnorePointer(
-          child: Center(
-            child: Icon(Icons.location_pin, color: kPrimaryColor, size: 50),
+        if (widget.showCenterPin)
+          const IgnorePointer(
+            child: Center(
+              child: Icon(
+                Icons.location_pin,
+                color: AppColors.primary,
+                size: 44,
+              ),
+            ),
           ),
-        ),
       ],
     );
   }

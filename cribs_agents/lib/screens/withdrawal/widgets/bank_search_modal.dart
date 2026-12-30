@@ -1,7 +1,9 @@
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/services/withdrawal_service.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class BankSearchModal extends StatefulWidget {
   final List<Bank> banks;
@@ -47,21 +49,24 @@ class _BankSearchModalState extends State<BankSearchModal> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: MediaQuery.of(context).size.height * 0.8,
+      height: MediaQuery.sizeOf(context).height * 0.8,
       decoration: const BoxDecoration(
-        color: kWhite,
+        color: AppColors.surface,
         borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
+          topLeft: Radius.circular(AppDimens.radiusLarge),
+          topRight: Radius.circular(AppDimens.radiusLarge),
         ),
       ),
       child: Column(
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               border: Border(
-                bottom: BorderSide(color: kGrey.shade200),
+                bottom: BorderSide(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
+                ),
               ),
             ),
             child: Row(
@@ -69,17 +74,13 @@ class _BankSearchModalState extends State<BankSearchModal> {
                 Expanded(
                   child: Text(
                     'Select Bank',
-                    style: GoogleFonts.roboto(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: kBlack87,
-                    ),
+                    style: AppTextStyles.h3.copyWith(fontSize: 18),
                   ),
                 ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                  color: kGrey,
+                  icon: const Icon(FeatherIcons.x, size: 18),
+                  color: AppColors.textMuted,
                 ),
               ],
             ),
@@ -90,13 +91,21 @@ class _BankSearchModalState extends State<BankSearchModal> {
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'Search for your bank...',
-                hintStyle: GoogleFonts.roboto(color: kGrey400),
-                prefixIcon: const Icon(Icons.search, color: kGrey400),
+                hintStyle:
+                    AppTextStyles.bodyMedium.copyWith(color: AppColors.textMuted),
+                prefixIcon: const Icon(
+                  FeatherIcons.search,
+                  size: 18,
+                  color: AppColors.textMuted,
+                ),
                 filled: true,
-                fillColor: kGrey.withValues(alpha: 0.1),
+                fillColor: AppColors.surfaceMuted,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
+                  borderRadius: BorderRadius.circular(AppDimens.radius),
+                  borderSide: const BorderSide(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
                 ),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -109,9 +118,9 @@ class _BankSearchModalState extends State<BankSearchModal> {
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(vertical: 8),
               itemCount: _filteredBanks.length,
-              separatorBuilder: (context, index) => Divider(
+              separatorBuilder: (context, index) => const Divider(
                 height: 1,
-                color: kGrey.shade100,
+                color: AppColors.border,
                 indent: 72,
               ),
               itemBuilder: (context, index) {
@@ -125,26 +134,24 @@ class _BankSearchModalState extends State<BankSearchModal> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: kPrimaryColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
                     ),
                     child: Center(
                       child: Text(
                         bank.name.isNotEmpty ? bank.name[0] : '?',
-                        style: GoogleFonts.roboto(
+                        style: AppTextStyles.h3.copyWith(
                           fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: kPrimaryColor,
+                          color: AppColors.primary,
                         ),
                       ),
                     ),
                   ),
                   title: Text(
                     bank.name,
-                    style: GoogleFonts.roboto(
+                    style: AppTextStyles.bodyLarge.copyWith(
                       fontSize: 15,
                       fontWeight: FontWeight.w500,
-                      color: kBlack87,
                     ),
                   ),
                   onTap: () {

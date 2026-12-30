@@ -1,10 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/models/follower.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:cribs_agents/widgets/app_network_image.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
+/// Flat Sendalli-styled follower card matching Cribs Arena.
 class FollowerCard extends StatelessWidget {
   final Follower follower;
   final VoidCallback? onChatPressed;
@@ -18,91 +21,82 @@ class FollowerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = follower.user;
-    final followedDate = follower.createdAt != null
-        ? timeago.format(DateTime.parse(follower.createdAt!))
-        : '';
+    final parsedDate = follower.createdAt != null
+        ? DateTime.tryParse(follower.createdAt!)
+        : null;
+    final followedDate = parsedDate != null ? timeago.format(parsedDate) : '';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header: User Info
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: [
-                        kPrimaryColor.withValues(alpha: 0.3),
-                        kPrimaryColor.withValues(alpha: 0.1),
-                      ],
+                    border: Border.all(
+                      color: AppColors.border,
+                      width: AppDimens.borderWidth,
                     ),
                   ),
-                  child: CircleAvatar(
-                    radius: 24,
-                    backgroundColor: kGrey200,
-                    backgroundImage: _getImageProvider(user?.profilePictureUrl),
+                  clipBehavior: Clip.antiAlias,
+                  child: AppNetworkImage.avatar(
+                    imagePath: user?.profilePictureUrl,
+                    width: 44,
+                    height: 44,
                   ),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         user?.fullName ?? 'Unknown User',
-                        style: GoogleFonts.outfit(
-                          color: kBlack,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.h4.copyWith(fontSize: 15),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
                       Row(
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.purple.withValues(alpha: 0.1),
-                                  kPrimaryColor.withValues(alpha: 0.1),
-                                ],
+                              color: AppColors.primaryLight,
+                              borderRadius: BorderRadius.circular(
+                                AppDimens.radiusPill,
                               ),
-                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.favorite,
-                                  size: 12,
-                                  color: Colors.purple.shade400,
+                                const Icon(
+                                  FeatherIcons.bookmark,
+                                  size: 11,
+                                  color: AppColors.primary,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   'Saved You',
-                                  style: GoogleFonts.roboto(
-                                    color: Colors.purple.shade600,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ],
@@ -110,11 +104,12 @@ class FollowerCard extends StatelessWidget {
                           ),
                           if (followedDate.isNotEmpty) ...[
                             const SizedBox(width: 8),
-                            Text(
-                              followedDate,
-                              style: GoogleFonts.roboto(
-                                color: kGrey,
-                                fontSize: 11,
+                            Flexible(
+                              child: Text(
+                                followedDate,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.caption,
                               ),
                             ),
                           ],
@@ -126,90 +121,48 @@ class FollowerCard extends StatelessWidget {
               ],
             ),
           ),
-
-          // Action Button
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: _buildActionButton(
-              'assets/icons/chat.svg',
-              'Chat',
-              onChatPressed,
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            child: InkWell(
+              onTap: onChatPressed,
+              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+              child: Container(
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.2),
+                    width: AppDimens.borderWidth,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      FeatherIcons.messageCircle,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Chat with Follower',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.button.copyWith(
+                          fontSize: 13,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
-  }
-
-  Widget _buildActionButton(
-    String iconPath,
-    String label,
-    VoidCallback? onPressed,
-  ) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: kLightBlue,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SvgPicture.asset(
-              iconPath,
-              height: 18,
-              width: 18,
-              colorFilter: const ColorFilter.mode(
-                kPrimaryColor,
-                BlendMode.srcIn,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize10,
-                fontWeight: FontWeight.w500,
-                color: kPrimaryColor,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _getResolvedImageUrl(String? path) {
-    if (path == null || path.isEmpty) return '';
-    if (path.startsWith('http')) return path;
-
-    final String baseUrl = kMainBaseUrl.endsWith('/')
-        ? kMainBaseUrl.substring(0, kMainBaseUrl.length - 1)
-        : kMainBaseUrl;
-
-    String finalPath = path;
-
-    if (!finalPath.startsWith('storage/') &&
-        !finalPath.startsWith('/storage/')) {
-      finalPath =
-          'storage/${finalPath.startsWith('/') ? finalPath.substring(1) : finalPath}';
-    }
-
-    if (finalPath.startsWith('/')) {
-      return '$baseUrl$finalPath';
-    } else {
-      return '$baseUrl/$finalPath';
-    }
-  }
-
-  ImageProvider _getImageProvider(String? path) {
-    if (path == null || path.isEmpty) {
-      return const AssetImage('assets/images/default_profile.jpg');
-    }
-
-    return NetworkImage(_getResolvedImageUrl(path));
   }
 }

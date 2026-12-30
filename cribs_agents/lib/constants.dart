@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'core/config/app_config.dart';
 import 'models/onboarding_content.dart';
 import 'widgets/onboarding_title.dart';
 // import 'dart:io';
@@ -35,7 +36,6 @@ const kBorderGrey = Color(0xFFE0E0E0);
 
 // --- API test URLs ---
 
-
 // config/constants.dart
 
 // String get _localHost {
@@ -51,16 +51,13 @@ const kBorderGrey = Color(0xFFE0E0E0);
 // String get kAgentBaseUrl => 'http://$_localHost:8000/api/agent';
 // String get kMainBaseUrl => 'http://$_localHost:8000/';
 
+// --- API Base URLs (delegated to AppConfig so .env overrides apply dynamically) ---
 
-
-
-// --- API Base URLs ---
-
-const kChatBaseUrl = 'https://node-k8.cribsarena.com';
-const String kBaseUrl = 'https://api-n9.cribsarena.com/api';
-const String kUserBaseUrl = 'https://api-n9.cribsarena.com/api/user';
-const String kAgentBaseUrl = 'https://api-n9.cribsarena.com/api/agent';
-const String kMainBaseUrl = 'https://api-n9.cribsarena.com/';
+String get kChatBaseUrl => AppConfig.chatBaseUrl;
+String get kBaseUrl => AppConfig.apiBaseUrl;
+String get kUserBaseUrl => AppConfig.userApiBaseUrl;
+String get kAgentBaseUrl => AppConfig.agentApiBaseUrl;
+String get kMainBaseUrl => AppConfig.mainBaseUrl;
 
 // --- API Keys & Secrets (Public Keys are fine, true secrets should be in backend/environment variables) ---
 const String nairaSymbol = '\u{20A6}';
@@ -316,16 +313,15 @@ const int kAndroidCameraAnimationDelay = 800;
 const int kIOSCameraAnimationDelay = 300;
 const int kAndroidSecondUpdateDelay = 200;
 const int kRetryTimerMultiplier = 1000;
-const double kAndroidMapPadding = 120.0;
-const double kIOSMapPadding = 80.0;
+const double kAndroidMapPadding = 64.0;
+const double kIOSMapPadding = 64.0;
 
-// Platform-specific zoom levels
-const double kInitialMapZoomIOS = 12.0;
-const double kInitialMapZoomAndroid = 14.0; // Higher zoom for Android
-const double kFixedZoomLevelIOS = 15.0;
-const double kFixedZoomLevelAndroid = 17.0; // Higher zoom for Android
-const double kDefaultUserLocationZoom =
-    15.0; // Default zoom when centering on user location
+// Zoom levels aligned with Cribs Arena CribsMapView
+const double kInitialMapZoomIOS = 15.2;
+const double kInitialMapZoomAndroid = 15.2;
+const double kFixedZoomLevelIOS = 16.8;
+const double kFixedZoomLevelAndroid = 16.8;
+const double kDefaultUserLocationZoom = 15.2;
 
 // Map Search & Nearby
 const double kDefaultSearchRadius = 50.0; // Default search radius in kilometers
@@ -430,73 +426,72 @@ const kDuration15s =
 // --- TEXT STYLES ---
 
 // Const TextStyles
-final TextStyle kAuthBodyTextStyle =
-    GoogleFonts.roboto(fontSize: 14, color: Colors.black87);
-final TextStyle kOtpResendTextStyle =
-    GoogleFonts.roboto(color: Color(0xFF0066CC), fontWeight: FontWeight.bold);
-final TextStyle kAppBarTextStyle =
-    GoogleFonts.roboto(color: kPrimaryColor, fontSize: 12);
-final TextStyle kBookingTitleStyle = GoogleFonts.roboto(
-    color: kPrimaryColor, fontSize: 24, fontWeight: FontWeight.bold);
-final TextStyle kBookingSubTitleStyle = GoogleFonts.roboto(
-    color: kPrimaryColor, fontSize: 18, fontWeight: FontWeight.w500);
-final TextStyle kPayButtonTextStyle = GoogleFonts.roboto(
-    color: kWhite, fontWeight: FontWeight.bold, fontSize: 16);
-final TextStyle kConfirmationTitleStyle = GoogleFonts.roboto(
-    color: kPrimaryColor, fontSize: 24, fontWeight: FontWeight.bold);
-final TextStyle kConfirmationSubTitleStyle = GoogleFonts.roboto(
-    color: kPrimaryColor, fontSize: 18, fontWeight: FontWeight.w500);
-final TextStyle kConfirmationDateStyle = GoogleFonts.roboto(
-    color: kPrimaryColor, fontSize: 20, fontWeight: FontWeight.bold);
-final TextStyle kConfirmationTimeStyle = GoogleFonts.roboto(
-    color: kPrimaryColor, fontSize: 18, fontWeight: FontWeight.bold);
-final TextStyle kReturnToFeedButtonStyle = GoogleFonts.roboto(
-    color: kWhite, fontSize: 16, fontWeight: FontWeight.bold);
-final TextStyle kCalendarTitleStyle = GoogleFonts.roboto(
-    color: kPrimaryColor, fontSize: 22, fontWeight: FontWeight.bold);
-final TextStyle kCalendarSubTitleStyle =
-    GoogleFonts.roboto(color: kGrey, fontSize: 14);
-final TextStyle kCalendarInfoTextStyle =
-    GoogleFonts.roboto(color: kPrimaryColor, fontSize: 10);
-final TextStyle kContinueButtonTextStyle = GoogleFonts.roboto(
-    color: kWhite, fontSize: 16, fontWeight: FontWeight.bold);
-final TextStyle kPrimaryColorBoldDefaultTextStyle =
-    GoogleFonts.roboto(color: kPrimaryColor, fontWeight: FontWeight.bold);
-final TextStyle kDialogTitleStyle = GoogleFonts.roboto(
-    fontSize: 22, fontWeight: FontWeight.bold, color: kBlack);
+const TextStyle kAuthBodyTextStyle =
+    TextStyle(fontSize: 14, color: Colors.black87);
+const TextStyle kOtpResendTextStyle =
+    TextStyle(color: Color(0xFF0066CC), fontWeight: FontWeight.bold);
+const TextStyle kAppBarTextStyle =
+    TextStyle(color: kPrimaryColor, fontSize: 12);
+const TextStyle kBookingTitleStyle =
+    TextStyle(color: kPrimaryColor, fontSize: 24, fontWeight: FontWeight.bold);
+const TextStyle kBookingSubTitleStyle =
+    TextStyle(color: kPrimaryColor, fontSize: 18, fontWeight: FontWeight.w500);
+const TextStyle kPayButtonTextStyle =
+    TextStyle(color: kWhite, fontWeight: FontWeight.bold, fontSize: 16);
+const TextStyle kConfirmationTitleStyle =
+    TextStyle(color: kPrimaryColor, fontSize: 24, fontWeight: FontWeight.bold);
+const TextStyle kConfirmationSubTitleStyle =
+    TextStyle(color: kPrimaryColor, fontSize: 18, fontWeight: FontWeight.w500);
+const TextStyle kConfirmationDateStyle =
+    TextStyle(color: kPrimaryColor, fontSize: 20, fontWeight: FontWeight.bold);
+const TextStyle kConfirmationTimeStyle =
+    TextStyle(color: kPrimaryColor, fontSize: 18, fontWeight: FontWeight.bold);
+const TextStyle kReturnToFeedButtonStyle =
+    TextStyle(color: kWhite, fontSize: 16, fontWeight: FontWeight.bold);
+const TextStyle kCalendarTitleStyle =
+    TextStyle(color: kPrimaryColor, fontSize: 22, fontWeight: FontWeight.bold);
+const TextStyle kCalendarSubTitleStyle = TextStyle(color: kGrey, fontSize: 14);
+const TextStyle kCalendarInfoTextStyle =
+    TextStyle(color: kPrimaryColor, fontSize: 10);
+const TextStyle kContinueButtonTextStyle =
+    TextStyle(color: kWhite, fontSize: 16, fontWeight: FontWeight.bold);
+const TextStyle kPrimaryColorBoldDefaultTextStyle =
+    TextStyle(color: kPrimaryColor, fontWeight: FontWeight.bold);
+const TextStyle kDialogTitleStyle =
+    TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: kBlack);
 
 // Final (Google Fonts) TextStyles
-final kTitleStyle = GoogleFonts.roboto(
+final kTitleStyle = GoogleFonts.urbanist(
     fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: 0.5);
-final kSubtitleStyle = GoogleFonts.roboto(
+final kSubtitleStyle = GoogleFonts.urbanist(
     fontSize: 16, color: kBlack54, fontWeight: FontWeight.w500);
-final kDialogButtonTextStyle = GoogleFonts.roboto(
+final kDialogButtonTextStyle = GoogleFonts.urbanist(
     fontSize: 17, fontWeight: FontWeight.w500, color: kWhite);
-final kAuthHeaderTitleStyle = GoogleFonts.roboto(
+final kAuthHeaderTitleStyle = GoogleFonts.urbanist(
     fontSize: 16.0, fontWeight: FontWeight.w500, color: kDarkTextColor);
-final kAuthTextButtonStyle = GoogleFonts.roboto(
+final kAuthTextButtonStyle = GoogleFonts.urbanist(
     color: kPrimaryColor, fontWeight: FontWeight.w500, fontSize: 12);
 final kSocialButtonTextStyle =
-    GoogleFonts.roboto(fontSize: 16, color: kBlack87);
+    GoogleFonts.urbanist(fontSize: 16, color: kBlack87);
 final kDisclaimerTextStyle =
-    GoogleFonts.roboto(fontSize: 12, color: kBlueAccent);
+    GoogleFonts.urbanist(fontSize: 12, color: kBlueAccent);
 final kAreaSubtitleTextStyle =
-    GoogleFonts.roboto(fontSize: 14, color: kBlack54);
+    GoogleFonts.urbanist(fontSize: 14, color: kBlack54);
 final kOnboardingDescriptionStyle =
-    GoogleFonts.roboto(fontSize: 15, color: kBlack87);
+    GoogleFonts.urbanist(fontSize: 15, color: kBlack87);
 
-final kNairaSymbolTextStyle = GoogleFonts.roboto(
+final kNairaSymbolTextStyle = GoogleFonts.urbanist(
     fontSize: kFontSize10, color: kPrimaryColor, fontWeight: FontWeight.w500);
 
 // --- DECORATIONS ---
 
 // Input Decorations
-final InputDecoration kPhoneFieldInputDecoration = InputDecoration(
+const InputDecoration kPhoneFieldInputDecoration = InputDecoration(
   labelText: kSignupPhoneNumberLabel,
-  labelStyle: GoogleFonts.roboto(
-      color: kBlack54, fontSize: 16, fontWeight: FontWeight.w500),
+  labelStyle:
+      TextStyle(color: kBlack54, fontSize: 16, fontWeight: FontWeight.w500),
   hintText: 'Phone Number',
-  hintStyle: GoogleFonts.roboto(color: kGrey400, fontSize: 16),
+  hintStyle: TextStyle(color: kGrey400, fontSize: 16),
   border: OutlineInputBorder(
       borderRadius: kRadius16,
       borderSide: BorderSide(color: kPrimaryColor, width: 1.5)),

@@ -1,12 +1,14 @@
-import 'package:flutter/material.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/services/location_service.dart';
 import 'package:cribs_agents/utils/snackbar_helper.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flash/flash.dart';
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 class LocationSettingsScreen extends StatefulWidget {
   const LocationSettingsScreen({super.key});
@@ -109,7 +111,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
+      backgroundColor: AppColors.background,
       appBar: const PrimaryAppBar(
         title: Text('Location Settings'),
       ),
@@ -156,20 +158,19 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: kWhite.withValues(alpha: 0.9),
-                      borderRadius: kRadius12,
-                      boxShadow: [
-                        BoxShadow(
-                          color: kBlack.withValues(alpha: 0.1),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(AppDimens.radius),
+                      border: Border.all(
+                        color: AppColors.border,
+                        width: AppDimens.borderWidth,
+                      ),
                     ),
                     child: Text(
                       'Tap on the map or drag the marker to your current business location.',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.roboto(fontSize: 12, color: kBlack87),
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ),
@@ -177,20 +178,19 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
             ),
           ),
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             decoration: const BoxDecoration(
-              color: kWhite,
+              color: AppColors.surface,
               borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(24),
-                topRight: Radius.circular(24),
+                topLeft: Radius.circular(AppDimens.radiusLarge),
+                topRight: Radius.circular(AppDimens.radiusLarge),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 10,
-                  offset: Offset(0, -5),
+              border: Border(
+                top: BorderSide(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
                 ),
-              ],
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -199,22 +199,24 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
                 if (_selectedPosition != null) ...[
                   Row(
                     children: [
-                      const Icon(Icons.location_on,
-                          color: kPrimaryColor, size: 20),
+                      const Icon(
+                        FeatherIcons.mapPin,
+                        color: AppColors.primary,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Lat: ${_selectedPosition!.latitude.toStringAsFixed(6)}, Lon: ${_selectedPosition!.longitude.toStringAsFixed(6)}',
-                          style: GoogleFonts.roboto(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: kBlack87,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                 ],
                 PrimaryButton(
                   text: _isSaving ? 'Saving...' : 'Save Current Location',

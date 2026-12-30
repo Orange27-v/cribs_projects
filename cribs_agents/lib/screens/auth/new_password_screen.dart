@@ -1,5 +1,10 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/content_card.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import '../../constants.dart';
 import '../../widgets/widgets.dart';
 import '../../services/password_reset_service.dart';
 import 'login_screen.dart';
@@ -102,43 +107,70 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kWhite,
-      appBar: const PrimaryAppBar(
-        title: Text('New Password'),
-      ),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'New Password'),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: kPaddingH24V16,
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPad,
+            vertical: 20,
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 20),
-              const AuthHeader(title: 'Set New Password'),
-              const SizedBox(height: 16),
-              const Text(
-                'Your new password must be different from previously used passwords.',
-                style: TextStyle(color: kGrey, fontSize: 14),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 40),
-              CustomPasswordField(
-                controller: _passwordController,
-                labelText: 'New Password',
-                hintText: 'Enter new password',
-                enabled: !_isLoading,
-              ),
-              const SizedBox(height: 16),
-              CustomPasswordField(
-                controller: _confirmPasswordController,
-                labelText: 'Confirm Password',
-                hintText: 'Confirm new password',
-                enabled: !_isLoading,
-              ),
-              const SizedBox(height: 30),
-              PrimaryButton(
-                text: _isLoading ? 'Resetting...' : 'Reset Password',
-                onPressed: _isLoading ? null : _handleReset,
+              ContentCard(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primaryLight,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        FeatherIcons.lock,
+                        color: AppColors.primary,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Set New Password',
+                      style: AppTextStyles.h2.copyWith(fontSize: 20),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Your new password must be different from previously used passwords.',
+                      style: AppTextStyles.bodyMedium.copyWith(height: 1.5),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 22),
+                    CustomPasswordField(
+                      controller: _passwordController,
+                      labelText: 'New Password',
+                      hintText: 'Enter new password',
+                      enabled: !_isLoading,
+                    ),
+                    const SizedBox(height: 14),
+                    CustomPasswordField(
+                      controller: _confirmPasswordController,
+                      labelText: 'Confirm Password',
+                      hintText: 'Confirm new password',
+                      enabled: !_isLoading,
+                    ),
+                    const SizedBox(height: 22),
+                    PrimaryButton(
+                      text: _isLoading ? 'Resetting...' : 'Reset Password',
+                      isLoading: _isLoading,
+                      onPressed: _isLoading ? null : _handleReset,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

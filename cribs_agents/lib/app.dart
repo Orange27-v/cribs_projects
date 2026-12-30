@@ -1,8 +1,8 @@
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/theme/app_theme.dart';
 import 'package:cribs_agents/screens/splash/splash_screen.dart';
+import 'package:cribs_agents/screens/transactions/transactions_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:cribs_agents/provider/agent_provider.dart';
 import 'package:cribs_agents/screens/chat/chat_list_screen.dart';
@@ -37,20 +37,12 @@ class _AppState extends State<App> {
             navigatorObservers: [app_main.routeObserver],
             title: 'Cribs Agents',
             debugShowCheckedModeBanner: false,
-            theme: ThemeData(
-              primarySwatch: Colors.indigo,
-              scaffoldBackgroundColor: kGrey100,
-              fontFamily: GoogleFonts.roboto().fontFamily,
-              textTheme: GoogleFonts.robotoTextTheme(
-                Theme.of(context).textTheme,
-              ),
-            ),
+            theme: AppTheme.lightTheme,
             home: const SplashScreen(),
             routes: {
               '/chat-list': (context) => const ChatListScreen(),
               '/notifications': (context) => const NotificationScreen(),
-              '/wallet': (context) =>
-                  const NotificationScreen(), // Fallback for now
+              '/wallet': (context) => const TransactionsScreen(),
               '/inspections': (context) => const MyScheduleScreen(),
             },
             onGenerateRoute: (settings) {

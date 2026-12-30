@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../constants.dart';
+import '../core/constants/app_colors.dart';
+import '../core/constants/app_text_styles.dart';
 
 class OnboardingTitle extends StatelessWidget {
   final String title;
@@ -17,21 +18,19 @@ class OnboardingTitle extends StatelessWidget {
     return RichText(
       textAlign: TextAlign.center,
       text: TextSpan(
-        style: GoogleFonts.roboto(
-          fontSize: 32,
-          fontWeight: FontWeight.w700,
-          color: kBlack,
-          height: 0.9,
+        style: AppTextStyles.h1.copyWith(
+          fontSize: 28,
+          height: 1.05,
           letterSpacing: -0.5,
+          color: AppColors.textPrimary,
         ),
         children: <TextSpan>[
           TextSpan(text: '$title\n'),
           TextSpan(
             text: subtitle,
-            style: GoogleFonts.roboto(
+            style: AppTextStyles.h1.copyWith(
               color: kPrimaryColor,
-              fontSize: 32,
-              fontWeight: FontWeight.w700,
+              fontSize: 28,
               letterSpacing: -0.5,
             ),
           ),

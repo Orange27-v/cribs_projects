@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cribs_agents/constants.dart';
@@ -6,6 +7,8 @@ import 'token_storage_service.dart';
 
 /// Service for managing agent booking rate/fees
 class RateService {
+  static const Duration _requestTimeout = Duration(seconds: 25);
+
   final String baseUrl = kBaseUrl;
   final TokenStorageService _tokenStorage = TokenStorageService();
 
@@ -27,7 +30,7 @@ class RateService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       debugPrint('Get booking fees response status: ${response.statusCode}');
 
@@ -62,7 +65,9 @@ class RateService {
       debugPrint('Error fetching booking fees: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Request timed out while loading your rate. Please retry.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }
@@ -90,8 +95,9 @@ class RateService {
       request.fields['booking_fees'] = bookingFees.toString();
 
       debugPrint('Setting booking fees to: $bookingFees');
-      final streamedResponse = await request.send();
-      final response = await http.Response.fromStream(streamedResponse);
+      final streamedResponse = await request.send().timeout(_requestTimeout);
+      final response =
+          await http.Response.fromStream(streamedResponse).timeout(_requestTimeout);
 
       debugPrint('Response status: ${response.statusCode}');
       debugPrint('Response body: ${response.body}');
@@ -126,7 +132,9 @@ class RateService {
       debugPrint('Error setting booking fees: $e');
       return {
         'success': false,
-        'message': 'An error occurred: ${e.toString()}',
+        'message': e is TimeoutException
+            ? 'Saving booking fee timed out. Please try again.'
+            : 'An error occurred: ${e.toString()}',
       };
     }
   }

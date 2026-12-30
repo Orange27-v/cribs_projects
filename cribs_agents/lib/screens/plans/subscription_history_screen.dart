@@ -1,9 +1,12 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import '../../constants.dart';
+import 'package:intl/intl.dart';
 import '../../services/plan_service.dart';
 import '../../widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 
 class SubscriptionHistoryScreen extends StatefulWidget {
   const SubscriptionHistoryScreen({super.key});
@@ -42,21 +45,8 @@ class _SubscriptionHistoryScreenState extends State<SubscriptionHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        title: Text(
-          'SUBSCRIPTION HISTORY',
-          style: GoogleFonts.roboto(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: kBlack87,
-          ),
-        ),
-        centerTitle: true,
-        backgroundColor: kWhite,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: kBlack87),
-      ),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'Subscription History'),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _historyFuture,
         builder: (context, snapshot) {
@@ -65,7 +55,12 @@ class _SubscriptionHistoryScreenState extends State<SubscriptionHistoryScreen> {
           }
 
           if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
+            return Center(
+              child: Text(
+                'Error: ${snapshot.error}',
+                style: AppTextStyles.bodyMedium,
+              ),
+            );
           }
 
           final history = snapshot.data ?? [];
@@ -74,7 +69,7 @@ class _SubscriptionHistoryScreenState extends State<SubscriptionHistoryScreen> {
             return const Center(
               child: EmptyStateWidget(
                 message: 'No subscription history found.',
-                icon: Icons.history_rounded,
+                icon: FeatherIcons.clock,
               ),
             );
           }
@@ -82,7 +77,10 @@ class _SubscriptionHistoryScreenState extends State<SubscriptionHistoryScreen> {
           return CustomRefreshIndicator(
             onRefresh: () async => _loadHistory(),
             child: ListView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.symmetric(
+                horizontal: AppDimens.horizontalPadding(context),
+                vertical: 16,
+              ),
               itemCount: history.length,
               itemBuilder: (context, index) {
                 final item = history[index];
@@ -92,15 +90,12 @@ class _SubscriptionHistoryScreenState extends State<SubscriptionHistoryScreen> {
                 return Container(
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: kWhite,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(AppDimens.radius),
+                    border: Border.all(
+                      color: AppColors.border,
+                      width: AppDimens.borderWidth,
+                    ),
                   ),
                   child: ListTile(
                     contentPadding:
@@ -109,27 +104,29 @@ class _SubscriptionHistoryScreenState extends State<SubscriptionHistoryScreen> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: isActive
-                            ? kPrimaryColor.withValues(alpha: 0.1)
-                            : kGrey.withValues(alpha: 0.1),
+                            ? AppColors.primaryLight
+                            : AppColors.surfaceMuted,
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        Icons.card_membership_rounded,
-                        color: isActive ? kPrimaryColor : kGrey600,
-                        size: 24,
+                        FeatherIcons.award,
+                        color:
+                            isActive ? AppColors.primary : AppColors.textMuted,
+                        size: 20,
                       ),
                     ),
                     title: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          item['plan_name'] ?? 'Unknown Plan',
-                          style: GoogleFonts.roboto(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: kBlack87,
+                        Flexible(
+                          child: Text(
+                            item['plan_name'] ?? 'Unknown Plan',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.h4.copyWith(fontSize: 15.5),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         _buildStatusBadge(status),
                       ],
                     ),
@@ -139,22 +136,19 @@ class _SubscriptionHistoryScreenState extends State<SubscriptionHistoryScreen> {
                         const SizedBox(height: 4),
                         Text(
                           'Activated: ${_formatDate(item['start_date'])}',
-                          style:
-                              GoogleFonts.roboto(fontSize: 13, color: kGrey600),
+                          style: AppTextStyles.bodySmall,
                         ),
                         Text(
                           'Expires: ${_formatDate(item['end_date'])}',
-                          style:
-                              GoogleFonts.roboto(fontSize: 13, color: kGrey600),
+                          style: AppTextStyles.bodySmall,
                         ),
                         if (item['amount_paid'] != null) ...[
                           const SizedBox(height: 4),
                           Text(
                             'Amount: ₦${NumberFormat('#,###.00').format(double.parse(item['amount_paid'].toString()))}',
-                            style: GoogleFonts.roboto(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: kBlack87,
+                            style: AppTextStyles.bodySmall.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
                             ),
                           ),
                         ],
@@ -176,29 +170,29 @@ class _SubscriptionHistoryScreenState extends State<SubscriptionHistoryScreen> {
 
     switch (status.toLowerCase()) {
       case 'active':
-        color = kGreen;
-        bgColor = kGreen.withValues(alpha: 0.1);
+        color = AppColors.success;
+        bgColor = AppColors.successLight;
         break;
       case 'expired':
-        color = kRed;
-        bgColor = kRed.withValues(alpha: 0.1);
+        color = AppColors.danger;
+        bgColor = AppColors.dangerLight;
         break;
       default:
-        color = kGrey600;
-        bgColor = kGrey.withValues(alpha: 0.1);
+        color = AppColors.textMuted;
+        bgColor = AppColors.surfaceMuted;
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
       ),
       child: Text(
         status.toUpperCase(),
-        style: GoogleFonts.roboto(
+        style: AppTextStyles.caption.copyWith(
           fontSize: 10,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w700,
           color: color,
         ),
       ),

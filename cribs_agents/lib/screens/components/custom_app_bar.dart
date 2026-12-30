@@ -1,7 +1,8 @@
 import 'package:cribs_agents/screens/schedule/schedule_screen.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/widgets/settings_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:cribs_agents/constants.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:cribs_agents/screens/notification/notification_screen.dart';
 
 class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -127,12 +128,16 @@ class _HeaderActionButton extends StatelessWidget {
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
       icon: Container(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          color: backgroundColor ?? Colors.transparent,
+          color: backgroundColor ?? AppColors.primaryLight,
           shape: BoxShape.circle,
         ),
-        child: SvgPicture.asset(svgPath, height: 24, width: 24),
+        child: Icon(
+          featherIconForAssetPath(svgPath),
+          size: 18,
+          color: AppColors.primary,
+        ),
       ),
     );
   }

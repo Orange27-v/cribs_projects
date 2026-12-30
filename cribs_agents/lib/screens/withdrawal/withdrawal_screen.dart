@@ -1,23 +1,34 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/provider/agent_provider.dart';
+import 'package:cribs_agents/screens/account/account_verification.dart';
 import 'package:cribs_agents/services/wallet_service.dart';
 import 'package:cribs_agents/services/withdrawal_service.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:cribs_agents/provider/agent_provider.dart';
 
 // Widgets
-import 'widgets/balance_card.dart';
-import 'widgets/withdrawal_amount_input.dart';
-import 'widgets/bank_account_list.dart';
-import 'widgets/withdraw_button.dart';
 import 'widgets/add_bank_view.dart';
+import 'widgets/balance_card.dart';
+import 'widgets/bank_account_list.dart';
+import 'widgets/info_card.dart';
+import 'widgets/withdraw_button.dart';
+import 'widgets/withdrawal_amount_input.dart';
 
 class WithdrawScreen extends StatefulWidget {
-  const WithdrawScreen({super.key});
+  final WalletService? walletService;
+  final WithdrawalService? withdrawalService;
+
+  const WithdrawScreen({
+    super.key,
+    this.walletService,
+    this.withdrawalService,
+  });
 
   @override
   State<WithdrawScreen> createState() => _WithdrawScreenState();
@@ -25,8 +36,8 @@ class WithdrawScreen extends StatefulWidget {
 
 class _WithdrawScreenState extends State<WithdrawScreen>
     with SingleTickerProviderStateMixin {
-  final WalletService _walletService = WalletService();
-  final WithdrawalService _withdrawalService = WithdrawalService();
+  late final WalletService _walletService;
+  late final WithdrawalService _withdrawalService;
   final TextEditingController _amountController = TextEditingController();
 
   // State
@@ -48,11 +59,13 @@ class _WithdrawScreenState extends State<WithdrawScreen>
 
   // Add bank flow
   bool _showAddBankFlow = false;
+  bool _isLoadingBanks = false;
   List<Bank> _banks = [];
   Bank? _selectedBank;
   final TextEditingController _accountNumberController =
       TextEditingController();
   String? _verifiedAccountName;
+  String? _verificationError;
   bool _isVerifying = false;
   bool _isSavingBank = false;
 
@@ -63,8 +76,10 @@ class _WithdrawScreenState extends State<WithdrawScreen>
   @override
   void initState() {
     super.initState();
+    _walletService = widget.walletService ?? WalletService();
+    _withdrawalService = widget.withdrawalService ?? WithdrawalService();
     _animationController = AnimationController(
-      duration: const Duration(milliseconds: 800),
+      duration: const Duration(milliseconds: 500),
       vsync: this,
     );
     _fadeAnimation = CurvedAnimation(
@@ -91,7 +106,7 @@ class _WithdrawScreenState extends State<WithdrawScreen>
     });
   }
 
-  Future<void> _loadData() async {
+  Future<void> _loadData({int? preferredAccountId}) async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -104,52 +119,67 @@ class _WithdrawScreenState extends State<WithdrawScreen>
         _walletService.getPlatformFee(),
       ]);
 
+      if (!mounted) return;
+
       final walletResult = results[0] as Map<String, dynamic>;
       final bankResult = results[1] as Map<String, dynamic>;
       final feeResult = results[2] as double;
 
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _platformFee = feeResult;
+      setState(() {
+        _isLoading = false;
+        _platformFee = feeResult;
 
-          if (walletResult['success'] == true) {
-            final wallet = walletResult['wallet'];
-            _availableBalance = (wallet?['available_balance'] ?? 0).toDouble();
-            _pendingBalance = (wallet?['pending_balance'] ?? 0).toDouble();
+        if (walletResult['success'] == true) {
+          final wallet = walletResult['wallet'];
+          final rawAvail =
+              wallet?['available_balance'] ?? wallet?['balance'] ?? 0;
+          final rawPending = wallet?['pending_balance'] ?? 0;
+          _availableBalance = double.tryParse(rawAvail.toString()) ?? 0.0;
+          _pendingBalance = double.tryParse(rawPending.toString()) ?? 0.0;
 
-            final agentData = walletResult['agent'];
-            
-            // Check verification status from wallet response first
-            if (agentData != null) {
-              _isVerified = (agentData['nin_verification'] == 1 || agentData['nin_verification'] == true) &&
-                  (agentData['bvn_verification'] == 1 || agentData['bvn_verification'] == true);
-            } else {
-              // Fallback to AgentProvider if wallet response is missing agent data
-              final agentProvider = Provider.of<AgentProvider>(context, listen: false);
-              if (agentProvider.hasAgent) {
-                _isVerified = agentProvider.agent!.isNinVerified && agentProvider.agent!.isBvnVerified;
-              } else {
-                _isVerified = false;
-              }
-            }
+          final agentData = walletResult['agent'];
+          if (agentData != null) {
+            _isVerified = (agentData['nin_verification'] == 1 ||
+                    agentData['nin_verification'] == true) &&
+                (agentData['bvn_verification'] == 1 ||
+                    agentData['bvn_verification'] == true);
           } else {
-            _errorMessage = walletResult['message'];
+            try {
+              final agentProvider =
+                  Provider.of<AgentProvider>(context, listen: false);
+              _isVerified = agentProvider.hasAgent &&
+                  agentProvider.agent!.isNinVerified &&
+                  agentProvider.agent!.isBvnVerified;
+            } catch (_) {
+              _isVerified = false;
+            }
           }
+        } else {
+          _errorMessage = walletResult['message']?.toString();
+        }
 
-          if (bankResult['success'] == true) {
-            _bankAccounts = bankResult['bank_accounts'] as List<BankAccount>;
-            // Auto-select default or first account
-            _selectedAccount = _bankAccounts.isNotEmpty
-                ? _bankAccounts.firstWhere(
-                    (a) => a.isDefault,
-                    orElse: () => _bankAccounts.first,
-                  )
-                : null;
+        if (bankResult['success'] == true) {
+          _bankAccounts = bankResult['bank_accounts'] as List<BankAccount>;
+          if (_bankAccounts.isEmpty) {
+            _selectedAccount = null;
+          } else if (preferredAccountId != null) {
+            _selectedAccount = _bankAccounts.firstWhere(
+              (a) => a.id == preferredAccountId,
+              orElse: () => _bankAccounts.first,
+            );
+          } else {
+            final currentId = _selectedAccount?.id;
+            _selectedAccount = _bankAccounts.firstWhere(
+              (a) => currentId != null ? a.id == currentId : a.isDefault,
+              orElse: () => _bankAccounts.firstWhere(
+                (a) => a.isDefault,
+                orElse: () => _bankAccounts.first,
+              ),
+            );
           }
-        });
-        _animationController.forward();
-      }
+        }
+      });
+      _animationController.forward();
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -161,17 +191,26 @@ class _WithdrawScreenState extends State<WithdrawScreen>
   }
 
   Future<void> _loadBanks() async {
+    if (_banks.isNotEmpty) return;
+    setState(() => _isLoadingBanks = true);
     final result = await _withdrawalService.getBanks();
-    if (result['success'] == true && mounted) {
-      setState(() {
+    if (!mounted) return;
+    setState(() {
+      _isLoadingBanks = false;
+      if (result['success'] == true) {
         _banks = result['banks'] as List<Bank>;
-      });
-    }
+      } else {
+        _showSnackBar(
+          result['message']?.toString() ?? 'Failed to load banks',
+          isError: true,
+        );
+      }
+    });
   }
 
   Future<void> _verifyAccount() async {
     if (_selectedBank == null || _accountNumberController.text.length != 10) {
-      _showSnackBar('Please select a bank and enter 10-digit account number',
+      _showSnackBar('Please select a bank and enter a 10-digit account number',
           isError: true);
       return;
     }
@@ -179,6 +218,7 @@ class _WithdrawScreenState extends State<WithdrawScreen>
     setState(() {
       _isVerifying = true;
       _verifiedAccountName = null;
+      _verificationError = null;
     });
 
     final result = await _withdrawalService.verifyBankAccount(
@@ -186,17 +226,17 @@ class _WithdrawScreenState extends State<WithdrawScreen>
       bankCode: _selectedBank!.code,
     );
 
-    if (mounted) {
-      setState(() {
-        _isVerifying = false;
-        if (result['success'] == true) {
-          _verifiedAccountName = result['account_name'];
-        } else {
-          _showSnackBar(result['message'] ?? 'Verification failed',
-              isError: true);
-        }
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _isVerifying = false;
+      if (result['success'] == true) {
+        _verifiedAccountName = result['account_name']?.toString();
+        _verificationError = null;
+      } else {
+        _verificationError =
+            result['message']?.toString() ?? 'Account verification failed';
+      }
+    });
   }
 
   Future<void> _saveBankAccount() async {
@@ -215,19 +255,79 @@ class _WithdrawScreenState extends State<WithdrawScreen>
       accountName: _verifiedAccountName!,
     );
 
-    if (mounted) {
-      setState(() {
-        _isSavingBank = false;
-      });
+    if (!mounted) return;
+    setState(() {
+      _isSavingBank = false;
+    });
 
-      if (result['success'] == true) {
-        _showSnackBar('Bank account saved successfully!', isError: false);
-        _resetAddBankFlow();
-        _loadData(); // Reload to see new account
-      } else {
-        _showSnackBar(result['message'] ?? 'Failed to save bank account',
-            isError: true);
+    if (result['success'] == true) {
+      final rawId = result['bank_account']?['id'];
+      final savedId =
+          rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+      _showSnackBar('Bank account saved successfully!', isError: false);
+      _resetAddBankFlow();
+      await _loadData(preferredAccountId: savedId);
+      if (mounted && _selectedAccount != null) {
+        setState(() => _currentStep = 1);
       }
+    } else {
+      _showSnackBar(
+          result['message']?.toString() ?? 'Failed to save bank account',
+          isError: true);
+    }
+  }
+
+  Future<void> _deleteBankAccount(BankAccount account) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+        ),
+        title: Text('Remove Bank Account?', style: AppTextStyles.h3),
+        content: Text(
+          'Remove ${account.bankName} (${account.accountNumber}) from your saved withdrawal accounts?',
+          style: AppTextStyles.bodyMedium,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(
+              'Cancel',
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              'Remove',
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.danger,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final result = await _withdrawalService.deleteBankAccount(account.id);
+    if (!mounted) return;
+
+    if (result['success'] == true) {
+      _showSnackBar('Bank account removed', isError: false);
+      await _loadData();
+    } else {
+      _showSnackBar(
+        result['message']?.toString() ?? 'Failed to remove bank account',
+        isError: true,
+      );
     }
   }
 
@@ -237,10 +337,20 @@ class _WithdrawScreenState extends State<WithdrawScreen>
       _selectedBank = null;
       _accountNumberController.clear();
       _verifiedAccountName = null;
+      _verificationError = null;
     });
   }
 
+  bool get _canWithdraw =>
+      _isVerified &&
+      !_isWithdrawing &&
+      _selectedAccount != null &&
+      _amount <= _availableBalance &&
+      (_amount - _platformFee) >= 1000.0;
+
   Future<void> _initiateWithdrawal() async {
+    FocusScope.of(context).unfocus();
+
     if (!_isVerified) {
       _showSnackBar('Please verify your NIN and BVN to complete withdrawal',
           isError: true);
@@ -255,7 +365,7 @@ class _WithdrawScreenState extends State<WithdrawScreen>
     }
 
     if (_amount > _availableBalance) {
-      _showSnackBar('Insufficient balance', isError: true);
+      _showSnackBar('Insufficient available balance', isError: true);
       return;
     }
 
@@ -264,12 +374,14 @@ class _WithdrawScreenState extends State<WithdrawScreen>
       return;
     }
 
-    // Confirmation Dialog
+    final account = _selectedAccount!;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => Dialog(
-        backgroundColor: kWhite,
-        shape: RoundedRectangleBorder(borderRadius: kRadius16),
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Column(
@@ -277,43 +389,71 @@ class _WithdrawScreenState extends State<WithdrawScreen>
             children: [
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: kPrimaryColor.withValues(alpha: 0.1),
+                decoration: const BoxDecoration(
+                  color: AppColors.primaryLight,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
-                  Icons.account_balance_wallet_rounded,
-                  color: kPrimaryColor,
-                  size: 40,
+                  FeatherIcons.creditCard,
+                  color: AppColors.primary,
+                  size: 34,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               Text(
                 'Confirm Withdrawal',
-                style: GoogleFonts.roboto(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: kPrimaryColor,
+                style: AppTextStyles.h3.copyWith(fontSize: 19),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppDimens.radius),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      account.bankName,
+                      style: AppTextStyles.h4.copyWith(fontSize: 13.5),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${account.accountName} • ${account.accountNumber}',
+                      style: AppTextStyles.caption,
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: kGrey100,
-                  borderRadius: BorderRadius.circular(12),
+                  color: AppColors.surfaceMuted,
+                  borderRadius: BorderRadius.circular(AppDimens.radius),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
                 ),
                 child: Column(
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Requested Amount',
-                            style: GoogleFonts.roboto(color: kGrey600)),
+                        Text(
+                          'Requested Amount',
+                          style: AppTextStyles.bodyMedium,
+                        ),
                         Text(
                           _formatCurrency(_amount),
-                          style: GoogleFonts.roboto(
-                              fontWeight: FontWeight.w600, color: kBlack87),
+                          style: AppTextStyles.h4.copyWith(fontSize: 14),
                         ),
                       ],
                     ),
@@ -321,37 +461,42 @@ class _WithdrawScreenState extends State<WithdrawScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Platform Fee',
-                            style: GoogleFonts.roboto(color: kGrey600)),
+                        Text(
+                          'Platform Fee',
+                          style: AppTextStyles.bodyMedium,
+                        ),
                         Text(
                           '- ${_formatCurrency(_platformFee)}',
-                          style: GoogleFonts.roboto(
-                              fontWeight: FontWeight.w600,
-                              color: Colors.red.shade600),
+                          style: AppTextStyles.h4.copyWith(
+                            fontSize: 14,
+                            color: AppColors.danger,
+                          ),
                         ),
                       ],
                     ),
-                    const Divider(height: 24),
+                    const Divider(height: 22, color: AppColors.border),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('You\'ll Receive',
-                            style: GoogleFonts.roboto(
-                                color: kPrimaryColor,
-                                fontWeight: FontWeight.bold)),
+                        Text(
+                          "You'll Receive",
+                          style: AppTextStyles.h4.copyWith(
+                            color: AppColors.primary,
+                          ),
+                        ),
                         Text(
                           _formatCurrency(_amount - _platformFee),
-                          style: GoogleFonts.roboto(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                              color: kPrimaryColor),
+                          style: AppTextStyles.h3.copyWith(
+                            fontSize: 18,
+                            color: AppColors.primary,
+                          ),
                         ),
                       ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
@@ -359,13 +504,18 @@ class _WithdrawScreenState extends State<WithdrawScreen>
                       onPressed: () => Navigator.pop(context, false),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: BorderSide(color: kGrey.shade300),
+                        side: const BorderSide(color: AppColors.border),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius:
+                              BorderRadius.circular(AppDimens.radiusPill),
+                        ),
                       ),
-                      child: Text('Cancel',
-                          style: GoogleFonts.roboto(
-                              color: kGrey600, fontWeight: FontWeight.w600)),
+                      child: Text(
+                        'Cancel',
+                        style: AppTextStyles.button.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -374,13 +524,20 @@ class _WithdrawScreenState extends State<WithdrawScreen>
                       onPressed: () => Navigator.pop(context, true),
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        backgroundColor: kPrimaryColor,
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.textInverse,
+                        elevation: 0,
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius:
+                              BorderRadius.circular(AppDimens.radiusPill),
+                        ),
                       ),
-                      child: Text('Confirm',
-                          style: GoogleFonts.roboto(
-                              color: kWhite, fontWeight: FontWeight.w600)),
+                      child: Text(
+                        'Confirm',
+                        style: AppTextStyles.button.copyWith(
+                          color: AppColors.textInverse,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -391,30 +548,102 @@ class _WithdrawScreenState extends State<WithdrawScreen>
       ),
     );
 
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
 
     setState(() {
       _isWithdrawing = true;
     });
 
+    final requestedAmount = _amount;
+    final netPayout = requestedAmount - _platformFee;
     final result = await _withdrawalService.withdraw(
-      amount: _amount,
-      recipientId: _selectedAccount!.id,
+      amount: requestedAmount,
+      recipientId: account.id,
     );
 
-    if (mounted) {
-      setState(() {
-        _isWithdrawing = false;
-      });
+    if (!mounted) return;
+    setState(() {
+      _isWithdrawing = false;
+    });
 
-      if (result['success'] == true) {
-        _showSnackBar('Withdrawal initiated successfully!', isError: false);
-        _amountController.clear();
-        Navigator.pop(context); // Go back to dashboard on success
-      } else {
-        _showSnackBar(result['message'] ?? 'Withdrawal failed', isError: true);
+    if (result['success'] == true) {
+      final reference = result['withdrawal']?['reference']?.toString();
+      _amountController.clear();
+      await _showWithdrawalSuccessDialog(
+        netPayout: netPayout,
+        account: account,
+        reference: reference,
+      );
+      if (mounted) {
+        Navigator.pop(context, true);
       }
+    } else {
+      _showSnackBar(
+        result['message']?.toString() ?? 'Withdrawal failed',
+        isError: true,
+      );
     }
+  }
+
+  Future<void> _showWithdrawalSuccessDialog({
+    required double netPayout,
+    required BankAccount account,
+    String? reference,
+  }) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => Dialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: const BoxDecoration(
+                  color: AppColors.successLight,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  FeatherIcons.checkCircle,
+                  color: AppColors.success,
+                  size: 36,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Withdrawal Initiated!',
+                style: AppTextStyles.h3.copyWith(fontSize: 19),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${_formatCurrency(netPayout)} is on its way to ${account.bankName} (${account.accountNumber}).',
+                style: AppTextStyles.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+              if (reference != null && reference.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Ref: $reference',
+                  style: AppTextStyles.caption,
+                ),
+              ],
+              const SizedBox(height: 22),
+              PrimaryButton(
+                text: 'Done',
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showSnackBar(String message, {required bool isError}) {
@@ -422,28 +651,28 @@ class _WithdrawScreenState extends State<WithdrawScreen>
       SnackBar(
         content: Row(
           children: [
-            isError
-                ? const Icon(
-                    Icons.error_outline,
-                    color: kWhite,
-                  )
-                : SvgPicture.asset(
-                    'assets/icons/success.svg',
-                    height: 24,
-                    width: 24,
-                  ),
+            Icon(
+              isError ? FeatherIcons.alertCircle : FeatherIcons.checkCircle,
+              color: AppColors.textInverse,
+              size: 20,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 message,
-                style: GoogleFonts.roboto(fontWeight: FontWeight.w500),
+                style: AppTextStyles.bodyMedium.copyWith(
+                  color: AppColors.textInverse,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
         ),
-        backgroundColor: isError ? Colors.red.shade600 : Colors.green.shade600,
+        backgroundColor: isError ? AppColors.danger : AppColors.success,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+        ),
         margin: const EdgeInsets.all(16),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),
@@ -459,6 +688,7 @@ class _WithdrawScreenState extends State<WithdrawScreen>
   }
 
   void _handleBack() {
+    if (_isWithdrawing || _isSavingBank) return;
     if (_showAddBankFlow) {
       _resetAddBankFlow();
     } else if (_currentStep > 0) {
@@ -466,67 +696,74 @@ class _WithdrawScreenState extends State<WithdrawScreen>
         _currentStep--;
       });
     } else {
-      Navigator.pop(context);
+      Navigator.pop(context, false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        backgroundColor: kWhite,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, size: 20),
-          onPressed: _handleBack,
-          color: kPrimaryColor,
-        ),
-        title: Text(
-          _showAddBankFlow
-              ? 'Add Bank Account'
-              : (_currentStep == 0 ? 'Select Account' : 'Enter Amount'),
-          style: GoogleFonts.roboto(
-            color: kPrimaryColor,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleBack();
+        }
+      },
+      child: GestureDetector(
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppHeaderBar(
+            title: _showAddBankFlow
+                ? 'Add Bank Account'
+                : (_currentStep == 0 ? 'Select Account' : 'Enter Amount'),
+            onBack: _handleBack,
           ),
+          body: _isLoading
+              ? const Center(child: CustomLoadingIndicator())
+              : _errorMessage != null
+                  ? _buildErrorState()
+                  : _showAddBankFlow
+                      ? AddBankView(
+                          banks: _banks,
+                          isLoadingBanks: _isLoadingBanks,
+                          selectedBank: _selectedBank,
+                          onBankChanged: (bank) {
+                            setState(() {
+                              _selectedBank = bank;
+                              _verifiedAccountName = null;
+                              _verificationError = null;
+                            });
+                            if (bank != null &&
+                                _accountNumberController.text.length == 10) {
+                              _verifyAccount();
+                            }
+                          },
+                          accountNumberController: _accountNumberController,
+                          onAccountNumberChanged: (value) {
+                            if (value.length == 10 && _selectedBank != null) {
+                              _verifyAccount();
+                            } else {
+                              setState(() {
+                                _verifiedAccountName = null;
+                                _verificationError = null;
+                              });
+                            }
+                          },
+                          isVerifying: _isVerifying,
+                          verifiedAccountName: _verifiedAccountName,
+                          verificationError: _verificationError,
+                          onRetryVerify: _verifyAccount,
+                          isSavingBank: _isSavingBank,
+                          onSave:
+                              _verifiedAccountName != null && !_isSavingBank
+                                  ? _saveBankAccount
+                                  : null,
+                          onBack: _resetAddBankFlow,
+                        )
+                      : _buildCurrentStep(),
         ),
-        centerTitle: true,
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: kPrimaryColor))
-          : _errorMessage != null
-              ? _buildErrorState()
-              : _showAddBankFlow
-                  ? AddBankView(
-                      banks: _banks,
-                      selectedBank: _selectedBank,
-                      onBankChanged: (bank) {
-                        setState(() {
-                          _selectedBank = bank;
-                          _verifiedAccountName = null;
-                        });
-                      },
-                      accountNumberController: _accountNumberController,
-                      onAccountNumberChanged: (value) {
-                        if (value.length == 10 && _selectedBank != null) {
-                          _verifyAccount();
-                        } else {
-                          setState(() {
-                            _verifiedAccountName = null;
-                          });
-                        }
-                      },
-                      isVerifying: _isVerifying,
-                      verifiedAccountName: _verifiedAccountName,
-                      isSavingBank: _isSavingBank,
-                      onSave: _verifiedAccountName != null && !_isSavingBank
-                          ? _saveBankAccount
-                          : null,
-                      onBack: _resetAddBankFlow,
-                    )
-                  : _buildCurrentStep(),
     );
   }
 
@@ -543,60 +780,148 @@ class _WithdrawScreenState extends State<WithdrawScreen>
     );
   }
 
+  Widget _buildVerificationBanner() {
+    if (_isVerified) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.warningLight,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.warning.withValues(alpha: 0.4),
+          width: AppDimens.borderWidth,
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            FeatherIcons.shield,
+            color: AppColors.warning,
+            size: 18,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Verify your NIN & BVN to unlock withdrawals.',
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const AccountVerificationScreen(),
+                ),
+              );
+              if (mounted) _loadData();
+            },
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              'Verify Now',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCurrentStep() {
     return FadeTransition(
       opacity: _fadeAnimation,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            BalanceCard(
-              availableBalance: _availableBalance,
-              pendingBalance: _pendingBalance,
+      child: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: AppDimens.horizontalPadding(context),
+                vertical: 20,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildVerificationBanner(),
+                  BalanceCard(
+                    availableBalance: _availableBalance,
+                    pendingBalance: _pendingBalance,
+                  ),
+                  const SizedBox(height: 20),
+                  if (_currentStep == 0)
+                    _buildBankSelectionStep()
+                  else
+                    _buildAmountInputStep(),
+                ],
+              ),
             ),
-            const SizedBox(height: 24),
-            if (_currentStep == 0)
-              _buildBankSelectionStep()
-            else
-              _buildAmountInputStep(),
-          ],
-        ),
+          ),
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: AppDimens.horizontalPadding(context),
+              vertical: 16,
+            ),
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(
+                top: BorderSide(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
+                ),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: _currentStep == 0
+                  ? PrimaryButton(
+                      text: 'Proceed',
+                      onPressed: _selectedAccount != null
+                          ? () {
+                              setState(() {
+                                _currentStep = 1;
+                              });
+                            }
+                          : null,
+                    )
+                  : WithdrawButton(
+                      onPressed: _canWithdraw ? _initiateWithdrawal : null,
+                      isWithdrawing: _isWithdrawing,
+                      amount: _amount,
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildBankSelectionStep() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        BankAccountList(
-          bankAccounts: _bankAccounts,
-          selectedAccount: _selectedAccount,
-          onAccountSelected: (account) {
-            setState(() {
-              _selectedAccount = account;
-            });
-          },
-          onAddAccount: () {
-            _loadBanks();
-            setState(() {
-              _showAddBankFlow = true;
-            });
-          },
-        ),
-        const SizedBox(height: 32),
-        PrimaryButton(
-          text: 'Proceed',
-          onPressed: _selectedAccount != null
-              ? () {
-                  setState(() {
-                    _currentStep = 1;
-                  });
-                }
-              : null,
-        ),
-      ],
+    return BankAccountList(
+      bankAccounts: _bankAccounts,
+      selectedAccount: _selectedAccount,
+      onAccountSelected: (account) {
+        setState(() {
+          _selectedAccount = account;
+        });
+      },
+      onAddAccount: () {
+        _loadBanks();
+        setState(() {
+          _showAddBankFlow = true;
+        });
+      },
+      onDeleteAccount: _deleteBankAccount,
     );
   }
 
@@ -610,29 +935,25 @@ class _WithdrawScreenState extends State<WithdrawScreen>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: kWhite,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: kGrey.shade200),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppDimens.radius),
+            border: Border.all(
+              color: AppColors.border,
+              width: AppDimens.borderWidth,
+            ),
           ),
           child: Row(
             children: [
               Container(
                 padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: kGrey.shade50,
+                decoration: const BoxDecoration(
+                  color: AppColors.surfaceMuted,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  Icons.account_balance_rounded,
-                  color: kGrey.shade400,
-                  size: 18,
+                child: const Icon(
+                  FeatherIcons.briefcase,
+                  color: AppColors.textMuted,
+                  size: 16,
                 ),
               ),
               const SizedBox(width: 12),
@@ -642,40 +963,16 @@ class _WithdrawScreenState extends State<WithdrawScreen>
                   children: [
                     Text(
                       _selectedAccount?.bankName ?? '',
-                      style: GoogleFonts.roboto(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        color: kBlack87,
-                      ),
+                      style: AppTextStyles.h4.copyWith(fontSize: 13.5),
                     ),
                     const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            _selectedAccount?.accountName ?? '',
-                            style: GoogleFonts.roboto(
-                              fontSize: 11,
-                              color: kGrey600,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text('•',
-                              style: GoogleFonts.roboto(
-                                  fontSize: 10, color: kGrey400)),
-                        ),
-                        Text(
-                          _selectedAccount?.accountNumber ?? '',
-                          style: GoogleFonts.roboto(
-                            fontSize: 11,
-                            color: kGrey600,
-                          ),
-                        ),
-                      ],
+                    Text(
+                      '${_selectedAccount?.accountName ?? ''} • ${_selectedAccount?.accountNumber ?? ''}',
+                      style: AppTextStyles.caption.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -694,54 +991,57 @@ class _WithdrawScreenState extends State<WithdrawScreen>
                 ),
                 child: Text(
                   'Change',
-                  style: GoogleFonts.roboto(
-                    color: kPrimaryColor,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
+                  style: AppTextStyles.caption.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
 
-        WithdrawalAmountInput(controller: _amountController),
-        const SizedBox(height: 24),
+        WithdrawalAmountInput(
+          controller: _amountController,
+          availableBalance: _availableBalance,
+          platformFee: _platformFee,
+          currentAmount: _amount,
+        ),
+        const SizedBox(height: 20),
 
-        // Fee Breakdown (Reusing requested UI)
-        if (_amount > 0)
+        if (_amount > 0) ...[
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: kPrimaryColor.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: kPrimaryColor.withValues(alpha: 0.1)),
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(AppDimens.radius),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.2),
+                width: AppDimens.borderWidth,
+              ),
             ),
             child: Column(
               children: [
                 _buildBreakdownRow(
-                    'Withdrawal Amount', '₦ ${_amount.toStringAsFixed(2)}'),
+                    'Withdrawal Amount', _formatCurrency(_amount)),
                 const SizedBox(height: 12),
                 _buildBreakdownRow(
-                    'Platform Fee', '- ₦ ${_platformFee.toStringAsFixed(2)}',
+                    'Platform Fee', '- ${_formatCurrency(_platformFee)}',
                     isNegative: true),
-                const Divider(height: 24),
+                const Divider(height: 24, color: AppColors.border),
                 _buildBreakdownRow(
-                  'Estimated Wallet Debit',
-                  '₦ ${netReceivable.toStringAsFixed(2)}',
+                  "You'll Receive",
+                  _formatCurrency(netReceivable),
                   isTotal: true,
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 16),
+        ],
 
-        const SizedBox(height: 32),
-        WithdrawButton(
-          onPressed:
-              !_isWithdrawing && _amount > 0 ? _initiateWithdrawal : null,
-          isWithdrawing: _isWithdrawing,
-        ),
+        const InfoCard(),
       ],
     );
   }
@@ -751,20 +1051,25 @@ class _WithdrawScreenState extends State<WithdrawScreen>
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: GoogleFonts.roboto(
-            fontSize: isTotal ? 14 : 13,
-            fontWeight: isTotal ? FontWeight.bold : FontWeight.w400,
-            color: isTotal ? kPrimaryColor : kGrey600,
+        Expanded(
+          child: Text(
+            label,
+            style: AppTextStyles.bodyMedium.copyWith(
+              fontSize: isTotal ? 14 : 13,
+              fontWeight: isTotal ? FontWeight.w700 : FontWeight.w400,
+              color: isTotal ? AppColors.primary : AppColors.textSecondary,
+            ),
           ),
         ),
+        const SizedBox(width: 8),
         Text(
           value,
-          style: GoogleFonts.roboto(
+          style: AppTextStyles.bodyMedium.copyWith(
             fontSize: isTotal ? 14 : 13,
-            fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
-            color: isNegative ? Colors.red : (isTotal ? kPrimaryColor : kBlack),
+            fontWeight: isTotal ? FontWeight.w700 : FontWeight.w600,
+            color: isNegative
+                ? AppColors.danger
+                : (isTotal ? AppColors.primary : AppColors.textPrimary),
           ),
         ),
       ],

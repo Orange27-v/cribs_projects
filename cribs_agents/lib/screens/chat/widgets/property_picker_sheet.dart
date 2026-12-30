@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/models/property.dart';
 import 'package:cribs_agents/services/property_service.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 class PropertyPickerSheet extends StatefulWidget {
   final PropertyService propertyService;
@@ -67,10 +69,12 @@ class _PropertyPickerSheetState extends State<PropertyPickerSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
+      height: MediaQuery.sizeOf(context).height * 0.75,
       decoration: const BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppDimens.radiusLarge),
+        ),
       ),
       child: Column(
         children: [
@@ -80,7 +84,7 @@ class _PropertyPickerSheetState extends State<PropertyPickerSheet> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: kGrey300,
+              color: AppColors.borderMedium,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -92,11 +96,14 @@ class _PropertyPickerSheetState extends State<PropertyPickerSheet> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: kBlue50,
-                    borderRadius: kRadius8,
+                    color: AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
                   ),
-                  child: const Icon(Icons.share_rounded,
-                      color: kPrimaryColor, size: 24),
+                  child: const Icon(
+                    FeatherIcons.share2,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -105,32 +112,24 @@ class _PropertyPickerSheetState extends State<PropertyPickerSheet> {
                     children: [
                       Text(
                         'Share a Property',
-                        style: GoogleFonts.outfit(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: kBlack87,
-                        ),
+                        style: AppTextStyles.h3.copyWith(fontSize: 18),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         'Select a listing to share',
-                        style: GoogleFonts.roboto(
-                          fontSize: 13,
-                          color: kGrey600,
-                        ),
+                        style: AppTextStyles.bodySmall,
                       ),
                     ],
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, color: kGrey600),
+                  icon: const Icon(FeatherIcons.x, color: AppColors.textMuted),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1, color: kGrey200),
-          // Content
+          const Divider(height: 1, color: AppColors.border),
           Expanded(
             child: _isLoading
                 ? const Center(child: CustomLoadingIndicator(size: 30))
@@ -141,27 +140,38 @@ class _PropertyPickerSheetState extends State<PropertyPickerSheet> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.error_outline_rounded,
-                                  size: 48, color: kRed.withValues(alpha: 0.5)),
+                              Icon(
+                                FeatherIcons.alertCircle,
+                                size: 44,
+                                color: AppColors.danger.withValues(alpha: 0.7),
+                              ),
                               const SizedBox(height: 12),
                               Text(
                                 _error!,
-                                style: GoogleFonts.roboto(
-                                    color: kGrey700, fontSize: 14),
+                                style: AppTextStyles.bodyMedium,
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 16),
                               TextButton(
                                 onPressed: _loadProperties,
                                 style: TextButton.styleFrom(
-                                  backgroundColor: kGrey100,
+                                  backgroundColor: AppColors.surfaceMuted,
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 24, vertical: 12),
+                                    horizontal: 24,
+                                    vertical: 12,
+                                  ),
                                   shape: RoundedRectangleBorder(
-                                      borderRadius: kRadius8),
+                                    borderRadius: BorderRadius.circular(
+                                      AppDimens.radiusPill,
+                                    ),
+                                  ),
                                 ),
-                                child: Text('Retry',
-                                    style: GoogleFonts.roboto(color: kBlack87)),
+                                child: Text(
+                                  'Retry',
+                                  style: AppTextStyles.button.copyWith(
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -173,30 +183,27 @@ class _PropertyPickerSheetState extends State<PropertyPickerSheet> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.all(20),
-                                  decoration: BoxDecoration(
-                                    color: kGrey100,
+                                  padding: const EdgeInsets.all(18),
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primaryLight,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: Icon(Icons.home_work_outlined,
-                                      size: 40, color: kGrey400),
+                                  child: const Icon(
+                                    FeatherIcons.home,
+                                    size: 34,
+                                    color: AppColors.primary,
+                                  ),
                                 ),
-                                const SizedBox(height: 16),
+                                const SizedBox(height: 14),
                                 Text(
                                   'No Active Listings',
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: kBlack87,
-                                  ),
+                                  style:
+                                      AppTextStyles.h4.copyWith(fontSize: 16),
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 6),
                                 Text(
                                   'You have no active properties to share.',
-                                  style: GoogleFonts.roboto(
-                                    fontSize: 14,
-                                    color: kGrey600,
-                                  ),
+                                  style: AppTextStyles.bodyMedium,
                                 ),
                               ],
                             ),
@@ -241,45 +248,41 @@ class PropertyPickerCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: kRadius8,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
         child: Container(
           decoration: BoxDecoration(
-            color: kWhite,
-            borderRadius: kRadius8,
-            border: Border.all(color: kGrey200),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppDimens.radius),
+            border: Border.all(
+              color: AppColors.border,
+              width: AppDimens.borderWidth,
+            ),
           ),
           child: Row(
             children: [
               // Property image
               ClipRRect(
                 borderRadius: const BorderRadius.horizontal(
-                  left: Radius.circular(8),
+                  left: Radius.circular(AppDimens.radius),
                 ),
                 child: Container(
                   width: 100,
                   height: 100,
-                  color: kGrey100,
+                  color: AppColors.surfaceMuted,
                   child: imageUrl != null
                       ? Image.network(
                           getResolvedImageUrl(imageUrl, isProperty: true),
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => const Icon(
-                            Icons.image_not_supported_outlined,
-                            size: 32,
-                            color: kGrey400,
+                            FeatherIcons.image,
+                            size: 28,
+                            color: AppColors.textMuted,
                           ),
                         )
                       : const Icon(
-                          Icons.image_outlined,
-                          size: 32,
-                          color: kGrey400,
+                          FeatherIcons.image,
+                          size: 28,
+                          color: AppColors.textMuted,
                         ),
                 ),
               ),
@@ -293,27 +296,23 @@ class PropertyPickerCard extends StatelessWidget {
                     children: [
                       Text(
                         property.title,
-                        style: GoogleFonts.outfit(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: kBlack87,
-                        ),
+                        style: AppTextStyles.h4.copyWith(fontSize: 15),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 6),
                       Row(
                         children: [
-                          const Icon(Icons.location_on_outlined,
-                              size: 14, color: kGrey500),
+                          const Icon(
+                            FeatherIcons.mapPin,
+                            size: 13,
+                            color: AppColors.textMuted,
+                          ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
                               property.location,
-                              style: GoogleFonts.roboto(
-                                fontSize: 13,
-                                color: kGrey600,
-                              ),
+                              style: AppTextStyles.bodySmall,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -326,27 +325,28 @@ class PropertyPickerCard extends StatelessWidget {
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
-                              color: kBlue50,
-                              borderRadius: BorderRadius.circular(6),
+                              color: AppColors.primaryLight,
+                              borderRadius: BorderRadius.circular(
+                                AppDimens.radiusPill,
+                              ),
                             ),
                             child: Text(
                               property.listingType.toUpperCase(),
-                              style: GoogleFonts.roboto(
+                              style: AppTextStyles.caption.copyWith(
                                 fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: kPrimaryColor,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
                               ),
                             ),
                           ),
                           Text(
                             '₦${NumberFormat('#,###').format(property.price)}',
-                            style: GoogleFonts.outfit(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: kBlack87,
-                            ),
+                            style:
+                                AppTextStyles.priceTag.copyWith(fontSize: 15),
                           ),
                         ],
                       ),
@@ -354,13 +354,12 @@ class PropertyPickerCard extends StatelessWidget {
                   ),
                 ),
               ),
-              // Share Icon Action
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
+              const Padding(
+                padding: EdgeInsets.only(right: 12),
                 child: Icon(
-                  Icons.arrow_forward_ios_rounded,
+                  FeatherIcons.chevronRight,
                   size: 16,
-                  color: kGrey400,
+                  color: AppColors.textMuted,
                 ),
               ),
             ],

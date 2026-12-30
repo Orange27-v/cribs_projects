@@ -1,7 +1,9 @@
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:cribs_agents/constants.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:cribs_agents/services/plan_service.dart';
 import 'package:cribs_agents/screens/plans/payment_result_screens.dart';
 
@@ -142,16 +144,10 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title:
-            const Text('Complete Payment', style: TextStyle(color: kBlack87)),
-        backgroundColor: kWhite,
-        iconTheme: const IconThemeData(color: kBlack87),
-        elevation: 1,
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: _handleClose,
-        ),
+      appBar: AppHeaderBar(
+        title: 'Complete Payment',
+        leadingIcon: FeatherIcons.x,
+        onBack: _handleClose,
       ),
       body: Stack(
         children: [

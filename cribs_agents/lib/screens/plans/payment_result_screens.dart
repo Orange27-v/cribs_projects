@@ -1,8 +1,8 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
 
 class PaymentSuccessScreen extends StatelessWidget {
   const PaymentSuccessScreen({super.key});
@@ -10,46 +10,48 @@ class PaymentSuccessScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kWhite,
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SvgPicture.asset(
-              'assets/icons/success.svg',
-              height: 100,
-              width: 100,
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Payment Successful!',
-              style: GoogleFonts.roboto(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: kBlack87,
+      backgroundColor: AppColors.surface,
+      body: SafeArea(
+        child: Padding(
+          padding: AppDimens.adaptiveScreenInsets(context),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 84,
+                height: 84,
+                decoration: const BoxDecoration(
+                  color: AppColors.successLight,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  FeatherIcons.checkCircle,
+                  size: 42,
+                  color: AppColors.success,
+                ),
               ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Your subscription has been activated successfully. You can now list more properties.',
-              style: GoogleFonts.roboto(
-                fontSize: 16,
-                color: kGrey600,
+              const SizedBox(height: 22),
+              Text(
+                'Payment Successful!',
+                style: AppTextStyles.h1.copyWith(fontSize: 24),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 48),
-            PrimaryButton(
-              text: 'Start Listing',
-              onPressed: () {
-                // Navigate back to properties or dashboard by popping flow screens
-                Navigator.of(context).pop();
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
+              const SizedBox(height: 10),
+              Text(
+                'Your subscription has been activated. You can now list and promote properties.',
+                style: AppTextStyles.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 36),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).pop();
+                },
+                child: const Text('Start Listing'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -64,55 +66,56 @@ class PaymentFailureScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kWhite,
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline, color: kRed, size: 100),
-            const SizedBox(height: 24),
-            Text(
-              'Payment Failed',
-              style: GoogleFonts.roboto(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: kBlack87,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Something went wrong with your payment. Please try again.',
-              style: GoogleFonts.roboto(
-                fontSize: 16,
-                color: kGrey600,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 48),
-            PrimaryButton(
-              text: 'Try Again',
-              onPressed: () {
-                Navigator.pop(context); // Close failure screen
-                onRetry();
-              },
-            ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).pop();
-              },
-              child: Text(
-                'Cancel',
-                style: GoogleFonts.roboto(
-                  color: kGrey600,
-                  fontWeight: FontWeight.w500,
+      backgroundColor: AppColors.surface,
+      body: SafeArea(
+        child: Padding(
+          padding: AppDimens.adaptiveScreenInsets(context),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 84,
+                height: 84,
+                decoration: const BoxDecoration(
+                  color: AppColors.dangerLight,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  FeatherIcons.xCircle,
+                  size: 42,
+                  color: AppColors.danger,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 22),
+              Text(
+                'Payment Failed',
+                style: AppTextStyles.h1.copyWith(fontSize: 24),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Something went wrong with your payment. Please try again.',
+                style: AppTextStyles.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 36),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  onRetry();
+                },
+                child: const Text('Try Again'),
+              ),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).pop();
+                },
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
         ),
       ),
     );

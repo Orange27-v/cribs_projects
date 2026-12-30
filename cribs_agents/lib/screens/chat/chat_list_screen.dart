@@ -1,19 +1,22 @@
 import 'dart:async';
-import 'package:cribs_agents/constants.dart';
-// import 'package:cribs_agents/screens/chat/components/add_tag_bottom_sheet.dart'; // Tagging disabled for now
+
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/core/utils/formatters.dart';
+import 'package:cribs_agents/provider/agent_provider.dart';
 import 'package:cribs_agents/screens/chat/conversation.dart';
-import 'package:cribs_agents/screens/notification/notification_screen.dart';
-import 'package:cribs_agents/screens/schedule/schedule_screen.dart';
-import 'package:cribs_agents/screens/components/modern_header.dart';
 import 'package:cribs_agents/services/chat_service.dart';
 import 'package:cribs_agents/services/socket_service.dart';
-import 'package:cribs_agents/provider/agent_provider.dart'; // Changed to AgentProvider
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import 'package:cribs_agents/utils/error_handler.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/shimmer_box.dart';
+import 'package:cribs_agents/widgets/state_views.dart';
+import 'package:cribs_agents/widgets/status_badge.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 // ============================================================================
 // DATA MODELS
@@ -43,42 +46,26 @@ class Chat {
   });
 
   factory Chat.fromJson(Map<String, dynamic> json) {
-    final otherParticipant = json['other_participant'] as Map<String, dynamic>;
-    final lastMessage = json['last_message'] as Map<String, dynamic>?;
+    final otherParticipant =
+        (json['other_participant'] as Map?)?.cast<String, dynamic>() ??
+            const <String, dynamic>{};
+    final lastMessage = (json['last_message'] as Map?)?.cast<String, dynamic>();
 
     return Chat(
-      id: json['id'] as String,
-      otherParticipantId: otherParticipant['id'] as String,
-      imageUrl: otherParticipant['profile_picture_url'] as String? ?? '',
-      name: otherParticipant['name'] as String? ?? 'Unknown',
-      message: lastMessage?['message'] as String? ?? 'No messages yet',
-      time: lastMessage != null
-          ? _formatTime(lastMessage['created_at'] as String)
-          : '',
-      unreadCount: json['unread_count'] as int? ?? 0,
-      isOnline: otherParticipant['is_online'] as bool? ?? false,
-      tags: List<String>.from(json['tags'] as List? ?? []),
+      id: json['id']?.toString() ?? '',
+      otherParticipantId: otherParticipant['id']?.toString() ?? 'unknown',
+      imageUrl: otherParticipant['profile_picture_url']?.toString() ?? '',
+      name: otherParticipant['name']?.toString() ?? 'Unknown',
+      message: lastMessage?['message']?.toString().isNotEmpty == true
+          ? lastMessage!['message'].toString()
+          : 'No messages yet',
+      time: AppFormatters.formatChatListTime(
+        lastMessage?['created_at']?.toString(),
+      ),
+      unreadCount: (json['unread_count'] as num?)?.toInt() ?? 0,
+      isOnline: otherParticipant['is_online'] == true,
+      tags: List<String>.from(json['tags'] as List? ?? const []),
     );
-  }
-
-  static String _formatTime(String dateTimeString) {
-    try {
-      final dateTime = DateTime.parse(dateTimeString).toLocal();
-      final now = DateTime.now();
-      final difference = now.difference(dateTime);
-
-      if (difference.inDays == 0) {
-        return DateFormat.jm().format(dateTime);
-      } else if (difference.inDays == 1) {
-        return 'Yesterday';
-      } else if (difference.inDays < 7) {
-        return DateFormat.E().format(dateTime);
-      } else {
-        return DateFormat.MMMd().format(dateTime);
-      }
-    } catch (e) {
-      return '';
-    }
   }
 
   Chat copyWith({
@@ -111,7 +98,14 @@ class Chat {
 // ============================================================================
 
 class ChatListScreen extends StatefulWidget {
-  const ChatListScreen({super.key});
+  final ChatService? chatService;
+  final bool enableSocket;
+
+  const ChatListScreen({
+    super.key,
+    this.chatService,
+    this.enableSocket = true,
+  });
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -119,12 +113,17 @@ class ChatListScreen extends StatefulWidget {
 
 class _ChatListScreenState extends State<ChatListScreen>
     with WidgetsBindingObserver {
-  final ChatService _chatService = ChatService();
+  late final ChatService _chatService;
+  final TextEditingController _searchController = TextEditingController();
+
   String? _currentUserId;
+  Stream<List<Map<String, dynamic>>>? _conversationsStream;
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
+    _chatService = widget.chatService ?? ChatService();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeChatList();
@@ -132,8 +131,15 @@ class _ChatListScreenState extends State<ChatListScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAgentFromProvider();
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -144,43 +150,44 @@ class _ChatListScreenState extends State<ChatListScreen>
     }
   }
 
-  Future<void> _initializeChatList() async {
-    final agentProvider = Provider.of<AgentProvider>(context, listen: false);
+  void _syncAgentFromProvider() {
+    final agentProvider = Provider.of<AgentProvider>(context);
+    final agentId = agentProvider.agent?.agentId.toString();
+    if (agentId == null || agentId.isEmpty) return;
 
-    // Get agent ID directly from provider (should already be loaded from login)
-    final rawUserId = agentProvider.agent?.id.toString();
-    debugPrint('📋 Raw Agent ID: $rawUserId');
-    debugPrint('📋 Agent object: ${agentProvider.agent}');
-
-    if (rawUserId == null) {
-      debugPrint('❌ Agent ID is null - agent may not be logged in');
-      debugPrint('   Attempting to fetch agent profile...');
-
-      // Only fetch if agent is null
-      await agentProvider.fetchAgentProfile();
-      final retryUserId = agentProvider.agent?.id.toString();
-
-      if (retryUserId == null) {
-        debugPrint('❌ Still no agent ID after fetch - cannot initialize chat');
-        return;
-      }
-
-      setState(() {
-        _currentUserId = 'agent_${agentProvider.agent?.agentId}';
-      });
-    } else {
-      setState(() {
-        _currentUserId = 'agent_${agentProvider.agent?.agentId}';
-      });
+    final userId = 'agent_$agentId';
+    if (widget.enableSocket && !SocketService.isConnected()) {
+      SocketService.connect(userId);
     }
 
-    debugPrint('📋 Chat List User ID: $_currentUserId');
+    if (_currentUserId != userId || _conversationsStream == null) {
+      _currentUserId = userId;
+      _conversationsStream = _chatService.getConversationsStream(userId);
+    }
+  }
 
-    if (!SocketService.isConnected()) {
-      debugPrint('🔌 Socket not connected, connecting now...');
-      SocketService.connect(_currentUserId!);
-    } else {
-      debugPrint('✅ Socket already connected');
+  Future<void> _initializeChatList() async {
+    final agentProvider = Provider.of<AgentProvider>(context, listen: false);
+    final rawAgentId = agentProvider.agent?.agentId.toString();
+
+    if (rawAgentId == null || rawAgentId.isEmpty) {
+      await agentProvider.fetchAgentProfile();
+      if (!mounted) return;
+    }
+
+    final resolvedAgentId = agentProvider.agent?.agentId.toString();
+    if (resolvedAgentId == null || resolvedAgentId.isEmpty) return;
+
+    final userId = 'agent_$resolvedAgentId';
+    if (widget.enableSocket && !SocketService.isConnected()) {
+      SocketService.connect(userId);
+    }
+
+    if (mounted && (_currentUserId != userId || _conversationsStream == null)) {
+      setState(() {
+        _currentUserId = userId;
+        _conversationsStream = _chatService.getConversationsStream(userId);
+      });
     }
   }
 
@@ -195,7 +202,7 @@ class _ChatListScreenState extends State<ChatListScreen>
         builder: (context) => ConversationScreen(
           conversationId: chat.id,
           otherParticipantId: chat.otherParticipantId,
-          participantName: chat.name, // Changed from agentName to generic
+          participantName: chat.name,
           participantImageUrl: chat.imageUrl,
         ),
       ),
@@ -209,109 +216,166 @@ class _ChatListScreenState extends State<ChatListScreen>
   Future<void> _deleteConversation(String conversationId) async {
     try {
       await _chatService.deleteConversation(conversationId);
+      if (!mounted) return;
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Conversation deleted'),
-            backgroundColor: kGreen,
-            duration: Duration(seconds: 2),
-          ),
-        );
-
-        if (_currentUserId != null) {
-          _chatService.refreshConversations(_currentUserId!);
-        }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Conversation deleted'),
+          backgroundColor: AppColors.primary,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      if (_currentUserId != null) {
+        _chatService.refreshConversations(_currentUserId!);
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(ErrorHandler.getErrorMessage(e)),
-            backgroundColor: kRed,
-            duration: const Duration(seconds: 3),
-            action: SnackBarAction(
-              label: 'Retry',
-              textColor: kWhite,
-              onPressed: () => _deleteConversation(conversationId),
-            ),
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorHandler.getErrorMessage(e)),
+          backgroundColor: AppColors.danger,
+          duration: const Duration(seconds: 3),
+          action: SnackBarAction(
+            label: 'Retry',
+            textColor: AppColors.textInverse,
+            onPressed: () => _deleteConversation(conversationId),
           ),
-        );
-      }
+        ),
+      );
       rethrow;
-    }
-  }
-
-  void _handleTagsUpdated() {
-    if (_currentUserId != null) {
-      _chatService.refreshConversations(_currentUserId!);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final hPad = AppDimens.horizontalPadding(context);
+    final searchEdgePad = (hPad - 4).clamp(10.0, 28.0);
+
     return Scaffold(
-      backgroundColor: kWhite,
+      backgroundColor: AppColors.background,
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            _buildHeader(),
-            Expanded(
-              child: _buildChatList(),
+            const AppHeaderBar(
+              title: 'Messages',
+              showBack: false,
+              showBottomBorder: false,
+              showScheduleAndNotifications: true,
             ),
+            Container(
+              color: AppColors.surface,
+              padding: EdgeInsets.fromLTRB(
+                searchEdgePad,
+                8,
+                searchEdgePad,
+                12,
+              ),
+              child: Container(
+                height: 42,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(AppDimens.radius),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      FeatherIcons.search,
+                      size: 17,
+                      color: AppColors.textMuted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (v) =>
+                            setState(() => _searchQuery = v.trim()),
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Search conversations...',
+                          hintStyle: AppTextStyles.bodyMedium.copyWith(
+                            color: AppColors.textMuted,
+                          ),
+                          isDense: true,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ),
+                    if (_searchQuery.isNotEmpty)
+                      InkWell(
+                        onTap: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                        child: const Icon(
+                          FeatherIcons.x,
+                          size: 17,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const Divider(height: 0.5, thickness: 0.5),
+            Expanded(child: _buildChatList()),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader() {
-    return ModernHeader(
-      title: 'Messages',
-      onCalendarPressed: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const MyScheduleScreen(),
-          ),
-        );
-      },
-      onNotificationPressed: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const NotificationScreen(),
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildChatList() {
-    if (_currentUserId == null) {
-      return const Center(child: CustomLoadingIndicator());
+    if (_currentUserId == null || _conversationsStream == null) {
+      return ListView.separated(
+        padding: EdgeInsets.all(AppDimens.horizontalPadding(context)),
+        itemCount: 6,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (_, __) => const SkeletonListRow(),
+      );
     }
 
     return StreamBuilder<List<Map<String, dynamic>>>(
-      stream: _chatService.getConversationsStream(_currentUserId!),
+      stream: _conversationsStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
-          return const Center(child: CustomLoadingIndicator());
-        }
-
-        if (snapshot.hasError) {
-          return NetworkErrorWidget(
-            errorMessage: getErrorMessage(snapshot.error),
-            title: 'Unable to Load Messages',
-            icon: Icons.chat_bubble_outline,
-            onRefresh: () {
-              _chatService.refreshConversations(_currentUserId!);
-            },
+          return ListView.separated(
+            padding: EdgeInsets.all(AppDimens.horizontalPadding(context)),
+            itemCount: 6,
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (_, __) => const SkeletonListRow(),
           );
         }
 
-        final chats = _parseChats(snapshot.data ?? []);
+        if (snapshot.hasError) {
+          return ErrorStateView(
+            title: 'Unable to Load Messages',
+            message: getErrorMessage(snapshot.error),
+            onRetry: () => _chatService.refreshConversations(_currentUserId!),
+          );
+        }
+
+        final allChats = _parseChats(snapshot.data ?? []);
+        final chats = _searchQuery.isEmpty
+            ? allChats
+            : allChats.where((c) {
+                final q = _searchQuery.toLowerCase();
+                return c.name.toLowerCase().contains(q) ||
+                    c.message.toLowerCase().contains(q) ||
+                    c.tags.any((t) => t.toLowerCase().contains(q));
+              }).toList();
 
         if (chats.isEmpty) {
           return _buildEmptyState();
@@ -323,45 +387,37 @@ class _ChatListScreenState extends State<ChatListScreen>
   }
 
   List<Chat> _parseChats(List<Map<String, dynamic>> rawConversations) {
-    debugPrint('📋 Parsing ${rawConversations.length} conversations');
-
-    final chats = rawConversations
+    return rawConversations
         .map((json) {
           try {
-            debugPrint('📋 Conversation JSON: $json');
-            final chat = Chat.fromJson(json);
-            debugPrint('✅ Parsed chat: ${chat.name} (ID: ${chat.id})');
-            return chat;
-          } catch (e) {
-            debugPrint('❌ Error parsing conversation: $e');
-            debugPrint('   JSON: $json');
+            return Chat.fromJson(json);
+          } catch (_) {
             return null;
           }
         })
         .whereType<Chat>()
         .toList();
-
-    debugPrint('📋 Successfully parsed ${chats.length} chats');
-    return chats;
   }
 
   Widget _buildEmptyState() {
     return CustomRefreshIndicator(
       onRefresh: () => _chatService.refreshConversations(_currentUserId!),
-      color: kPrimaryColor,
-      backgroundColor: kWhite,
+      color: AppColors.primary,
+      backgroundColor: AppColors.surface,
       child: LayoutBuilder(
         builder: (context, constraints) {
           return SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: constraints.maxHeight,
-              ),
-              child: const EmptyStateWidget(
-                message:
-                    'No conversations yet\nStart chatting with users interested in your properties',
-                icon: Icons.chat_bubble_outline,
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: EmptyStateView(
+                icon: FeatherIcons.messageCircle,
+                title: _searchQuery.isNotEmpty
+                    ? 'No matching chats'
+                    : 'No Conversations Yet',
+                subtitle: _searchQuery.isNotEmpty
+                    ? 'Try searching for another client or topic.'
+                    : 'Start chatting with clients interested in your properties.',
               ),
             ),
           );
@@ -373,16 +429,15 @@ class _ChatListScreenState extends State<ChatListScreen>
   Widget _buildChatListView(List<Chat> chats) {
     return CustomRefreshIndicator(
       onRefresh: () => _chatService.refreshConversations(_currentUserId!),
-      color: kPrimaryColor,
-      backgroundColor: kWhite,
+      color: AppColors.primary,
+      backgroundColor: AppColors.surface,
       child: ListView.separated(
         padding: EdgeInsets.zero,
         itemCount: chats.length,
-        separatorBuilder: (context, index) => Divider(
-          height: 1,
-          thickness: 1,
-          color: kGrey.withAlpha(26),
-          indent: 88,
+        separatorBuilder: (_, __) => const Divider(
+          height: 0.5,
+          thickness: 0.5,
+          indent: 82,
         ),
         itemBuilder: (context, index) {
           final chat = chats[index];
@@ -390,17 +445,17 @@ class _ChatListScreenState extends State<ChatListScreen>
             chat: chat,
             onDelete: () => _deleteConversation(chat.id),
             onTap: () => _navigateToConversation(chat),
-            onTagsUpdated: _handleTagsUpdated,
+            onTagsUpdated: () {
+              if (_currentUserId != null) {
+                _chatService.refreshConversations(_currentUserId!);
+              }
+            },
           );
         },
       ),
     );
   }
 }
-
-// ============================================================================
-// EMPTY STATE WIDGET
-// ============================================================================
 
 // ============================================================================
 // DISMISSIBLE CHAT ITEM WRAPPER
@@ -424,10 +479,10 @@ class _DismissibleChatItem extends StatelessWidget {
     return Dismissible(
       key: ValueKey(chat.id),
       direction: DismissDirection.endToStart,
-      background: Container(color: Colors.transparent),
       secondaryBackground: _buildDeleteBackground(),
-      confirmDismiss: (direction) => _showDeleteConfirmation(context),
-      onDismissed: (direction) => _handleDismiss(context),
+      background: Container(color: Colors.transparent),
+      confirmDismiss: (_) => _showDeleteConfirmation(context),
+      onDismissed: (_) => _handleDismiss(context),
       child: ChatListItem(
         chat: chat,
         onTagsUpdated: (_) => onTagsUpdated(),
@@ -438,24 +493,23 @@ class _DismissibleChatItem extends StatelessWidget {
 
   Widget _buildDeleteBackground() {
     return Container(
-      color: kRed,
+      color: AppColors.danger,
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.only(right: 24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(
-            Icons.delete_outline,
-            color: kWhite,
-            size: 28,
+            FeatherIcons.trash2,
+            color: AppColors.textInverse,
+            size: 19,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(width: 6),
           Text(
             'Delete',
-            style: GoogleFonts.roboto(
-              color: kWhite,
-              fontSize: kFontSize12,
-              fontWeight: FontWeight.w500,
+            style: AppTextStyles.button.copyWith(
+              color: AppColors.textInverse,
+              fontSize: 13,
             ),
           ),
         ],
@@ -466,27 +520,21 @@ class _DismissibleChatItem extends StatelessWidget {
   Future<bool?> _showDeleteConfirmation(BuildContext context) {
     return showDialog<bool>(
       context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Delete Chat'),
-          content: Text(
-            'Are you sure you want to delete this conversation with ${chat.name}?',
+      builder: (dialogCtx) => CustomAlertDialog(
+        title: const Text('Delete Conversation'),
+        content: Text('Delete chat with ${chat.name}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Cancel'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              style: TextButton.styleFrom(
-                foregroundColor: kRed,
-              ),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -498,7 +546,7 @@ class _DismissibleChatItem extends StatelessWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(ErrorHandler.getErrorMessage(e)),
-            backgroundColor: kRed,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -524,47 +572,28 @@ class ChatListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasUnread = chat.unreadCount > 0;
+    final hPad = AppDimens.horizontalPadding(context);
+
     return Material(
-      color: Colors.transparent,
+      color: hasUnread
+          ? AppColors.primaryLight.withValues(alpha: 0.45)
+          : AppColors.surface,
       child: InkWell(
         onTap: onTap,
-        // onLongPress: () => _showTagBottomSheet(context), // Tagging disabled
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-          color: chat.unreadCount > 0
-              ? kPrimaryColor.withAlpha(8)
-              : Colors.transparent,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 12),
           child: Row(
             children: [
               _ChatAvatar(chat: chat),
-              const SizedBox(width: 16),
-              Expanded(
-                child: _ChatContent(chat: chat),
-              ),
+              const SizedBox(width: 14),
+              Expanded(child: _ChatContent(chat: chat)),
             ],
           ),
         ),
       ),
     );
   }
-  /*
-  Future<void> _showTagBottomSheet(BuildContext context) async {
-    final updatedTags = await showModalBottomSheet<List<String>>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return AddTagBottomSheet(
-          chatIdentifier: chat.otherParticipantId,
-          currentTags: chat.tags,
-        );
-      },
-    );
-    if (updatedTags != null) {
-      onTagsUpdated(updatedTags);
-    }
-  }
-  */
 }
 
 // ============================================================================
@@ -578,46 +607,39 @@ class _ChatAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasUnread = chat.unreadCount > 0;
+
     return Stack(
       children: [
         Container(
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             border: Border.all(
-              color: chat.unreadCount > 0
-                  ? kPrimaryColor.withAlpha(77)
-                  : Colors.transparent,
-              width: 2,
+              color: hasUnread ? AppColors.primary : AppColors.border,
+              width: hasUnread ? 1.5 : AppDimens.borderWidth,
             ),
           ),
           child: CircleAvatar(
-            radius: 30,
-            backgroundImage: _getAvatarImage(),
-            backgroundColor: kPrimaryColor.withAlpha(26),
+            radius: 26,
+            backgroundImage: getResolvedImageProvider(chat.imageUrl),
+            backgroundColor: AppColors.primaryLight,
           ),
         ),
-        if (chat.isOnline) _buildOnlineIndicator(),
+        if (chat.isOnline)
+          Positioned(
+            bottom: 0,
+            right: 0,
+            child: Container(
+              width: 13,
+              height: 13,
+              decoration: BoxDecoration(
+                color: AppColors.success,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.surface, width: 2),
+              ),
+            ),
+          ),
       ],
-    );
-  }
-
-  ImageProvider _getAvatarImage() {
-    return getResolvedImageProvider(chat.imageUrl);
-  }
-
-  Widget _buildOnlineIndicator() {
-    return Positioned(
-      bottom: 2,
-      right: 2,
-      child: Container(
-        width: 16,
-        height: 16,
-        decoration: BoxDecoration(
-          color: kGreen,
-          shape: BoxShape.circle,
-          border: Border.all(color: kWhite, width: 3),
-        ),
-      ),
     );
   }
 }
@@ -633,94 +655,87 @@ class _ChatContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasUnread = chat.unreadCount > 0;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildHeaderRow(),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                chat.name,
+                style: AppTextStyles.h3.copyWith(
+                  fontSize: 15,
+                  fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              chat.time,
+              style: AppTextStyles.caption.copyWith(
+                fontSize: 11,
+                color: hasUnread ? AppColors.primary : AppColors.textMuted,
+                fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 4),
-        _buildMessageRow(),
-      ],
-    );
-  }
-
-  Widget _buildHeaderRow() {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            chat.name,
-            style: GoogleFonts.roboto(
-              fontWeight:
-                  chat.unreadCount > 0 ? FontWeight.w700 : FontWeight.w500,
-              fontSize: kFontSize12,
-              color: kPrimaryColor,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                chat.message,
+                style: AppTextStyles.bodyMedium.copyWith(
+                  fontSize: 13,
+                  color: hasUnread
+                      ? AppColors.textPrimary
+                      : AppColors.textSecondary,
+                  fontWeight: hasUnread ? FontWeight.w500 : FontWeight.w400,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            overflow: TextOverflow.ellipsis,
+            if (hasUnread) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                ),
+                child: Text(
+                  chat.unreadCount > 99 ? '99+' : '${chat.unreadCount}',
+                  style: const TextStyle(
+                    color: AppColors.textInverse,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (chat.tags.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: chat.tags.take(2).map((tag) {
+              return StatusBadge(
+                text: tag,
+                color: AppColors.primaryDark,
+                backgroundColor: AppColors.primaryLight,
+              );
+            }).toList(),
           ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          chat.time,
-          style: GoogleFonts.roboto(
-            fontSize: kFontSize10,
-            color: chat.unreadCount > 0 ? kPrimaryColor : kGrey,
-            fontWeight:
-                chat.unreadCount > 0 ? FontWeight.w500 : FontWeight.normal,
-          ),
-        ),
+        ],
       ],
-    );
-  }
-
-  Widget _buildMessageRow() {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            chat.message,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize12,
-              color:
-                  chat.unreadCount > 0 ? kPrimaryColor.withAlpha(204) : kGrey,
-              fontWeight:
-                  chat.unreadCount > 0 ? FontWeight.w500 : FontWeight.normal,
-            ),
-            overflow: TextOverflow.ellipsis,
-            maxLines: 2,
-          ),
-        ),
-        const SizedBox(width: 8),
-        _buildBadges(),
-      ],
-    );
-  }
-
-  Widget _buildBadges() {
-    return Row(
-      children: [
-        if (chat.unreadCount > 0) _buildUnreadBadge(),
-      ],
-    );
-  }
-
-  Widget _buildUnreadBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 4,
-      ),
-      decoration: BoxDecoration(
-        color: kPrimaryColor,
-        borderRadius: kRadius12,
-      ),
-      child: Text(
-        chat.unreadCount > 99 ? '99+' : chat.unreadCount.toString(),
-        style: GoogleFonts.roboto(
-          color: kWhite,
-          fontSize: kFontSize12,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
     );
   }
 }

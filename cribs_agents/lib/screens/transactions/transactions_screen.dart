@@ -1,11 +1,14 @@
 import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/models/transaction.dart';
 import 'package:cribs_agents/services/wallet_service.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:cribs_agents/screens/transactions/transaction_details_screen.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 class TransactionsScreen extends StatefulWidget {
@@ -151,28 +154,28 @@ class _TransactionsScreenState extends State<TransactionsScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        backgroundColor: kWhite,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: kPrimaryColor),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Transactions',
-          style: TextStyle(color: kPrimaryColor, fontWeight: FontWeight.bold),
-        ),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(
+        title: 'Transactions',
+        showBottomBorder: false,
       ),
       body: Column(
         children: [
           Container(
-            color: kWhite,
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(
+                bottom: BorderSide(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
+                ),
+              ),
+            ),
             child: TabBar(
               controller: _tabController,
-              indicatorColor: kPrimaryColor,
-              labelColor: kPrimaryColor,
-              unselectedLabelColor: kGrey,
+              indicatorColor: AppColors.primary,
+              labelColor: AppColors.primary,
+              unselectedLabelColor: AppColors.textMuted,
               tabs: const [
                 Tab(text: 'Successful'),
                 Tab(text: 'Pending'),
@@ -187,18 +190,15 @@ class _TransactionsScreenState extends State<TransactionsScreen>
               children: [
                 Text(
                   'Transaction History',
-                  style: GoogleFonts.roboto(
-                    fontSize: kFontSize14,
-                    fontWeight: FontWeight.w600,
-                    color: kPrimaryColor,
+                  style: AppTextStyles.h4.copyWith(
+                    fontSize: 15,
+                    color: AppColors.primary,
                   ),
                 ),
                 Text(
                   'In ${_formatCurrencyCompact(_totalIncoming)}  Out ${_formatCurrencyCompact(_totalOutgoing)}',
-                  style: GoogleFonts.roboto(
-                    color: kGrey,
-                    fontSize: kFontSize12,
-                    fontWeight: FontWeight.w500,
+                  style: AppTextStyles.caption.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -270,9 +270,8 @@ class _TransactionsScreenState extends State<TransactionsScreen>
                           onPressed: () => _loadTransactions(loadMore: true),
                           child: Text(
                             'Load More',
-                            style: GoogleFonts.roboto(
-                              color: kPrimaryColor,
-                              fontWeight: FontWeight.w500,
+                            style: AppTextStyles.button.copyWith(
+                              color: AppColors.primary,
                             ),
                           ),
                         ),
@@ -314,15 +313,11 @@ class _TransactionsScreenState extends State<TransactionsScreen>
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             child: SizedBox(
-              height: MediaQuery.of(context).size.height * 0.6,
-              child: EmptyStateWidget(
+              height: MediaQuery.sizeOf(context).height * 0.6,
+              child: const EmptyStateWidget(
                 message:
                     'No Successful Transactions\nYou have no successful transactions yet',
-                iconWidget: SvgPicture.asset(
-                  'assets/icons/success.svg',
-                  height: kSize60,
-                  width: kSize60,
-                ),
+                icon: FeatherIcons.checkCircle,
               ),
             ),
           ),

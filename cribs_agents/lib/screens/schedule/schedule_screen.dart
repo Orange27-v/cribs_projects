@@ -1,406 +1,287 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/screens/schedule/schedule_card.dart';
 import 'package:cribs_agents/services/schedule_service.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/segmented_pill_bar.dart';
+import 'package:cribs_agents/widgets/shimmer_box.dart';
+import 'package:cribs_agents/widgets/state_views.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 
-import 'package:cribs_agents/constants.dart';
-import 'package:cribs_agents/screens/schedule/schedule_card.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
-
+/// Responsive schedule workspace keeping Today / Upcoming / Past tabs strictly
+/// date-partitioned while filtering within each bucket by status.
 class MyScheduleScreen extends StatefulWidget {
   final int initialTabIndex;
   final String initialFilterStatus;
 
   const MyScheduleScreen({
     super.key,
-    this.initialTabIndex = 0, // Default to Today
-    this.initialFilterStatus = "All appointments",
+    this.initialTabIndex = 0,
+    this.initialFilterStatus = 'All appointments',
   });
 
   @override
   State<MyScheduleScreen> createState() => _MyScheduleScreenState();
 }
 
-class _MyScheduleScreenState extends State<MyScheduleScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _MyScheduleScreenState extends State<MyScheduleScreen> {
+  static const List<String> _statusOptions = [
+    'All appointments',
+    'Scheduled',
+    'Confirmed',
+    'Completed',
+    'Cancelled',
+    'No show',
+  ];
+
   final ScheduleService _scheduleService = ScheduleService();
 
   bool _isLoading = true;
   String? _error;
-  List<dynamic> _allInspections = [];
   List<dynamic> _todayInspections = [];
   List<dynamic> _upcomingInspections = [];
   List<dynamic> _pastInspections = [];
+  late int _selectedTabIndex;
   late String _selectedFilter;
-
-  final List<String> tabs = ["Today", "Upcoming", "Past"];
-
-  // Note: Tab counts should reflect filtered results if desired,
-  // but usually counts show totals. We'll stick to totals or filtered?
-  // Let's keep totals for badge, but filter content.
-  List<int> get tabCounts => [
-        _todayInspections.length,
-        _upcomingInspections.length,
-        _pastInspections.length,
-      ];
 
   @override
   void initState() {
     super.initState();
-    _selectedFilter = widget.initialFilterStatus;
-    _tabController = TabController(
-      length: tabs.length,
-      vsync: this,
-      initialIndex: widget.initialTabIndex,
-    );
+    _selectedTabIndex = widget.initialTabIndex.clamp(0, 2);
+    _selectedFilter = _statusOptions.contains(widget.initialFilterStatus)
+        ? widget.initialFilterStatus
+        : 'All appointments';
     _fetchInspections();
   }
 
-  // Helper to filter inspections based on status
-  // When a specific status is selected, show ALL inspections with that status
-  // regardless of date-based tab (Today/Upcoming/Past)
+  /// Filter strictly inside the active tab's list rather than across all dates.
   List<dynamic> _filterInspections(List<dynamic> inspections) {
-    if (_selectedFilter == "All appointments") {
+    if (_selectedFilter == 'All appointments') {
       return inspections;
     }
-    // When filtering by status, search in ALL inspections (across all date ranges)
-    return _allInspections.where((inspection) {
+    final target = _selectedFilter.toLowerCase();
+    return inspections.where((inspection) {
       final status = inspection['status']?.toString().toLowerCase() ?? '';
-      return status == _selectedFilter.toLowerCase();
+      return status == target;
     }).toList();
   }
 
   Future<void> _fetchInspections() async {
+    if (mounted) {
+      setState(() {
+        _error = null;
+      });
+    }
     try {
       final inspections = await _scheduleService.getAgentInspections();
-
       final now = DateTime.now();
-
       final today = DateTime(now.year, now.month, now.day);
 
+      final todayList = <dynamic>[];
+      final upcomingList = <dynamic>[];
+      final pastList = <dynamic>[];
+
+      for (final item in inspections) {
+        final rawDate = item['inspection_date']?.toString();
+        final parsed = rawDate != null ? DateTime.tryParse(rawDate) : null;
+        if (parsed == null) {
+          upcomingList.add(item);
+          continue;
+        }
+        final day = DateTime(parsed.year, parsed.month, parsed.day);
+        if (day == today) {
+          todayList.add(item);
+        } else if (day.isAfter(today)) {
+          upcomingList.add(item);
+        } else {
+          pastList.add(item);
+        }
+      }
+
+      if (!mounted) return;
       setState(() {
-        _allInspections = List.from(inspections);
-
-        _todayInspections = inspections.where((i) {
-          final date = DateTime.parse(i['inspection_date']);
-
-          final normalizedDate = DateTime(date.year, date.month, date.day);
-
-          return normalizedDate == today;
-        }).toList();
-
-        _upcomingInspections = inspections.where((i) {
-          final date = DateTime.parse(i['inspection_date']);
-
-          final normalizedDate = DateTime(date.year, date.month, date.day);
-
-          return normalizedDate.isAfter(today);
-        }).toList();
-
-        _pastInspections = inspections.where((i) {
-          final date = DateTime.parse(i['inspection_date']);
-
-          final normalizedDate = DateTime(date.year, date.month, date.day);
-
-          return normalizedDate.isBefore(today);
-        }).toList();
-
+        _todayInspections = todayList;
+        _upcomingInspections = upcomingList;
+        _pastInspections = pastList;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = e.toString();
-
+        _error = e.toString().replaceFirst('Exception: ', '');
         _isLoading = false;
       });
     }
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-
-    super.dispose();
+  List<dynamic> get _activeBucket {
+    switch (_selectedTabIndex) {
+      case 1:
+        return _upcomingInspections;
+      case 2:
+        return _pastInspections;
+      default:
+        return _todayInspections;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final hPad = AppDimens.horizontalPadding(context);
+    final todayFiltered = _filterInspections(_todayInspections);
+    final upcomingFiltered = _filterInspections(_upcomingInspections);
+    final pastFiltered = _filterInspections(_pastInspections);
+    final activeList = _filterInspections(_activeBucket);
+
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        backgroundColor: kWhite,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: kPrimaryColor),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'My Schedule',
-          style: TextStyle(color: kPrimaryColor, fontWeight: FontWeight.bold),
-        ),
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: kPrimaryColor))
-          : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.error_outline,
-                          size: 64, color: Colors.red),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Error loading schedule',
-                        style: const TextStyle(
-                          fontSize: kFontSize16,
-                          fontWeight: FontWeight.w500,
-                          color: kBlack,
-                        ),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'My Schedule'),
+      body: Column(
+        children: [
+          Container(
+            color: AppColors.surface,
+            padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 12),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'Status:',
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textSecondary,
+                        fontSize: 12.5,
                       ),
-                      const SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 32),
-                        child: Text(
-                          _error!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: kFontSize14,
-                            color: kGrey,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(AppDimens.radius),
+                          border: Border.all(
+                            color: AppColors.border,
+                            width: AppDimens.borderWidth,
+                          ),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: _selectedFilter,
+                            isDense: true,
+                            isExpanded: true,
+                            icon: const Icon(
+                              FeatherIcons.chevronDown,
+                              size: 16,
+                              color: AppColors.textSecondary,
+                            ),
+                            style: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            items: _statusOptions
+                                .map(
+                                  (label) => DropdownMenuItem<String>(
+                                    value: label,
+                                    child: Text(label),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() => _selectedFilter = value);
+                              }
+                            },
                           ),
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      ElevatedButton(
-                        onPressed: () {
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SegmentedPillBar(
+                  items: [
+                    SegmentTabItem(
+                      label: 'Today',
+                      badgeCount: todayFiltered.length,
+                    ),
+                    SegmentTabItem(
+                      label: 'Upcoming',
+                      badgeCount: upcomingFiltered.length,
+                    ),
+                    SegmentTabItem(
+                      label: 'Past',
+                      badgeCount: pastFiltered.length,
+                    ),
+                  ],
+                  selectedIndex: _selectedTabIndex,
+                  onChanged: (idx) => setState(() => _selectedTabIndex = idx),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: _isLoading
+                ? ListView.separated(
+                    padding: EdgeInsets.all(hPad),
+                    itemCount: 4,
+                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    itemBuilder: (_, __) => const SkeletonPropertyRow(),
+                  )
+                : _error != null
+                    ? ErrorStateView(
+                        message: _error!,
+                        onRetry: () {
                           setState(() {
                             _isLoading = true;
                             _error = null;
                           });
                           _fetchInspections();
                         },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: kPrimaryColor,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 32,
-                            vertical: 12,
-                          ),
-                        ),
-                        child: const Text('Retry',
-                            style: TextStyle(color: kWhite)),
+                      )
+                    : CustomRefreshIndicator(
+                        onRefresh: _fetchInspections,
+                        child: _buildInspectionList(activeList),
                       ),
-                    ],
-                  ),
-                )
-              : SafeArea(
-                  child: CustomRefreshIndicator(
-                    onRefresh: _fetchInspections,
-                    child: CustomScrollView(
-                      slivers: [
-                        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-                        // Dropdown Filter Section
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16.0,
-                              vertical: 8.0,
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Expanded(
-                                  child: Text(
-                                    "Filter appointments:",
-                                    style: TextStyle(
-                                      fontSize: kFontSize14,
-                                      fontWeight: FontWeight.w500,
-                                      color: kBlack54,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: kWhite,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: DropdownButtonHideUnderline(
-                                      child: DropdownButton<String>(
-                                        value: _selectedFilter,
-                                        isDense: true,
-                                        isExpanded:
-                                            true, // Allow dropdown to take up available space
-                                        style: const TextStyle(
-                                          fontSize: kFontSize14,
-                                          color: kBlack,
-                                        ),
-                                        icon: const Icon(
-                                          Icons.keyboard_arrow_down,
-                                          size: 20,
-                                        ),
-                                        items: const <DropdownMenuItem<String>>[
-                                          DropdownMenuItem<String>(
-                                            value: "All appointments",
-                                            child: Text("All appointments"),
-                                          ),
-                                          DropdownMenuItem<String>(
-                                            enabled: true,
-                                            child: Divider(
-                                              thickness: 1,
-                                              color: Colors.grey,
-                                            ),
-                                          ),
-                                          DropdownMenuItem<String>(
-                                            value: "Scheduled",
-                                            child: Text("Scheduled"),
-                                          ),
-                                          DropdownMenuItem<String>(
-                                            value: "Confirmed",
-                                            child: Text("Confirmed"),
-                                          ),
-                                          DropdownMenuItem<String>(
-                                            value: "Completed",
-                                            child: Text("Completed"),
-                                          ),
-                                          DropdownMenuItem<String>(
-                                            value: "Cancelled",
-                                            child: Text("Cancelled"),
-                                          ),
-                                          DropdownMenuItem<String>(
-                                            value: "No show",
-                                            child: Text("No show"),
-                                          ),
-                                        ],
-                                        onChanged: (value) {
-                                          if (value != null) {
-                                            setState(() {
-                                              _selectedFilter = value;
-                                            });
-                                            debugPrint("Selected: $value");
-                                          }
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        // Tabs
-                        SliverToBoxAdapter(
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: kWhite,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: TabBar(
-                              controller: _tabController,
-                              indicatorColor: kPrimaryColor,
-                              labelColor: kPrimaryColor,
-                              unselectedLabelColor: kGrey,
-                              dividerColor: Colors.transparent,
-                              labelPadding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              tabs: List.generate(tabs.length, (index) {
-                                return Tab(
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          tabs[index],
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontSize: kFontSize12),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      if (tabCounts[index] > 0)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: kPrimaryColor,
-                                            borderRadius:
-                                                BorderRadius.circular(20),
-                                          ),
-                                          child: Text(
-                                            tabCounts[index].toString(),
-                                            style: const TextStyle(
-                                              color: kWhite,
-                                              fontSize: kFontSize10,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                );
-                              }),
-                            ),
-                          ),
-                        ),
-
-                        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-                        // Tab Views
-                        SliverFillRemaining(
-                          child: TabBarView(
-                            controller: _tabController,
-                            children: [
-                              _buildInspectionList(
-                                _filterInspections(_todayInspections),
-                              ),
-                              _buildInspectionList(
-                                _filterInspections(_upcomingInspections),
-                                noDataMessage: "No upcoming appointments",
-                              ),
-                              _buildInspectionList(
-                                _filterInspections(_pastInspections),
-                                noDataMessage: "No past appointments",
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildInspectionList(
-    List<dynamic> inspections, {
-    String noDataMessage = "No appointments today",
-  }) {
+  Widget _buildInspectionList(List<dynamic> inspections) {
     if (inspections.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 150.0),
-        child: EmptyStateWidget(
-          message: noDataMessage,
-          icon: Icons.event_note,
-        ),
+      final tabLabel = _selectedTabIndex == 1
+          ? 'upcoming'
+          : _selectedTabIndex == 2
+              ? 'past'
+              : "today's";
+      return ListView(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 56),
+            child: EmptyStateView(
+              icon: FeatherIcons.calendar,
+              title: 'No $tabLabel appointments',
+              subtitle: _selectedFilter == 'All appointments'
+                  ? 'Booked property inspections appear here as soon as clients schedule.'
+                  : 'No $_selectedFilter appointments found in this tab.',
+            ),
+          ),
+        ],
       );
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.all(AppDimens.horizontalPadding(context)),
       itemCount: inspections.length,
-      itemBuilder: (context, index) {
-        return ScheduleCard(inspection: inspections[index]);
-      },
+      itemBuilder: (_, index) => ScheduleCard(inspection: inspections[index]),
     );
   }
 }

@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 
 class VninStatusWidget extends StatelessWidget {
   final Map<String, dynamic> responsePayload;
@@ -27,29 +28,29 @@ class VninStatusWidget extends StatelessWidget {
 
     switch (status.toLowerCase()) {
       case 'exact_match':
-        icon = Icons.verified_user;
-        iconColor = Colors.green;
+        icon = FeatherIcons.checkCircle;
+        iconColor = AppColors.success;
         displayStatus = 'Verified (Exact Match)';
-        statusColor = Colors.green;
+        statusColor = AppColors.success;
         break;
       case 'partial_match':
-        icon = Icons.warning;
-        iconColor = Colors.orange;
+        icon = FeatherIcons.alertTriangle;
+        iconColor = AppColors.warning;
         displayStatus = 'Verified (Partial Match)';
-        statusColor = Colors.orange;
+        statusColor = AppColors.warning;
         break;
       case 'no_match':
       case 'failed':
-        icon = Icons.error;
-        iconColor = Colors.red;
+        icon = FeatherIcons.xCircle;
+        iconColor = AppColors.danger;
         displayStatus = 'Failed';
-        statusColor = Colors.red;
+        statusColor = AppColors.danger;
         break;
       default:
-        icon = Icons.info;
-        iconColor = Colors.grey;
+        icon = FeatherIcons.info;
+        iconColor = AppColors.textMuted;
         displayStatus = 'Unknown Status';
-        statusColor = Colors.grey;
+        statusColor = AppColors.textMuted;
         break;
     }
 
@@ -58,27 +59,23 @@ class VninStatusWidget extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(icon, size: kIconSize80, color: iconColor),
-          const SizedBox(height: kSizedBoxH24),
+          Icon(icon, size: 68, color: iconColor),
+          const SizedBox(height: 20),
           Text(
             'vNIN Verification Status: $displayStatus',
             textAlign: TextAlign.center,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize16,
-              fontWeight: FontWeight.bold,
+            style: AppTextStyles.h4.copyWith(
+              fontSize: 16,
               color: statusColor,
             ),
           ),
-          const SizedBox(height: kSizedBoxH16),
+          const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize14,
-              color: kGrey,
-            ),
+            style: AppTextStyles.bodyMedium,
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 24),
           if ((status.toLowerCase() == 'no_match' ||
                   status.toLowerCase() == 'failed') &&
               onRetry != null)

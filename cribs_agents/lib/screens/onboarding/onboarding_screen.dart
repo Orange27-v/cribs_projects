@@ -1,11 +1,15 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/widgets/content_card.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:smooth_page_indicator/smooth_page_indicator.dart';
-import '../auth/signup_screen.dart';
-import '../auth/login_screen.dart';
-import '../../constants.dart';
-import '../../widgets/widgets.dart';
-import '../../models/onboarding_content.dart';
 
+import '../auth/login_screen.dart';
+import '../auth/signup_screen.dart';
+
+/// Single-hero flat onboarding screen matching Cribs Arena's Sendalli aesthetic.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -13,237 +17,137 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
-  final PageController _pageController = PageController();
-  int _currentPage = 0;
+class _OnboardingScreenState extends State<OnboardingScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fadeController;
+  late final Animation<double> _fadeAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _fadeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    );
+    _fadeAnimation = CurvedAnimation(
+      parent: _fadeController,
+      curve: Curves.easeOut,
+    );
+    _fadeController.forward();
+  }
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _fadeController.dispose();
     super.dispose();
   }
 
-  void _navigateToSignup(BuildContext context) {
+  void _navigateToSignup() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const SignupScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const SignupScreen()),
     );
   }
 
-  void _navigateToLogin(BuildContext context) {
+  void _navigateToLogin() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const LoginScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final horizontalPadding = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kWhite,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            // Full-screen PageView with custom onboarding pages
-            _PageView(
-              pageController: _pageController,
-              onPageChanged: (page) => setState(() => _currentPage = page),
+      backgroundColor: AppColors.background,
+      body: FadeTransition(
+        opacity: _fadeAnimation,
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: 12,
             ),
-
-            // Top bar overlay
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: _TopBar(navigateToLogin: _navigateToLogin),
-            ),
-
-            // Bottom content overlay (indicators and button)
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 40),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+            child: Column(
+              children: [
+                // Top Brand Header + Outlined Sign In Pill
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _PageIndicator(pageController: _pageController),
-                    const SizedBox(height: 24),
-                    _NextButton(
-                      currentPage: _currentPage,
-                      pageController: _pageController,
-                      navigateToSignup: _navigateToSignup,
+                    Image.asset(
+                      'assets/images/cribs_agents_logo_dark.png',
+                      height: screenWidth < 360 ? 28 : 34,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => Text(
+                        'Cribs Agents',
+                        style: AppTextStyles.h3.copyWith(fontSize: 18),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: _navigateToLogin,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 8,
+                        ),
+                      ),
+                      child: const Text('Sign In'),
                     ),
                   ],
                 ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+                const SizedBox(height: 16),
 
-class _TopBar extends StatelessWidget {
-  final Function(BuildContext) navigateToLogin;
-  const _TopBar({required this.navigateToLogin});
-
-  @override
-  Widget build(BuildContext context) {
-    return AuthTopBar(
-      buttonText: "Sign In",
-      onButtonPressed: () => navigateToLogin(context),
-      horizontalPadding: 20.0,
-    );
-  }
-}
-
-class _PageView extends StatelessWidget {
-  final PageController pageController;
-  final ValueChanged<int> onPageChanged;
-
-  const _PageView({
-    required this.pageController,
-    required this.onPageChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned.fill(
-      child: PageView.builder(
-        controller: pageController,
-        itemCount: contents.length,
-        onPageChanged: onPageChanged,
-        itemBuilder: (_, i) {
-          return _OnboardingPage(content: contents[i]);
-        },
-      ),
-    );
-  }
-}
-
-// Custom onboarding page widget with gradient background and modern design
-// Custom onboarding page widget with gradient background and modern design
-class _OnboardingPage extends StatelessWidget {
-  final OnboardingContent content;
-
-  const _OnboardingPage({required this.content});
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // Image section - First (Background)
-        Positioned.fill(
-          child: Container(
-            padding: const EdgeInsets.only(top: 40),
-            child: Image.asset(
-              content.image,
-              fit: BoxFit.fitWidth,
-              width: double.infinity,
-              alignment: Alignment.topCenter,
-              errorBuilder: (context, error, stackTrace) {
-                return Container(
-                  color: Colors.transparent,
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.image_not_supported,
-                    size: 48,
-                    color: kGrey500,
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-
-        // Text content section - Second (Foreground, visible)
-        Positioned(
-          bottom: 160,
-          left: 0,
-          right: 0,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                content.title,
-                const SizedBox(height: 20),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    content.description,
-                    textAlign: TextAlign.center,
-                    style: kOnboardingDescriptionStyle.copyWith(
-                      fontSize: 16,
-                      height: 1.5,
-                      color: kBlack87.withValues(alpha: 0.8),
+                // Hero Graphic Card (flat ContentCard, unclipped artwork)
+                Expanded(
+                  child: ContentCard(
+                    expandChild: true,
+                    padding: const EdgeInsets.all(14),
+                    child: Center(
+                      child: Image.asset(
+                        'assets/images/agents_glass_2.png',
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          FeatherIcons.briefcase,
+                          size: 56,
+                          color: AppColors.primary,
+                        ),
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(height: 22),
+
+                // Bold Uppercase Headline (Cribs Arena match)
+                Text(
+                  'LIST PROPERTIES &\nGROW YOUR BUSINESS',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.h1.copyWith(
+                    fontSize: screenWidth < 360 ? 22 : 26,
+                    height: 1.15,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Showcase verified listings on the map, connect directly with serious clients, and manage inspections & payouts.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.bodyMedium.copyWith(height: 1.5),
+                ),
+                const SizedBox(height: 20),
+                PrimaryButton(
+                  text: 'Get Started',
+                  icon: const Icon(FeatherIcons.arrowRight, size: 17),
+                  onPressed: _navigateToSignup,
+                ),
+                const SizedBox(height: 8),
               ],
             ),
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _PageIndicator extends StatelessWidget {
-  final PageController pageController;
-  const _PageIndicator({required this.pageController});
-
-  @override
-  Widget build(BuildContext context) {
-    return SmoothPageIndicator(
-      controller: pageController,
-      count: contents.length,
-      effect: const ExpandingDotsEffect(
-        activeDotColor: kPrimaryColor,
-        dotColor: kGrey400,
-        dotHeight: 10,
-        dotWidth: 10,
-        expansionFactor: 3,
-        spacing: 8,
-      ),
-    );
-  }
-}
-
-class _NextButton extends StatelessWidget {
-  final int currentPage;
-  final PageController pageController;
-  final Function(BuildContext) navigateToSignup;
-
-  const _NextButton({
-    required this.currentPage,
-    required this.pageController,
-    required this.navigateToSignup,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 25),
-      child: PrimaryButton(
-        text: currentPage == contents.length - 1 ? 'Get Started' : 'Next',
-        onPressed: () {
-          if (currentPage == contents.length - 1) {
-            navigateToSignup(context);
-          } else {
-            pageController.nextPage(
-              duration: const Duration(milliseconds: 400),
-              curve: Curves.easeInOut,
-            );
-          }
-        },
       ),
     );
   }

@@ -1,98 +1,87 @@
+import 'package:cribs_agents/widgets/currency_input_well.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:intl/intl.dart';
 
+/// Nelo-styled withdrawal amount panel + filtered 3-column preset grid & Max chip.
 class WithdrawalAmountInput extends StatelessWidget {
   final TextEditingController controller;
+  final double availableBalance;
+  final double platformFee;
+  final double currentAmount;
+
+  static const List<double> _presets = [1000, 2000, 5000, 10000, 20000];
 
   const WithdrawalAmountInput({
     super.key,
     required this.controller,
+    this.availableBalance = 0.0,
+    this.platformFee = 0.0,
+    this.currentAmount = 0.0,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Withdrawal Amount',
-            style: GoogleFonts.roboto(
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
-              color: kGrey600,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                '₦',
-                style: GoogleFonts.roboto(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w400,
-                  color: kPrimaryColor,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextFormField(
-                  controller: controller,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                  ],
-                  style: GoogleFonts.roboto(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w400,
-                    color: kPrimaryColor,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: '0.00',
-                    hintStyle: GoogleFonts.roboto(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
-                      color: kGrey.shade300,
-                    ),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Icon(Icons.info_outline, size: 14, color: kGrey.shade400),
-              const SizedBox(width: 6),
-              Text(
-                'Minimum Net: ₦1,000',
-                style: GoogleFonts.roboto(
-                  fontSize: 12,
-                  color: kGrey,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    final minGross = 1000.0 + platformFee;
+    final hasAmount = currentAmount > 0;
+    final exceedsBalance = hasAmount && currentAmount > availableBalance;
+    final belowMinimum =
+        hasAmount && !exceedsBalance && (currentAmount - platformFee) < 1000;
+    final hasError = exceedsBalance || belowMinimum;
+
+    final fmt = NumberFormat('#,##0');
+    final moneyFmt = NumberFormat.currency(
+      locale: 'en_NG',
+      symbol: '₦',
+      decimalDigits: 2,
     );
+
+    final helperText = exceedsBalance
+        ? 'You only have ${moneyFmt.format(availableBalance)} available'
+        : (belowMinimum
+            ? 'Minimum net payout is ₦1,000 (Requires at least ₦${fmt.format(minGross.ceil())})'
+            : '₦${fmt.format(minGross.ceil())} minimum · ${platformFee > 0 ? '₦${fmt.format(platformFee)} fee' : 'No fees'}');
+
+    final eligiblePresets =
+        _presets.where((v) => v >= minGross && v <= availableBalance).toList();
+    final options = <NeloPresetOption>[
+      for (final preset in eligiblePresets)
+        NeloPresetOption(
+          label: '₦${fmt.format(preset)}',
+          selected: (currentAmount - preset).abs() < 0.01,
+          onTap: () => _applyValue(preset, fmt),
+        ),
+      if (availableBalance >= minGross)
+        NeloPresetOption(
+          label: 'Max',
+          emphasised: true,
+          selected: (currentAmount - availableBalance).abs() < 0.01,
+          onTap: () => _applyValue(availableBalance, fmt),
+        ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NeloAmountPanel(
+          controller: controller,
+          label: 'Enter amount',
+          subtitle: 'Available : ${moneyFmt.format(availableBalance)}',
+          helperText: helperText,
+          hasError: hasError,
+        ),
+        if (options.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          NeloPresetGrid(options: options),
+        ],
+      ],
+    );
+  }
+
+  void _applyValue(double value, NumberFormat fmt) {
+    final text = value % 1 == 0
+        ? fmt.format(value.toInt())
+        : '${fmt.format(value.truncate())}.${value.toStringAsFixed(2).split('.')[1]}';
+    controller.text = text;
+    controller.selection = TextSelection.collapsed(offset: text.length);
   }
 }

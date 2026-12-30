@@ -1,43 +1,57 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
-import 'package:cribs_agents/services/wallet_service.dart';
-import 'package:cribs_agents/screens/deposit/widgets/deposit_amount_input.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/screens/deposit/deposit_payment_webview.dart';
+import 'package:cribs_agents/screens/deposit/widgets/deposit_amount_input.dart';
+import 'package:cribs_agents/services/wallet_service.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+typedef DepositPaymentScreenBuilder = Widget Function(
+  String authorizationUrl,
+  String reference,
+  double amount,
+  double netCredit,
+);
 
 class DepositScreen extends StatelessWidget {
-  const DepositScreen({super.key});
+  final WalletService? walletService;
+  final DepositPaymentScreenBuilder? paymentScreenBuilder;
+
+  const DepositScreen({
+    super.key,
+    this.walletService,
+    this.paymentScreenBuilder,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
-        backgroundColor: kGrey100,
-        appBar: AppBar(
-          backgroundColor: kWhite,
-          elevation: 0,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios, color: kPrimaryColor),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          title: Text(
-            'Deposit',
-            style: GoogleFonts.roboto(
-              color: kPrimaryColor,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+        backgroundColor: AppColors.background,
+        appBar: const AppHeaderBar(title: 'Deposit'),
+        body: DepositBody(
+          walletService: walletService,
+          paymentScreenBuilder: paymentScreenBuilder,
         ),
-        body: const DepositBody(),
       ),
     );
   }
 }
 
 class DepositBody extends StatefulWidget {
-  const DepositBody({super.key});
+  final WalletService? walletService;
+  final DepositPaymentScreenBuilder? paymentScreenBuilder;
+
+  const DepositBody({
+    super.key,
+    this.walletService,
+    this.paymentScreenBuilder,
+  });
 
   @override
   State<DepositBody> createState() => _DepositBodyState();
@@ -45,32 +59,70 @@ class DepositBody extends StatefulWidget {
 
 class _DepositBodyState extends State<DepositBody> {
   final TextEditingController _amountController = TextEditingController();
-  final WalletService _walletService = WalletService();
+  late final WalletService _walletService;
+
   bool _isLoading = false;
+  bool _isLoadingMeta = true;
   double _platformFee = 0.0;
+  double? _currentBalance;
   double _amount = 0.0;
+  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    _walletService = widget.walletService ?? WalletService();
     _amountController.addListener(_onAmountChanged);
-    _fetchPlatformFee();
+    _loadInitialData();
   }
 
-  Future<void> _fetchPlatformFee() async {
-    final fee = await _walletService.getPlatformFee();
-    if (mounted) {
+  Future<void> _loadInitialData() async {
+    try {
+      final results = await Future.wait([
+        _walletService.getWallet(),
+        _walletService.getPlatformFee(),
+      ]);
+
+      if (!mounted) return;
+
+      final walletRes = results[0] as Map<String, dynamic>;
+      final fee = results[1] as double;
+      double? balance;
+      if (walletRes['success'] == true) {
+        final rawBalance = walletRes['wallet']?['available_balance'] ??
+            walletRes['wallet']?['balance'];
+        balance = double.tryParse(rawBalance?.toString() ?? '');
+      }
+
       setState(() {
         _platformFee = fee;
+        _currentBalance = balance;
+        _isLoadingMeta = false;
       });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoadingMeta = false);
+      }
     }
   }
 
   void _onAmountChanged() {
-    final text = _amountController.text.trim();
+    final text = _amountController.text.replaceAll(',', '').trim();
     setState(() {
       _amount = double.tryParse(text) ?? 0.0;
+      if (_errorMessage != null) _errorMessage = null;
     });
+  }
+
+  double get _netCredit => _amount > _platformFee ? _amount - _platformFee : 0.0;
+  bool get _canDeposit => !_isLoading && _netCredit >= 1000.0;
+
+  String _formatCurrency(double value) {
+    return NumberFormat.currency(
+      locale: 'en_NG',
+      symbol: '₦',
+      decimalDigits: 2,
+    ).format(value);
   }
 
   @override
@@ -81,68 +133,65 @@ class _DepositBodyState extends State<DepositBody> {
   }
 
   Future<void> _handleDeposit() async {
-    final amountText = _amountController.text.trim();
-    if (amountText.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter an amount')),
-      );
-      return;
-    }
+    FocusScope.of(context).unfocus();
+    if (!_canDeposit) return;
 
-    final amount = double.tryParse(amountText);
-    if (amount == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid amount')),
-      );
-      return;
-    }
-
-    final netAmount = amount - _platformFee;
-    if (netAmount < 1000) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Estimated credit must be at least ₦1,000. '
-            'Minimum deposit required is ₦${(1000 + _platformFee).toInt()}',
-          ),
-        ),
-      );
-      return;
-    }
-
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
     try {
-      final result = await _walletService.initializeDeposit(amount);
+      final result = await _walletService.initializeDeposit(_amount);
 
       if (!mounted) return;
 
       if (result['success'] == true) {
-        final data = result['data'];
-        final authorizationUrl = data['authorization_url'];
-        final reference = data['reference'];
+        final data = result['data'] as Map<String, dynamic>?;
+        final authorizationUrl = data?['authorization_url']?.toString() ?? '';
+        final reference = data?['reference']?.toString() ?? '';
 
-        Navigator.of(context).push(
+        if (authorizationUrl.isEmpty || reference.isEmpty) {
+          setState(() {
+            _errorMessage = 'Invalid payment checkout response. Please retry.';
+          });
+          return;
+        }
+
+        final funded = await Navigator.of(context).push<bool>(
           MaterialPageRoute(
-            builder: (_) => DepositPaymentWebViewScreen(
-              authorizationUrl: authorizationUrl,
-              reference: reference,
-            ),
+            builder: (_) => widget.paymentScreenBuilder != null
+                ? widget.paymentScreenBuilder!(
+                    authorizationUrl,
+                    reference,
+                    _amount,
+                    _netCredit,
+                  )
+                : DepositPaymentWebViewScreen(
+                    authorizationUrl: authorizationUrl,
+                    reference: reference,
+                    amount: _amount,
+                    netCredit: _netCredit,
+                    walletService: _walletService,
+                  ),
           ),
         );
+
+        if (funded == true && mounted) {
+          Navigator.of(context).pop(true);
+        }
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content:
-                  Text(result['message'] ?? 'Failed to initialize deposit')),
-        );
+        setState(() {
+          _errorMessage =
+              result['message']?.toString() ?? 'Failed to initialize deposit';
+        });
       }
     } catch (e) {
       debugPrint('Deposit error: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('An error occurred. Please try again.')),
-        );
+        setState(() {
+          _errorMessage = 'An error occurred. Please try again.';
+        });
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -155,68 +204,134 @@ class _DepositBodyState extends State<DepositBody> {
       children: [
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
+            padding: EdgeInsets.symmetric(
+              horizontal: AppDimens.horizontalPadding(context),
+              vertical: 12,
+            ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DepositAmountInput(controller: _amountController),
-                const SizedBox(height: 24),
+                DepositAmountInput(
+                  controller: _amountController,
+                  platformFee: _platformFee,
+                  currentAmount: _amount,
+                  availableBalance: _currentBalance,
+                  isLoadingBalance: _isLoadingMeta,
+                ),
+                const SizedBox(height: 20),
+                if (_errorMessage != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.dangerLight,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppColors.danger.withValues(alpha: 0.35),
+                        width: AppDimens.borderWidth,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          FeatherIcons.alertCircle,
+                          size: 16,
+                          color: AppColors.danger,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            style: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.danger,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 if (_amount > 0) ...[
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: kPrimaryColor.withValues(alpha: 0.05),
+                      color: AppColors.surface,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                          color: kPrimaryColor.withValues(alpha: 0.1)),
+                        color: AppColors.border,
+                        width: AppDimens.borderWidth,
+                      ),
                     ),
                     child: Column(
                       children: [
-                        _buildBreakdownRow('Deposit Amount',
-                            '₦ ${_amount.toStringAsFixed(2)}'),
+                        _buildBreakdownRow(
+                          'Deposit Amount',
+                          _formatCurrency(_amount),
+                        ),
                         const SizedBox(height: 12),
-                        _buildBreakdownRow('Platform Fee',
-                            '- ₦ ${_platformFee.toStringAsFixed(2)}',
-                            isNegative: true),
-                        const Divider(height: 24),
+                        _buildBreakdownRow(
+                          'Platform Fee',
+                          '- ${_formatCurrency(_platformFee)}',
+                          isNegative: true,
+                        ),
+                        const Divider(height: 24, color: AppColors.border),
                         _buildBreakdownRow(
                           'Estimated Wallet Credit',
-                          '₦ ${(_amount > _platformFee ? _amount - _platformFee : 0).toStringAsFixed(2)}',
+                          _formatCurrency(_netCredit),
                           isTotal: true,
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                 ],
-                Text(
-                  'Funds will be added to your wallet instantly after successful payment.',
-                  style: GoogleFonts.roboto(
-                    color: kGrey600,
-                    fontSize: 14,
-                  ),
-                  textAlign: TextAlign.center,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      FeatherIcons.shield,
+                      size: 13,
+                      color: AppColors.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Secured by Paystack · Funds credit instantly',
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
         ),
         Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: kWhite,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 10,
-                offset: const Offset(0, -4),
+          padding: EdgeInsets.symmetric(
+            horizontal: AppDimens.horizontalPadding(context),
+            vertical: 14,
+          ),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(
+              top: BorderSide(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
               ),
-            ],
+            ),
           ),
           child: SafeArea(
+            top: false,
             child: PrimaryButton(
-              text: 'Deposit',
+              text: _amount > 0
+                  ? 'Deposit ₦${NumberFormat('#,##0').format(_amount)}'
+                  : 'Deposit',
               isLoading: _isLoading,
-              onPressed: _handleDeposit,
+              onPressed: _canDeposit ? _handleDeposit : null,
             ),
           ),
         ),
@@ -229,20 +344,25 @@ class _DepositBodyState extends State<DepositBody> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: GoogleFonts.roboto(
-            fontSize: isTotal ? 14 : 13,
-            fontWeight: isTotal ? FontWeight.bold : FontWeight.w400,
-            color: isTotal ? kPrimaryColor : kGrey600,
+        Expanded(
+          child: Text(
+            label,
+            style: AppTextStyles.bodyMedium.copyWith(
+              fontSize: isTotal ? 14 : 13,
+              fontWeight: isTotal ? FontWeight.w700 : FontWeight.w400,
+              color: isTotal ? AppColors.primary : AppColors.textSecondary,
+            ),
           ),
         ),
+        const SizedBox(width: 8),
         Text(
           value,
-          style: GoogleFonts.roboto(
+          style: AppTextStyles.bodyMedium.copyWith(
             fontSize: isTotal ? 14 : 13,
-            fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
-            color: isNegative ? Colors.red : (isTotal ? kPrimaryColor : kBlack),
+            fontWeight: isTotal ? FontWeight.w700 : FontWeight.w600,
+            color: isNegative
+                ? AppColors.danger
+                : (isTotal ? AppColors.primary : AppColors.textPrimary),
           ),
         ),
       ],

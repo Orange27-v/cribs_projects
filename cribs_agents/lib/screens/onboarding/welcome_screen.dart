@@ -1,10 +1,11 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
 import 'package:cribs_agents/screens/main_layout.dart';
+import 'package:cribs_agents/services/auth_service.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants.dart';
 import '../../widgets/widgets.dart';
-import 'package:cribs_agents/services/auth_service.dart'; // Import AuthService
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -108,10 +109,11 @@ class _WelcomeScreenContentState extends State<_WelcomeScreenContent> {
         const SizedBox(height: 16),
         OutlinedActionButton(
           text: 'List A Property',
-          iconWidget: SvgPicture.asset(
-            'assets/icons/house.svg',
-            colorFilter: const ColorFilter.mode(kBlack, BlendMode.srcIn),
-            height: 24,
+          icon: FeatherIcons.home,
+          iconWidget: const Icon(
+            FeatherIcons.home,
+            color: AppColors.primary,
+            size: 18,
           ),
           onPressed: () => _completeOnboarding(context, initialIndex: 2),
         ),

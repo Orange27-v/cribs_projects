@@ -1,9 +1,16 @@
+import 'dart:async';
+
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/content_card.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../constants.dart';
-import '../../widgets/widgets.dart';
+
 import '../../services/password_reset_service.dart';
-import 'dart:async';
+import '../../widgets/widgets.dart';
 import 'new_password_screen.dart';
 
 class PasswordResetVerificationScreen extends StatefulWidget {
@@ -31,6 +38,8 @@ class _PasswordResetVerificationScreenState
   Timer? _resendTimer;
   int _resendCountdown = 30;
   bool _canResend = false;
+  String? _statusError;
+  String? _statusSuccess;
 
   @override
   void initState() {
@@ -41,33 +50,73 @@ class _PasswordResetVerificationScreenState
   @override
   void dispose() {
     _resendTimer?.cancel();
-    for (var controller in _controllers) {
+    for (final controller in _controllers) {
       controller.dispose();
     }
-    for (var node in _focusNodes) {
+    for (final node in _focusNodes) {
       node.dispose();
     }
     super.dispose();
   }
 
-  void _handleVerification() async {
-    final code = _controllers.map((c) => c.text).join();
+  void _handleDigitChanged(int index, String raw) {
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
 
-    if (code.length != 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter the 4-digit code')),
-      );
+    if (_statusError != null || _statusSuccess != null) {
+      setState(() {
+        _statusError = null;
+        _statusSuccess = null;
+      });
+    }
+
+    if (digits.length > 1) {
+      for (int i = 0; i < 4; i++) {
+        _controllers[i].text = i < digits.length ? digits[i] : '';
+      }
+      final nextIndex = digits.length >= 4 ? 3 : digits.length;
+      _focusNodes[nextIndex].requestFocus();
+      if (digits.length >= 4) {
+        _handleVerification();
+      }
       return;
     }
 
-    if (_isLoading) return;
+    if (digits.isEmpty) {
+      _controllers[index].clear();
+      if (index > 0) {
+        _focusNodes[index - 1].requestFocus();
+      }
+      return;
+    }
 
+    _controllers[index].text = digits[0];
+    _controllers[index].selection = const TextSelection.collapsed(offset: 1);
+
+    if (index < 3) {
+      _focusNodes[index + 1].requestFocus();
+    }
+
+    final fullCode = _controllers.map((c) => c.text).join();
+    if (fullCode.length == 4) {
+      _handleVerification();
+    }
+  }
+
+  Future<void> _handleVerification() async {
+    if (_isLoading) return;
+    final code = _controllers.map((c) => c.text).join();
+
+    if (code.length != 4) {
+      setState(() => _statusError = 'Please enter all 4 digits.');
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
     setState(() {
       _isLoading = true;
+      _statusError = null;
+      _statusSuccess = null;
     });
-
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Verifying code...')));
 
     try {
       final response = await _passwordResetService.verifyResetToken(
@@ -76,80 +125,66 @@ class _PasswordResetVerificationScreenState
       );
 
       if (!mounted) return;
+      final statusCode = response['statusCode'] as int? ?? 500;
+      final body = response['body'] as Map<String, dynamic>? ?? {};
 
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
-      if (response['statusCode'] >= 200 && response['statusCode'] < 300) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Code verified successfully!')),
-        );
-
-        await Future.delayed(const Duration(seconds: 1));
-
-        if (!mounted) return;
-
-        // Navigate to new password screen
+      if (statusCode >= 200 && statusCode < 300) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (context) => NewPasswordScreen(
+            builder: (_) => NewPasswordScreen(
               email: widget.email,
               token: code,
             ),
           ),
         );
       } else {
-        final message = response['body']['message'] ?? 'Invalid code';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        setState(() {
+          _statusError = body['message']?.toString() ?? 'Invalid reset code.';
+        });
       }
     } catch (e) {
-      debugPrint('Verification error: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('An error occurred: ${e.toString()}')),
-        );
+        setState(() {
+          _statusError = 'Verification failed: $e';
+        });
       }
     } finally {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        setState(() => _isLoading = false);
       }
     }
   }
 
   void _startResendTimer() {
+    _resendTimer?.cancel();
     setState(() {
       _resendCountdown = 30;
       _canResend = false;
     });
 
-    _resendTimer?.cancel();
     _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       if (_resendCountdown > 0) {
-        setState(() {
-          _resendCountdown--;
-        });
+        setState(() => _resendCountdown--);
       } else {
-        setState(() {
-          _canResend = true;
-        });
+        setState(() => _canResend = true);
         timer.cancel();
       }
     });
   }
 
-  void _handleResendCode() async {
+  Future<void> _handleResendCode() async {
     if (_isResending || !_canResend) return;
 
     setState(() {
       _isResending = true;
+      _statusError = null;
+      _statusSuccess = null;
     });
-
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Resending code...')));
 
     try {
       final response = await _passwordResetService.forgotPassword(
@@ -157,167 +192,221 @@ class _PasswordResetVerificationScreenState
       );
 
       if (!mounted) return;
+      final statusCode = response['statusCode'] as int? ?? 500;
+      final body = response['body'] as Map<String, dynamic>? ?? {};
 
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
-      if (response['statusCode'] >= 200 && response['statusCode'] < 300) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Verification code resent successfully!')),
-        );
-
-        // Clear existing code
-        for (var controller in _controllers) {
+      if (statusCode >= 200 && statusCode < 300) {
+        for (final controller in _controllers) {
           controller.clear();
         }
         _focusNodes[0].requestFocus();
-
-        // Restart timer
+        setState(() {
+          _statusSuccess = 'A new 4-digit reset code has been sent.';
+        });
         _startResendTimer();
       } else {
-        final message = response['body']['message'] ?? 'Failed to resend code';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        setState(() {
+          _statusError =
+              body['message']?.toString() ?? 'Failed to resend code.';
+        });
       }
-    } catch (e) {
-      debugPrint('Resend error: $e');
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('An error occurred. Please try again.')),
-        );
+        setState(() {
+          _statusError = 'Unable to resend code right now.';
+        });
       }
     } finally {
       if (mounted) {
-        setState(() {
-          _isResending = false;
-        });
+        setState(() => _isResending = false);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kWhite,
-      appBar: PrimaryAppBar(
-        title: const Text('Verify Code'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: kPaddingH24V16,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 20),
-              const AuthHeader(title: 'Verify Reset Code'),
-              const SizedBox(height: 16),
-              Text(
-                'We sent a 4-digit code to',
-                style: kAuthBodyTextStyle,
-                textAlign: TextAlign.center,
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          const AppHeaderBar(title: 'Verify Reset Code'),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPad,
+                16,
+                horizontalPad,
+                24,
               ),
-              const SizedBox(height: 8),
-              Text(
-                widget.email,
-                style: const TextStyle(
-                  fontSize: 14.0,
-                  fontWeight: FontWeight.bold,
-                  color: kPrimaryColor,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 40),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: List.generate(4, (index) {
-                  return SizedBox(
-                    width: 60.0,
-                    height: 60.0,
-                    child: TextField(
-                      controller: _controllers[index],
-                      focusNode: _focusNodes[index],
-                      enabled: !_isLoading,
-                      textAlign: TextAlign.center,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      maxLength: 1,
-                      style: const TextStyle(
-                        fontSize: 24.0,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      decoration: InputDecoration(
-                        counterText: '',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(color: kGrey),
+              child: ContentCard(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: const BoxDecoration(
+                          color: AppColors.primaryLight,
+                          shape: BoxShape.circle,
                         ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                            color: kPrimaryColor,
-                            width: 2.0,
+                        child: const Icon(
+                          FeatherIcons.lock,
+                          size: 26,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Check Your Inbox',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.h2,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Enter the 4-digit reset code sent to ${widget.email}',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.bodySmall.copyWith(height: 1.45),
+                    ),
+                    const SizedBox(height: 24),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 296),
+                        child: Row(
+                          children: [
+                            for (int index = 0; index < 4; index++) ...[
+                              if (index > 0) const SizedBox(width: 12),
+                              Expanded(
+                                child: AspectRatio(
+                                  aspectRatio: 1.0,
+                                  child: TextField(
+                                    controller: _controllers[index],
+                                    focusNode: _focusNodes[index],
+                                    enabled: !_isLoading,
+                                    expands: true,
+                                    maxLines: null,
+                                    minLines: null,
+                                    textAlign: TextAlign.center,
+                                    textAlignVertical:
+                                        TextAlignVertical.center,
+                                    textInputAction: index < 3
+                                        ? TextInputAction.next
+                                        : TextInputAction.done,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    style: AppTextStyles.h2.copyWith(
+                                      fontSize: 22,
+                                    ),
+                                    decoration: InputDecoration(
+                                      counterText: '',
+                                      contentPadding: EdgeInsets.zero,
+                                      filled: true,
+                                      fillColor: AppColors.surfaceSubtle,
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppDimens.radius,
+                                        ),
+                                        borderSide: const BorderSide(
+                                          color: AppColors.border,
+                                          width: AppDimens.borderWidthMedium,
+                                        ),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppDimens.radius,
+                                        ),
+                                        borderSide: const BorderSide(
+                                          color: AppColors.border,
+                                          width: AppDimens.borderWidthMedium,
+                                        ),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppDimens.radius,
+                                        ),
+                                        borderSide: const BorderSide(
+                                          color: AppColors.primary,
+                                          width: 1.8,
+                                        ),
+                                      ),
+                                    ),
+                                    onChanged: (v) =>
+                                        _handleDigitChanged(index, v),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (_statusError != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        _statusError!,
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ] else if (_statusSuccess != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        _statusSuccess!,
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.success,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 22),
+                    PrimaryButton(
+                      text: _isLoading ? 'Verifying...' : 'Verify Code',
+                      isLoading: _isLoading,
+                      onPressed: _isLoading ? null : _handleVerification,
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          "Didn't receive the code? ",
+                          style: AppTextStyles.bodySmall,
+                        ),
+                        GestureDetector(
+                          onTap: (_isResending || !_canResend)
+                              ? null
+                              : _handleResendCode,
+                          child: Text(
+                            _isResending
+                                ? 'Resending...'
+                                : _canResend
+                                    ? 'Resend'
+                                    : 'Resend in ${_resendCountdown}s',
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: (_isResending || !_canResend)
+                                  ? AppColors.textMuted
+                                  : AppColors.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                      onChanged: (value) {
-                        if (value.isNotEmpty && index < 3) {
-                          _focusNodes[index + 1].requestFocus();
-                        } else if (value.isEmpty && index > 0) {
-                          _focusNodes[index - 1].requestFocus();
-                        }
-
-                        // Auto-verify when all 4 digits are entered
-                        if (index == 3 && value.isNotEmpty) {
-                          _handleVerification();
-                        }
-                      },
+                      ],
                     ),
-                  );
-                }),
+                  ],
+                ),
               ),
-              const SizedBox(height: 30),
-              PrimaryButton(
-                text: _isLoading ? 'Verifying...' : 'Verify Code',
-                onPressed: _isLoading ? null : _handleVerification,
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text(
-                    "Didn't receive the code? ",
-                    style: TextStyle(color: kGrey, fontSize: 14),
-                  ),
-                  GestureDetector(
-                    onTap: (_isResending || !_canResend)
-                        ? null
-                        : _handleResendCode,
-                    child: Text(
-                      _isResending
-                          ? 'Resending...'
-                          : _canResend
-                              ? 'Resend'
-                              : 'Resend in $_resendCountdown s',
-                      style: TextStyle(
-                        color: (_isResending || !_canResend)
-                            ? kGrey
-                            : const Color(0xFF0066CC),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14.0,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20.0),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

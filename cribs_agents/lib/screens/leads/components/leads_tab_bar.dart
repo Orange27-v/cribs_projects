@@ -1,7 +1,10 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
 
+/// Flat Sendalli-styled pill tab bar for Saved Properties vs Followers.
 class LeadsTabBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onTabSelected;
@@ -15,12 +18,19 @@ class LeadsTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      padding: EdgeInsets.symmetric(
+        horizontal: AppDimens.horizontalPadding(context),
+        vertical: 10,
+      ),
       child: Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: kLightBlue.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(16),
+          color: AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          border: Border.all(
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
+          ),
         ),
         child: Row(
           children: [
@@ -28,14 +38,14 @@ class LeadsTabBar extends StatelessWidget {
               child: _buildTab(
                 'Saved Properties',
                 0,
-                Icons.home_outlined,
+                FeatherIcons.bookmark,
               ),
             ),
             Expanded(
               child: _buildTab(
                 'Followers',
                 1,
-                Icons.people_outline,
+                FeatherIcons.users,
               ),
             ),
           ],
@@ -51,18 +61,15 @@ class LeadsTabBar extends StatelessWidget {
       onTap: () => onTabSelected(index),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: kPrimaryColor.withValues(alpha: 0.1),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
+          color: isSelected ? AppColors.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppDimens.radius - 2),
+          border: isSelected
+              ? Border.all(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
+                )
               : null,
         ),
         child: Row(
@@ -70,18 +77,18 @@ class LeadsTabBar extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 18,
-              color: isSelected ? kPrimaryColor : kGrey,
+              size: 16,
+              color: isSelected ? AppColors.primary : AppColors.textMuted,
             ),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.outfit(
+                style: AppTextStyles.bodySmall.copyWith(
                   fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? kPrimaryColor : kGrey,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? AppColors.primary : AppColors.textSecondary,
                 ),
               ),
             ),

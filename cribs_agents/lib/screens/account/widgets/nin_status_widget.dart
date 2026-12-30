@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 
 class NinStatusWidget extends StatelessWidget {
   final Map<String, dynamic> responsePayload;
@@ -28,28 +28,28 @@ class NinStatusWidget extends StatelessWidget {
 
     switch (status.toLowerCase()) {
       case 'verified':
-        icon = Icons.verified_user;
-        iconColor = Colors.green;
+        icon = FeatherIcons.checkCircle;
+        iconColor = AppColors.success;
         displayStatus = 'Verified';
-        statusColor = Colors.green;
+        statusColor = AppColors.success;
         break;
       case 'failed':
-        icon = Icons.error;
-        iconColor = Colors.red;
+        icon = FeatherIcons.xCircle;
+        iconColor = AppColors.danger;
         displayStatus = 'Failed';
-        statusColor = Colors.red;
+        statusColor = AppColors.danger;
         break;
       case 'pending':
-        icon = Icons.hourglass_empty;
-        iconColor = Colors.orange;
+        icon = FeatherIcons.clock;
+        iconColor = AppColors.warning;
         displayStatus = 'Pending';
-        statusColor = Colors.orange;
+        statusColor = AppColors.warning;
         break;
       default:
-        icon = Icons.info;
-        iconColor = Colors.grey;
+        icon = FeatherIcons.info;
+        iconColor = AppColors.textMuted;
         displayStatus = 'Unknown';
-        statusColor = Colors.grey;
+        statusColor = AppColors.textMuted;
         break;
     }
 
@@ -58,33 +58,23 @@ class NinStatusWidget extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          status.toLowerCase() == 'verified'
-              ? SvgPicture.asset(
-                  'assets/icons/success.svg',
-                  height: kIconSize80,
-                  width: kIconSize80,
-                )
-              : Icon(icon, size: kIconSize80, color: iconColor),
-          const SizedBox(height: kSizedBoxH24),
+          Icon(icon, size: 68, color: iconColor),
+          const SizedBox(height: 20),
           Text(
             'NIN Verification Status: $displayStatus',
             textAlign: TextAlign.center,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize16,
-              fontWeight: FontWeight.bold,
+            style: AppTextStyles.h4.copyWith(
+              fontSize: 16,
               color: statusColor,
             ),
           ),
-          const SizedBox(height: kSizedBoxH16),
+          const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize14,
-              color: kGrey,
-            ),
+            style: AppTextStyles.bodyMedium,
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 24),
           if (status.toLowerCase() == 'failed' && onRetry != null)
             PrimaryButton(
               text: 'Retry Verification',

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../constants.dart';
@@ -27,6 +28,15 @@ class FirebaseMessagingService {
     // Initialize local notifications
     await _initializeLocalNotifications();
 
+    if (!kIsWeb && Platform.isIOS) {
+      await FirebaseMessaging.instance
+          .setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    }
+
     // Get initial token
     final fcmToken = await FirebaseMessaging.instance.getToken();
     if (fcmToken != null) {
@@ -48,6 +58,50 @@ class FirebaseMessagingService {
 
     // Handle interaction when the app is opened from a background state
     FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageOpenedApp);
+  }
+
+  static Future<AuthorizationStatus> getIOSAuthorizationStatus() async {
+    try {
+      final settings =
+          await FirebaseMessaging.instance.getNotificationSettings();
+      return settings.authorizationStatus;
+    } catch (_) {
+      return AuthorizationStatus.notDetermined;
+    }
+  }
+
+  static Future<AuthorizationStatus> requestIOSPushPermissionAndSync() async {
+    try {
+      final settings = await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
+      if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional) {
+        final fcmToken = await FirebaseMessaging.instance.getToken();
+        if (fcmToken != null && fcmToken.isNotEmpty) {
+          final token = await AuthService().getToken();
+          if (token != null) {
+            await http.post(
+              Uri.parse('$kAgentBaseUrl/device-tokens'),
+              headers: {
+                'Content-Type': 'application/json; charset=UTF-8',
+                'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode({
+                'fcm_token': fcmToken,
+                'platform': Platform.isIOS ? 'ios' : 'android',
+              }),
+            );
+          }
+        }
+      }
+      return settings.authorizationStatus;
+    } catch (_) {
+      return AuthorizationStatus.denied;
+    }
   }
 
   Future<void> _requestPermissions() async {
@@ -160,7 +214,8 @@ class FirebaseMessagingService {
       importance: Importance.max,
       priority: Priority.high,
       showWhen: true,
-      icon: 'ic_notification', // Use app icon
+      icon: 'ic_notification',
+      color: kPrimaryColor,
     );
 
     const DarwinNotificationDetails iOSPlatformChannelSpecifics =

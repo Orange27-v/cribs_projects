@@ -63,16 +63,29 @@ class AgentNotificationController extends Controller
                 ], 401);
             }
 
-            $perPage = $request->input('per_page', 20);
+            $perPage = max(1, min((int) $request->input('per_page', 20), 50));
 
-            $notifications = DB::table('notifications')
+            $baseQuery = DB::table('notifications')
                 ->where('receiver_id', $agent->id)
-                ->where('receiver_type', 'agent')
+                ->where('receiver_type', 'agent');
+
+            $unreadCount = (clone $baseQuery)
+                ->where('is_read', 0)
+                ->count();
+
+            $listQuery = (clone $baseQuery);
+            if ($request->boolean('unread_only')) {
+                $listQuery->where('is_read', 0);
+            }
+
+            $notifications = $listQuery
                 ->orderBy('created_at', 'desc')
+                ->orderBy('id', 'desc')
                 ->paginate($perPage);
 
             return response()->json([
                 'success' => true,
+                'unread_count' => $unreadCount,
                 'data' => $notifications
             ], 200);
 
@@ -110,8 +123,15 @@ class AgentNotificationController extends Controller
                 ]);
 
             if ($updated) {
+                $unreadCount = DB::table('notifications')
+                    ->where('receiver_id', $agent->id)
+                    ->where('receiver_type', 'agent')
+                    ->where('is_read', 0)
+                    ->count();
+
                 return response()->json([
                     'success' => true,
+                    'unread_count' => $unreadCount,
                     'message' => 'Notification marked as read'
                 ], 200);
             } else {
@@ -156,6 +176,7 @@ class AgentNotificationController extends Controller
 
             return response()->json([
                 'success' => true,
+                'unread_count' => 0,
                 'message' => 'All notifications marked as read'
             ], 200);
 

@@ -1,55 +1,59 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 
 class FaceVerificationScreen extends StatelessWidget {
   const FaceVerificationScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kWhite,
-      appBar: const PrimaryAppBar(title: Text('FACE VERIFICATION')),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'Face Verification'),
       body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0),
+        padding: EdgeInsets.symmetric(horizontal: horizontalPad, vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const SizedBox(height: 40),
+            const SizedBox(height: 24),
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: kGrey300, width: 4),
+                border: Border.all(color: AppColors.border, width: 2.5),
               ),
               child: const CircleAvatar(
-                radius: 80,
-                backgroundImage: AssetImage('assets/images/agent1.jpg'),
+                radius: 74,
+                backgroundColor: AppColors.surfaceMuted,
+                backgroundImage: AssetImage('assets/images/default_profile.jpg'),
               ),
             ),
-            const SizedBox(height: 40),
+            const SizedBox(height: 28),
             Text(
               'Please position your face in the middle',
-              style: GoogleFonts.roboto(fontSize: 16, color: kBlack),
+              style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600),
+              textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 30),
+            const SizedBox(height: 24),
             _buildVerificationStep('Smile', true),
-            const SizedBox(height: 15),
+            const SizedBox(height: 12),
             _buildVerificationStep('Blink', true),
-            const SizedBox(height: 15),
+            const SizedBox(height: 12),
             _buildVerificationStep('Turn head right', true),
-            const SizedBox(height: 15),
+            const SizedBox(height: 12),
             _buildVerificationStep('Turn head left', true),
             const Spacer(),
             PrimaryButton(
               text: 'Done',
-              onPressed: () {
-                Navigator.pop(context);
-              },
+              onPressed: () => Navigator.pop(context),
             ),
-            const SizedBox(height: 40),
+            const SizedBox(height: 20),
           ],
         ),
       ),
@@ -60,23 +64,28 @@ class FaceVerificationScreen extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        done
-            ? SvgPicture.asset(
-                'assets/icons/success.svg',
-                height: 24,
-                width: 24,
-              )
-            : const Icon(Icons.radio_button_unchecked, color: kGrey),
+        Icon(
+          done ? FeatherIcons.checkCircle : FeatherIcons.circle,
+          color: done ? AppColors.success : AppColors.textMuted,
+          size: 20,
+        ),
         const SizedBox(width: 10),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: kGrey100,
-            borderRadius: BorderRadius.circular(20),
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+            border: Border.all(
+              color: AppColors.border,
+              width: AppDimens.borderWidth,
+            ),
           ),
           child: Text(
             text,
-            style: GoogleFonts.roboto(fontSize: 14, color: kBlack),
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
       ],

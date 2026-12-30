@@ -1,7 +1,9 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'date_picker_modal.dart';
 import 'time_picker_modal.dart';
@@ -27,10 +29,13 @@ class _EditScheduleModalState extends State<EditScheduleModal> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: kPaddingH24V32,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       decoration: const BoxDecoration(
-        color: kWhite,
-        borderRadius: kRadius20Top,
+        color: AppColors.surface,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(AppDimens.radiusLarge),
+          topRight: Radius.circular(AppDimens.radiusLarge),
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -40,14 +45,10 @@ class _EditScheduleModalState extends State<EditScheduleModal> {
             _selectedInspectionType,
             _inspectionTypes,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           _buildSelectRow(
-            SvgPicture.asset(
-              'assets/icons/calender.svg',
-              colorFilter: const ColorFilter.mode(kBlack54, BlendMode.srcIn),
-              width: 24,
-              height: 24,
-            ),
+            const Icon(FeatherIcons.calendar,
+                color: AppColors.textSecondary, size: 20),
             'Set Date',
             _selectedDate == null
                 ? 'Select'
@@ -60,15 +61,14 @@ class _EditScheduleModalState extends State<EditScheduleModal> {
                 ),
               );
               if (pickedDate != null) {
-                setState(() {
-                  _selectedDate = pickedDate;
-                });
+                setState(() => _selectedDate = pickedDate);
               }
             },
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           _buildSelectRow(
-            const Icon(Icons.access_time_outlined, color: kBlack54),
+            const Icon(FeatherIcons.clock,
+                color: AppColors.textSecondary, size: 20),
             'Set Time',
             _selectedTime == null ? 'Select' : _selectedTime!.format(context),
             onTap: () async {
@@ -79,36 +79,16 @@ class _EditScheduleModalState extends State<EditScheduleModal> {
                 ),
               );
               if (pickedTime != null) {
-                setState(() {
-                  _selectedTime = pickedTime;
-                });
+                setState(() => _selectedTime = pickedTime);
               }
             },
           ),
-          const SizedBox(height: 32),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: kLightBlue,
-                padding: kPaddingV16,
-                shape: const RoundedRectangleBorder(borderRadius: kRadius30),
-                elevation: 0,
-              ),
-              child: Text(
-                'Schedule Appointment',
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize12,
-                  fontWeight: FontWeight.w500,
-                  color: kPrimaryColor,
-                ),
-              ),
-            ),
+          const SizedBox(height: 24),
+          PrimaryButton(
+            text: 'Schedule Appointment',
+            onPressed: () => Navigator.pop(context),
           ),
-          const SizedBox(height: 16), // For bottom padding
+          const SizedBox(height: 12),
         ],
       ),
     );
@@ -119,17 +99,15 @@ class _EditScheduleModalState extends State<EditScheduleModal> {
       contentPadding: EdgeInsets.zero,
       title: Text(
         title,
-        style: GoogleFonts.roboto(fontSize: kFontSize12, color: kBlack54),
+        style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textPrimary),
       ),
       trailing: DropdownButton<String>(
         value: value,
         underline: const SizedBox(),
-        icon: const Icon(Icons.keyboard_arrow_down),
+        icon: const Icon(FeatherIcons.chevronDown, size: 18),
         onChanged: (String? newValue) {
           if (newValue != null) {
-            setState(() {
-              _selectedInspectionType = newValue;
-            });
+            setState(() => _selectedInspectionType = newValue);
           }
         },
         items: items.map<DropdownMenuItem<String>>((String itemValue) {
@@ -137,10 +115,9 @@ class _EditScheduleModalState extends State<EditScheduleModal> {
             value: itemValue,
             child: Text(
               itemValue,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize12,
-                color: kPrimaryColor,
-                fontWeight: FontWeight.w500,
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w600,
               ),
             ),
           );
@@ -161,17 +138,18 @@ class _EditScheduleModalState extends State<EditScheduleModal> {
       leading: icon,
       title: Text(
         title,
-        style: GoogleFonts.roboto(fontSize: kFontSize12, color: kBlack54),
+        style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textPrimary),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            value,
-            style: GoogleFonts.roboto(fontSize: kFontSize12, color: kBlack54),
-          ),
+          Text(value, style: AppTextStyles.bodySmall),
           const SizedBox(width: 8),
-          const Icon(Icons.arrow_forward_ios, size: 16, color: kBlack54),
+          const Icon(
+            FeatherIcons.chevronRight,
+            size: 16,
+            color: AppColors.textMuted,
+          ),
         ],
       ),
     );

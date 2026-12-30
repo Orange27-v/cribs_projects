@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/state_views.dart';
 import 'package:flutter/material.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:cribs_agents/services/bvn_service.dart';
 import 'package:cribs_agents/screens/account/widgets/pending_status_widget.dart';
 import 'package:cribs_agents/screens/account/widgets/bvn_status_widget.dart';
@@ -31,6 +33,8 @@ class _BvnStatusScreenState extends State<BvnStatusScreen> {
   final PusherChannelsFlutter _pusher = PusherChannelsFlutter.getInstance();
   int? _agentId; // To store the current agent's ID
   Timer? _pollingTimer; // Timer for polling status updates
+  int _pollAttempts = 0;
+  static const int _maxPollAttempts = 20;
   final AuthService _authService = AuthService();
 
   @override
@@ -89,18 +93,35 @@ class _BvnStatusScreenState extends State<BvnStatusScreen> {
   }
 
   void _startPolling() {
-    // Poll every 3 seconds while status is pending
+    _pollAttempts = 0;
+    _pollingTimer?.cancel();
+    // Poll every 3 seconds while status is pending (up to 60s before manual check).
     _pollingTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
       if (!mounted) {
         timer.cancel();
         return;
       }
 
+      if (_pollAttempts >= _maxPollAttempts) {
+        timer.cancel();
+        if (mounted &&
+            (_verificationStatus == null ||
+                _verificationStatus?['status'] == 'pending')) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage =
+                'Verification is taking longer than expected. Tap Try Again to refresh status.';
+          });
+        }
+        return;
+      }
+
       // Only poll if status is still pending
-      if (_verificationStatus?['status'] == 'pending') {
+      if (_verificationStatus == null ||
+          _verificationStatus?['status'] == 'pending') {
+        _pollAttempts++;
         await _fetchInitialStatus();
       } else {
-        // Stop polling once we have a final status
         timer.cancel();
       }
     });
@@ -108,14 +129,29 @@ class _BvnStatusScreenState extends State<BvnStatusScreen> {
 
   Future<void> _initPusherConnection() async {
     try {
+      final apiKey =
+          dotenv.isInitialized ? dotenv.maybeGet('PUSHER_APP_KEY') : null;
+      final cluster =
+          dotenv.isInitialized ? dotenv.maybeGet('PUSHER_APP_CLUSTER') : null;
+      final appUrl = dotenv.isInitialized ? dotenv.maybeGet('APP_URL') : null;
+      if (apiKey == null ||
+          apiKey.isEmpty ||
+          cluster == null ||
+          cluster.isEmpty ||
+          appUrl == null ||
+          appUrl.isEmpty) {
+        // Real-time Pusher config optional when relying on HTTP polling.
+        return;
+      }
+
       await _pusher.init(
-          apiKey: dotenv.env['PUSHER_APP_KEY']!,
-          cluster: dotenv.env['PUSHER_APP_CLUSTER']!,
+          apiKey: apiKey,
+          cluster: cluster,
           onAuthorizer:
               (String channelName, String socketId, dynamic options) async {
             final token = await _authService.getToken();
             final response = await http.post(
-              Uri.parse('${dotenv.env['APP_URL']}/broadcasting/auth'),
+              Uri.parse('$appUrl/broadcasting/auth'),
               headers: {
                 'Content-Type': 'application/x-www-form-urlencoded',
                 'Authorization': 'Bearer $token',
@@ -221,38 +257,49 @@ class _BvnStatusScreenState extends State<BvnStatusScreen> {
         }
       }
     } catch (e) {
+      _pollingTimer?.cancel();
       if (mounted) {
         setState(() {
-          _errorMessage = e.toString();
+          _errorMessage = e.toString().replaceFirst('Exception: ', '');
           _isLoading = false;
         });
-        SnackbarHelper.showError(context, _errorMessage!,
-            position: FlashPosition.bottom);
       }
     }
   }
 
   void _handleRetry() {
-    // Navigate back to the verification entry screen
     Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: const PrimaryAppBar(
-        title: Text('BVN VERIFICATION STATUS'),
-      ),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'BVN Verification'),
       body: Padding(
-        padding: kPaddingAll16,
-        child: _isLoading || _verificationStatus == null
-            ? PendingStatusWidget(
-                message: _errorMessage ?? 'Checking BVN verification status...')
-            : BvnStatusWidget(
-                responsePayload: _verificationStatus!,
-                onRetry: _handleRetry,
-              ),
+        padding: AppDimens.adaptiveScreenInsets(context),
+        child: _isLoading
+            ? const PendingStatusWidget(
+                message: 'Checking BVN verification status...',
+              )
+            : _verificationStatus == null
+                ? ErrorStateView(
+                    title: 'Verification Check Paused',
+                    message: _errorMessage ??
+                        'Unable to retrieve verification status right now.',
+                    onRetry: () {
+                      setState(() {
+                        _isLoading = true;
+                        _errorMessage = null;
+                      });
+                      _fetchInitialStatus();
+                      _startPolling();
+                    },
+                  )
+                : BvnStatusWidget(
+                    responsePayload: _verificationStatus!,
+                    onRetry: _handleRetry,
+                  ),
       ),
     );
   }

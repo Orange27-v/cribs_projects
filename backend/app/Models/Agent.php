@@ -19,6 +19,8 @@ class Agent extends Authenticatable // Change to Authenticatable
         'first_name',
         'last_name',
         'email',
+        'google_id',
+        'auth_provider',
         'phone',
         'email_verified_at',
         'password',

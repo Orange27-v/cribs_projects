@@ -1,213 +1,242 @@
 import 'dart:async';
-import 'package:cribs_agents/screens/main_layout.dart';
-import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../onboarding/onboarding_screen.dart';
-import '../../constants.dart';
-import 'package:cribs_agents/services/auth_service.dart'; // Import AuthService
-import 'package:cribs_agents/screens/auth/login_screen.dart'; // Import LoginScreen
-import 'package:cribs_agents/screens/onboarding/permit_notification_screen.dart'; // Import PermitNotificationScreen
-import 'package:cribs_agents/services/firebase_messaging_service.dart'; // Import FirebaseMessagingService
-import 'package:cribs_agents/main.dart'
-    show navigatorKey; // Import navigatorKey from main.dart
+import 'dart:convert';
 
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/main.dart' show navigatorKey;
+import 'package:cribs_agents/provider/agent_provider.dart';
+import 'package:cribs_agents/screens/auth/complete_agent_profile_terms_screen.dart';
+import 'package:cribs_agents/screens/auth/login_screen.dart';
+import 'package:cribs_agents/screens/main_layout.dart';
+import 'package:cribs_agents/screens/onboarding/onboarding_screen.dart';
+import 'package:cribs_agents/services/auth_service.dart';
+import 'package:cribs_agents/services/firebase_messaging_service.dart';
+import 'package:cribs_agents/services/plan_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Fast, non-blocking startup splash screen matching Cribs Arena's architecture.
+/// Hydrates cached agent profile immediately, routes straight to [MainLayout],
+/// [CompleteAgentProfileTermsScreen], [LoginScreen], or [OnboardingScreen],
+/// and syncs fresh session & subscription data in the background.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  final AuthService? authService;
+  final PlanService? planService;
+  final VoidCallback? onAuthenticated;
+
+  const SplashScreen({
+    super.key,
+    this.authService,
+    this.planService,
+    this.onAuthenticated,
+  });
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
 class _SplashScreenState extends State<SplashScreen> {
+  static const String _cachedAgentKey = 'cached_agent_profile';
+
   double _opacity = 0.0;
-  double _scale = 0.8;
+  double _scale = 0.92;
 
   @override
   void initState() {
     super.initState();
-    _startAnimation();
-  }
-
-  void _startAnimation() async {
-    // Fade in and zoom in (fast)
-    setState(() {
-      _opacity = 1.0;
-      _scale = 1.0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _opacity = 1.0;
+        _scale = 1.0;
+      });
     });
-    // Minimal delay - just enough for animation to complete
-    await Future.delayed(const Duration(milliseconds: 300));
-    _checkOnboardingStatus();
+    _resolveLaunchRoute();
   }
 
-  void _checkOnboardingStatus() async {
+  Future<void> _resolveLaunchRoute() async {
     try {
-      debugPrint('🔍 Checking onboarding status...');
-      final prefs = await SharedPreferences.getInstance();
+      final authService = widget.authService ?? AuthService();
+      final results = await Future.wait([
+        SharedPreferences.getInstance(),
+        authService.getToken(),
+        Future.delayed(const Duration(milliseconds: 260)),
+      ]);
+
+      if (!mounted) return;
+
+      final prefs = results[0] as SharedPreferences;
+      final authToken = results[1] as String?;
       final hasCompletedOnboarding = prefs.getBool('onboarded_agent') ?? false;
-      debugPrint('📋 Onboarding completed: $hasCompletedOnboarding');
 
-      final String? authToken =
-          await AuthService().getToken(); // Get the saved token
-      debugPrint('🔑 Auth token exists: ${authToken != null}');
+      if (authToken != null && authToken.isNotEmpty) {
+        Map<String, dynamic>? cachedAgent;
+        bool needsOnboarding = false;
 
-      if (!mounted) {
-        debugPrint('⚠️ Widget not mounted, skipping navigation');
-        return;
-      }
-
-      if (authToken != null) {
-        // Token exists - PERPETUAL LOGIN: Keep user logged in regardless of validation
-        debugPrint('🔑 Token found - Implementing perpetual login');
-
-        double userLatitude = 0.0;
-        double userLongitude = 0.0;
-
-        try {
-          debugPrint('🌐 Attempting to fetch user data...');
-          final authService = AuthService();
-
-          // Try to fetch fresh data with timeout
-          final userData = await authService
-              .fetchUserData()
-              .timeout(const Duration(seconds: 5));
-
-          debugPrint('✅ User data fetched successfully');
-
-          if (!mounted) {
-            debugPrint(
-                '⚠️ Widget not mounted after fetch, skipping navigation');
-            return;
-          }
-
-          // Safely parse latitude and longitude from API response
-          final latitudeValue = userData['data']['latitude'];
-          final longitudeValue = userData['data']['longitude'];
-
-          userLatitude = latitudeValue is double
-              ? latitudeValue
-              : double.tryParse(latitudeValue?.toString() ?? '0') ?? 0.0;
-
-          userLongitude = longitudeValue is double
-              ? longitudeValue
-              : double.tryParse(longitudeValue?.toString() ?? '0') ?? 0.0;
-
-          // Send FCM token (non-blocking)
-          debugPrint('📲 Sending pending FCM token (if any)...');
+        final cachedJson = prefs.getString(_cachedAgentKey);
+        if (cachedJson != null && cachedJson.isNotEmpty) {
           try {
-            final FirebaseMessagingService firebaseMessagingService =
-                FirebaseMessagingService(navigatorKey);
-            await firebaseMessagingService
-                .sendPendingFCMToken(authToken)
-                .timeout(const Duration(seconds: 3));
-            debugPrint('✅ FCM token sent successfully');
-          } catch (e) {
-            debugPrint('⚠️ FCM token send failed (non-critical): $e');
-          }
-        } catch (e) {
-          // ✅ PERPETUAL LOGIN: Don't logout on errors
-          debugPrint('⚠️ Failed to fetch fresh data: $e');
-          debugPrint('📱 Continuing with perpetual login (cached data)');
-          // User stays logged in even if validation fails
-          // Coordinates will remain 0.0 if fetch failed
+            final decoded = jsonDecode(cachedJson);
+            if (decoded is Map<String, dynamic>) {
+              cachedAgent = decoded;
+              needsOnboarding = decoded['needs_onboarding'] == true ||
+                  AuthService.needsProfileOnboarding(decoded);
+              context
+                  .read<AgentProvider>()
+                  .setAgent(Agent.fromJson(cachedAgent));
+            }
+          } catch (_) {}
         }
 
-        // ✅ ALWAYS navigate to app if token exists (perpetual login)
-        if (!mounted) {
-          debugPrint('⚠️ Widget not mounted before navigation, aborting');
-          return;
+        if (!needsOnboarding && !hasCompletedOnboarding) {
+          unawaited(prefs.setBool('onboarded_agent', true));
         }
 
-        debugPrint(
-            '🚀 Navigating to ${hasCompletedOnboarding ? "HomeScreen" : "PermitNotificationScreen"}');
-        if (hasCompletedOnboarding) {
+        final agentProvider = context.read<AgentProvider>();
+        unawaited(
+          _syncSessionInBackground(
+            authToken: authToken,
+            authService: authService,
+            agentProvider: agentProvider,
+            prefs: prefs,
+          ),
+        );
+
+        if (needsOnboarding && widget.onAuthenticated == null) {
+          final fullName = cachedAgent != null
+              ? '${cachedAgent['first_name'] ?? ''} ${cachedAgent['last_name'] ?? ''}'
+                  .trim()
+              : null;
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (context) => MainLayout(
-                userLatitude: userLatitude,
-                userLongitude: userLongitude,
+              builder: (_) => CompleteAgentProfileTermsScreen(
+                authService: authService,
+                initialName: fullName,
+                initialEmail: cachedAgent?['email']?.toString(),
               ),
             ),
           );
-        } else {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-                builder: (context) => const PermitNotificationScreen()),
-          );
+          return;
         }
-      } else {
-        // No token found, user is not logged in
-        debugPrint('🚫 No auth token found');
-        if (hasCompletedOnboarding) {
-          // User completed onboarding previously but is now logged out
-          debugPrint(
-              '🚀 Navigating to LoginScreen (onboarding completed, no token)');
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const LoginScreen()),
-          );
-        } else {
-          // New user, or user logged out and never completed onboarding
-          debugPrint('🚀 Navigating to OnboardingScreen (new user)');
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const OnboardingScreen()),
-          );
+
+        if (widget.onAuthenticated != null) {
+          widget.onAuthenticated!();
+          return;
         }
-      }
-    } catch (e, stackTrace) {
-      // ✅ Ultimate fallback - if anything goes wrong, navigate to onboarding
-      debugPrint('❌ CRITICAL ERROR in _checkOnboardingStatus: $e');
-      debugPrint('Stack trace: $stackTrace');
-      if (!mounted) return;
 
-      // Try to determine the best fallback screen
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        if (!mounted) return;
-
-        final hasCompletedOnboarding =
-            prefs.getBool('onboarded_agent') ?? false;
+        final lat =
+            double.tryParse(cachedAgent?['latitude']?.toString() ?? '0') ?? 0.0;
+        final lng =
+            double.tryParse(cachedAgent?['longitude']?.toString() ?? '0') ??
+                0.0;
 
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (context) => hasCompletedOnboarding
-                ? const LoginScreen()
-                : const OnboardingScreen(),
+            builder: (_) => MainLayout(
+              userLatitude: lat,
+              userLongitude: lng,
+            ),
           ),
         );
-      } catch (fallbackError) {
-        debugPrint('❌ Fallback navigation error: $fallbackError');
-        // Last resort - go to onboarding
-        if (mounted) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const OnboardingScreen()),
-          );
-        }
+        return;
       }
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => hasCompletedOnboarding
+              ? const LoginScreen()
+              : const OnboardingScreen(),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+      );
     }
+  }
+
+  Future<void> _syncSessionInBackground({
+    required String authToken,
+    required AuthService authService,
+    required AgentProvider agentProvider,
+    required SharedPreferences prefs,
+  }) async {
+    try {
+      final planService = widget.planService ?? PlanService();
+      final results = await Future.wait<dynamic>([
+        authService.fetchUserData().timeout(const Duration(seconds: 6)),
+        planService
+            .getCurrentSubscription()
+            .timeout(const Duration(seconds: 6))
+            .catchError((_) => null),
+      ]);
+
+      final userData = results[0];
+      if (userData is Map<String, dynamic> && userData['data'] != null) {
+        final profile = Map<String, dynamic>.from(userData['data'] as Map);
+        agentProvider.setAgent(Agent.fromJson(profile));
+        await prefs.setString(_cachedAgentKey, jsonEncode(profile));
+      }
+    } catch (_) {
+      // Perpetual login preserves cached state on transient background sync errors.
+    }
+
+    try {
+      await FirebaseMessagingService(navigatorKey)
+          .sendPendingFCMToken(authToken)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    return Scaffold(
-      backgroundColor: kGrey100,
-      body: Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.03),
-          child: AnimatedOpacity(
-            opacity: _opacity,
-            duration: const Duration(milliseconds: 200),
-            child: AnimatedScale(
-              scale: _scale,
-              duration: const Duration(milliseconds: 200),
-              child: Image.asset(
-                'assets/images/cribs_agents_logo_dark.png',
-                fit: BoxFit.fitWidth,
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: (screenWidth * 0.14).clamp(32.0, 96.0),
+            ),
+            child: AnimatedOpacity(
+              opacity: _opacity,
+              duration: const Duration(milliseconds: 220),
+              child: AnimatedScale(
+                scale: _scale,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset(
+                      'assets/images/cribs_agents_logo_dark.png',
+                      fit: BoxFit.contain,
+                    ),
+                    const SizedBox(height: AppDimens.screenPaddingV),
+                    Text(
+                      'List Properties • Connect with Clients',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textMuted,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

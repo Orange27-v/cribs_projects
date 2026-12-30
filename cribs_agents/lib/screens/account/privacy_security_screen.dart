@@ -1,9 +1,10 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/content_card.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-
-import 'package:cribs_agents/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
-
-import 'package:cribs_agents/widgets/widgets.dart';
 
 class PrivacySecurityScreen extends StatefulWidget {
   const PrivacySecurityScreen({super.key});
@@ -19,90 +20,81 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: const PrimaryAppBar(title: Text('Privacy & Security')),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'Privacy & Security'),
       body: SingleChildScrollView(
-        padding: kPaddingAll16,
+        padding: EdgeInsets.symmetric(
+          horizontal: horizontalPad,
+          vertical: 16,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Privacy',
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize18,
-                fontWeight: FontWeight.bold,
-                color: kBlack,
+              'PRIVACY',
+              style: AppTextStyles.caption.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.7,
               ),
             ),
-            const SizedBox(height: kSizedBoxH24),
+            const SizedBox(height: 10),
             _buildSettingTile(
               title: 'Private Account',
               subtitle: 'Make your account private',
               trailing: Switch(
                 value: _isPrivateAccount,
                 onChanged: (value) {
-                  setState(() {
-                    _isPrivateAccount = value;
-                  });
+                  setState(() => _isPrivateAccount = value);
                 },
-                activeThumbColor: kPrimaryColor,
+                activeThumbColor: AppColors.primary,
               ),
             ),
-            const SizedBox(height: kSizedBoxH12),
+            const SizedBox(height: 10),
             _buildSettingTile(
               title: 'Location Services',
               subtitle: 'Allow app to access your location',
               trailing: Switch(
                 value: _enableLocationServices,
                 onChanged: (value) {
-                  setState(() {
-                    _enableLocationServices = value;
-                  });
+                  setState(() => _enableLocationServices = value);
                 },
-                activeThumbColor: kPrimaryColor,
+                activeThumbColor: AppColors.primary,
               ),
             ),
-            const SizedBox(height: kSizedBoxH24),
+            const SizedBox(height: 22),
             Text(
-              'Security',
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize18,
-                fontWeight: FontWeight.bold,
-                color: kBlack,
+              'SECURITY',
+              style: AppTextStyles.caption.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.7,
               ),
             ),
-            const SizedBox(height: kSizedBoxH24),
+            const SizedBox(height: 10),
             _buildSettingTile(
               title: 'Two-Factor Authentication',
               subtitle: 'Add an extra layer of security',
               trailing: Switch(
                 value: _enableTwoFactorAuth,
                 onChanged: (value) {
-                  setState(() {
-                    _enableTwoFactorAuth = value;
-                  });
+                  setState(() => _enableTwoFactorAuth = value);
                 },
-                activeThumbColor: kPrimaryColor,
+                activeThumbColor: AppColors.primary,
               ),
             ),
-            const SizedBox(height: kSizedBoxH12),
+            const SizedBox(height: 10),
             _buildSettingTile(
               title: 'Manage Devices',
               subtitle: "See where you're logged in",
-              onTap: () {
-                // Navigate to manage devices screen
-                debugPrint('Manage Devices tapped');
-              },
+              onTap: () => debugPrint('Manage Devices tapped'),
             ),
-            const SizedBox(height: kSizedBoxH12),
+            const SizedBox(height: 10),
             _buildSettingTile(
               title: 'Download Your Data',
               subtitle: 'Get a copy of your account data',
-              onTap: () {
-                // Handle download data
-                debugPrint('Download Your Data tapped');
-              },
+              onTap: () => debugPrint('Download Your Data tapped'),
             ),
           ],
         ),
@@ -118,20 +110,8 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
   }) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        padding: kPaddingH16V12,
-        decoration: BoxDecoration(
-          color: kWhite,
-          borderRadius: kRadius12,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              offset: const Offset(0, 2),
-              blurRadius: 6,
-              spreadRadius: 0,
-            ),
-          ],
-        ),
+      child: ContentCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
             Expanded(
@@ -140,21 +120,11 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
                 children: [
                   Text(
                     title,
-                    style: GoogleFonts.roboto(
-                      fontSize: kFontSize16,
-                      fontWeight: FontWeight.w500,
-                      color: kBlack,
-                    ),
+                    style: AppTextStyles.h4.copyWith(fontSize: 15),
                   ),
                   if (subtitle != null) ...[
-                    const SizedBox(height: kSizedBoxH4),
-                    Text(
-                      subtitle,
-                      style: GoogleFonts.roboto(
-                        fontSize: kFontSize12,
-                        color: kGrey,
-                      ),
-                    ),
+                    const SizedBox(height: 3),
+                    Text(subtitle, style: AppTextStyles.bodySmall),
                   ],
                 ],
               ),
@@ -162,9 +132,9 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
             if (trailing != null) trailing,
             if (onTap != null && trailing == null)
               const Icon(
-                Icons.arrow_forward_ios,
-                size: kIconSize16,
-                color: kGrey,
+                FeatherIcons.chevronRight,
+                size: 18,
+                color: AppColors.textMuted,
               ),
           ],
         ),

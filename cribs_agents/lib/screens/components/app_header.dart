@@ -1,6 +1,7 @@
 // lib/screens/components/app_header.dart
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/widgets/settings_kit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:cribs_agents/constants.dart';
 import 'package:cribs_agents/screens/notification/notification_screen.dart';
 
@@ -205,16 +206,15 @@ class _HeaderActionButton extends StatelessWidget {
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
       icon: Container(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          color: backgroundColor ?? Colors.transparent,
+          color: backgroundColor ?? AppColors.primaryLight,
           shape: BoxShape.circle,
         ),
-        child: SvgPicture.asset(
-          svgPath,
-          height: 35,
-          width: 35,
-          fit: BoxFit.contain,
+        child: Icon(
+          featherIconForAssetPath(svgPath),
+          size: 20,
+          color: AppColors.primary,
         ),
       ),
     );

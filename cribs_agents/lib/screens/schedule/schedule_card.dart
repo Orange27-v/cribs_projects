@@ -1,14 +1,21 @@
-import 'package:cribs_agents/screens/schedule/edit_schedule_modal.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
-import 'package:cribs_agents/services/chat_service.dart';
-import 'package:cribs_agents/screens/chat/conversation.dart';
-import 'package:provider/provider.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/core/utils/formatters.dart';
 import 'package:cribs_agents/provider/agent_provider.dart';
+import 'package:cribs_agents/screens/chat/conversation.dart';
+import 'package:cribs_agents/screens/schedule/edit_schedule_modal.dart';
+import 'package:cribs_agents/services/chat_service.dart';
+import 'package:cribs_agents/utils/snackbar_helper.dart';
+import 'package:cribs_agents/widgets/app_network_image.dart';
+import 'package:cribs_agents/widgets/status_badge.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
+/// Scannable flat inspection card with responsive pills, horizontally
+/// scrollable action capsules, and tap-to-inspect details sheet.
 class ScheduleCard extends StatefulWidget {
   final dynamic inspection;
   const ScheduleCard({super.key, required this.inspection});
@@ -22,503 +29,439 @@ class ScheduleCardState extends State<ScheduleCard> {
     final user = widget.inspection['user'];
     if (user == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('User information not available')),
-        );
+        SnackbarHelper.showError(context, 'Client information not available.');
       }
       return;
     }
 
     try {
-      final agentProvider = Provider.of<AgentProvider>(context, listen: false);
-      final agentData = agentProvider.agent;
-
+      final agentData =
+          Provider.of<AgentProvider>(context, listen: false).agent;
       if (agentData == null) {
-        throw Exception('Agent not logged in');
+        throw Exception('Agent profile not loaded yet.');
       }
 
-      debugPrint('💬 Starting chat from schedule screen');
-      debugPrint('   User ID: user_${user['user_id']}');
-      debugPrint('   Agent ID: agent_${agentData.agentId}');
+      final clientId = user['user_id'] ?? user['id'];
+      final clientName =
+          '${user['first_name'] ?? ''} ${user['last_name'] ?? ''}'.trim();
+      final clientAvatar = user['profile_picture_url']?.toString() ?? '';
 
-      final chatService = ChatService();
-      final conversationId = await chatService.findOrCreateConversation(
-        userId: 'user_${user['user_id']}', // ✅ With 'user_' prefix
-        agentId: 'agent_${agentData.agentId}', // ✅ With 'agent_' prefix
-        userName:
-            '${user['first_name'] ?? ''} ${user['last_name'] ?? ''}'.trim(),
-        userAvatar: user['profile_picture_url'] ?? '',
-        agentName: '${agentData.firstName} ${agentData.lastName}',
+      final conversationId = await ChatService().findOrCreateConversation(
+        userId: 'user_$clientId',
+        agentId: 'agent_${agentData.agentId}',
+        userName: clientName.isEmpty ? 'Client' : clientName,
+        userAvatar: clientAvatar,
+        agentName: '${agentData.firstName} ${agentData.lastName}'.trim(),
         agentAvatar: agentData.profilePictureUrl ?? '',
       );
 
-      debugPrint('✅ Conversation created/found: $conversationId');
-
-      if (mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ConversationScreen(
-              conversationId: conversationId,
-              otherParticipantId:
-                  'user_${user['user_id']}', // ✅ With 'user_' prefix
-              participantName:
-                  '${user['first_name'] ?? ''} ${user['last_name'] ?? ''}'
-                      .trim(),
-              participantImageUrl: user['profile_picture_url'] ?? '',
-            ),
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ConversationScreen(
+            conversationId: conversationId,
+            otherParticipantId: 'user_$clientId',
+            participantName: clientName.isEmpty ? 'Client' : clientName,
+            participantImageUrl: clientAvatar,
           ),
-        );
-      }
+        ),
+      );
     } catch (e) {
-      debugPrint('❌ Failed to start chat: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to start chat: $e')),
+        SnackbarHelper.showError(
+          context,
+          'Failed to start chat: ${e.toString().replaceFirst('Exception: ', '')}',
         );
       }
     }
+  }
+
+  void _openEditSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const EditScheduleModal(),
+    );
+  }
+
+  void _showInspectionDetailsSheet() {
+    final user = widget.inspection['user'];
+    final property = widget.inspection['property'];
+    final userName = user != null
+        ? '${user['first_name'] ?? ''} ${user['last_name'] ?? ''}'.trim()
+        : 'Client';
+    final title = property?['title']?.toString() ?? 'Property Inspection';
+    final address = property?['address']?.toString() ?? 'Address unavailable';
+    final formattedDate = _formatDate(widget.inspection['inspection_date']);
+    final time = widget.inspection['inspection_time']?.toString() ?? '';
+    final amount =
+        num.tryParse(widget.inspection['amount']?.toString() ?? '0') ?? 0;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(AppDimens.horizontalPadding(context)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(userName, style: AppTextStyles.h2),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    _statusBadge(),
+                    const SizedBox(width: 8),
+                    StatusBadge(
+                      text: '${AppFormatters.formatNaira(amount)} Paid',
+                      color: AppColors.primary,
+                      icon: FeatherIcons.creditCard,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppDimens.radius),
+                    border: Border.all(
+                      color: AppColors.border,
+                      width: AppDimens.borderWidth,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: AppTextStyles.h3.copyWith(fontSize: 15)),
+                      const SizedBox(height: 4),
+                      Text(address, style: AppTextStyles.bodyMedium),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            FeatherIcons.calendar,
+                            size: 14,
+                            color: AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '$formattedDate${time.isNotEmpty ? ' • $time' : ''}',
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetCtx);
+                          _openEditSheet();
+                        },
+                        icon: const Icon(FeatherIcons.edit2, size: 16),
+                        label: const Text('Update Slot'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetCtx);
+                          _startChat();
+                        },
+                        icon: const Icon(FeatherIcons.messageCircle, size: 16),
+                        label: const Text('Message'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _formatDate(dynamic rawDate) {
+    final parsed =
+        rawDate != null ? DateTime.tryParse(rawDate.toString()) : null;
+    if (parsed == null) return rawDate?.toString() ?? 'TBD';
+    return DateFormat('EEE, d MMM').format(parsed);
+  }
+
+  StatusBadge _statusBadge() {
+    final raw = (widget.inspection['status'] ?? 'scheduled').toString();
+    final lower = raw.toLowerCase();
+    if (lower == 'completed' || lower == 'confirmed') {
+      return StatusBadge(
+        text: raw,
+        color: AppColors.success,
+        icon: FeatherIcons.checkCircle,
+      );
+    }
+    if (lower == 'cancelled' || lower == 'no show') {
+      return StatusBadge(
+        text: raw,
+        color: AppColors.danger,
+        icon: FeatherIcons.xCircle,
+      );
+    }
+    if (lower == 'rescheduled') {
+      return StatusBadge(
+        text: raw,
+        color: AppColors.warning,
+        icon: FeatherIcons.clock,
+      );
+    }
+    return StatusBadge(
+      text: raw,
+      color: AppColors.primary,
+      icon: FeatherIcons.calendar,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: const BoxDecoration(color: kWhite, borderRadius: kRadius12),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: const EdgeInsets.all(10),
-          title: _buildTitle(),
-          children: <Widget>[_buildExpandedContent()],
-        ),
-      ),
-    );
-  }
-
-  // Builds the main title content of the expansion tile.
-  Widget _buildTitle() {
     final user = widget.inspection['user'];
+    final property = widget.inspection['property'];
     final userName = user != null
         ? '${user['first_name'] ?? ''} ${user['last_name'] ?? ''}'.trim()
-        : 'Unknown User';
-    final profilePictureUrl = user?['profile_picture_url'] as String?;
+        : 'Client';
+    final profilePictureUrl = user?['profile_picture_url']?.toString();
+    final propertyTitle = property?['title']?.toString() ?? 'Property';
+    final formattedDate = _formatDate(widget.inspection['inspection_date']);
+    final time = widget.inspection['inspection_time']?.toString() ?? '';
+    final amount =
+        num.tryParse(widget.inspection['amount']?.toString() ?? '0') ?? 0;
 
-    return Row(
-      children: [
-        CircleAvatar(
-          radius: 28,
-          backgroundColor: kGrey100,
-          backgroundImage:
-              profilePictureUrl != null && profilePictureUrl.isNotEmpty
-                  ? NetworkImage(profilePictureUrl)
-                  : const AssetImage('assets/images/default_profile.jpg')
-                      as ImageProvider,
-          onBackgroundImageError: (_, __) {
-            // Silently handle image load errors
-            debugPrint('Failed to load profile image: $profilePictureUrl');
-          },
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
         ),
-        SizedBox(width: MediaQuery.of(context).size.width < 380 ? 8 : 16),
-        Expanded(
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        onTap: _showInspectionDetailsSheet,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                userName,
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize16,
-                  fontWeight: FontWeight.w500,
-                  color: kBlack,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 8),
-              _buildStatusTags(),
-              const SizedBox(height: 8),
-              _buildDateTimeAndAmount(),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Builds the status tags for the appointment.
-  Widget _buildStatusTags() {
-    final status = widget.inspection['status'] ?? 'scheduled';
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          decoration: BoxDecoration(
-            color: kPrimaryColor.withValues(alpha: 0.1),
-            borderRadius: kRadius16,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SvgPicture.asset(
-                "assets/icons/eye.svg",
-                height: 12,
-                width: 12,
-                colorFilter: const ColorFilter.mode(
-                  kPrimaryColor,
-                  BlendMode.srcIn,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                "House Inspection",
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize8,
-                  fontWeight: FontWeight.w500,
-                  color: kPrimaryColor,
-                ),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(width: MediaQuery.of(context).size.width < 380 ? 4 : 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.green.shade50,
-            borderRadius: kRadius16,
-            border: Border.all(color: Colors.green.shade200, width: 1),
-          ),
-          child: Text(
-            status,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize8,
-              color: Colors.green.shade700,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Builds the row containing date, time, and amount.
-  Widget _buildDateTimeAndAmount() {
-    final date = DateTime.parse(widget.inspection['inspection_date']);
-    final time = widget.inspection['inspection_time'] ?? '';
-    final amount = widget.inspection['amount'] ?? 0;
-    final formattedDate = DateFormat('E, d MMM').format(date);
-
-    return Row(
-      children: [
-        SvgPicture.asset(
-          "assets/icons/calender.svg",
-          height: 16,
-          width: 16,
-          colorFilter: const ColorFilter.mode(kGrey, BlendMode.srcIn),
-        ),
-        const SizedBox(width: 5),
-        Expanded(
-          flex: 4,
-          child: Text(
-            '$formattedDate, $time',
-            style: GoogleFonts.roboto(fontSize: kFontSize10, color: kBlack54),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        SizedBox(width: MediaQuery.of(context).size.width < 380 ? 4 : 8),
-        SvgPicture.asset(
-          "assets/icons/coin-alt.svg",
-          height: 16,
-          width: 16,
-          colorFilter: const ColorFilter.mode(kPrimaryColor, BlendMode.srcIn),
-        ),
-        const SizedBox(width: 5),
-        Expanded(
-          flex: 2,
-          child: Text(
-            '₦$amount Paid',
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize10,
-              color: kPrimaryColor,
-              fontWeight: FontWeight.w500,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Builds the content shown when the tile is expanded.
-  Widget _buildExpandedContent() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 16),
-          _buildPropertyInfo(),
-          const SizedBox(height: 16),
-          _buildActionButtons(),
-          const SizedBox(height: 16),
-          _buildStatusInfo(),
-          const SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
-
-  // Builds the status information display
-  Widget _buildStatusInfo() {
-    final status = widget.inspection['status'] ?? 'scheduled';
-    final reasonCancellation = widget.inspection['reason_cancellation'];
-    final rescheduleDate = widget.inspection['reschedule_date'];
-    final rescheduleTime = widget.inspection['reschedule_time'];
-
-    // Show status-specific information
-    if (status == 'cancelled' && reasonCancellation != null) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.red.shade50,
-          borderRadius: kRadius12,
-          border: Border.all(color: Colors.red.shade200, width: 1),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.cancel_outlined, color: Colors.red.shade700, size: 20),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Cancelled',
-                    style: GoogleFonts.roboto(
-                      fontSize: kFontSize14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.red.shade700,
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppColors.border,
+                        width: AppDimens.borderWidth,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: AppNetworkImage.avatar(
+                      imagePath: profilePictureUrl,
+                      width: 48,
+                      height: 48,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Reason: $reasonCancellation',
-                    style: GoogleFonts.roboto(
-                      fontSize: kFontSize12,
-                      color: Colors.red.shade900,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                userName.isEmpty ? 'Client' : userName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.h3.copyWith(fontSize: 15.5),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _statusBadge(),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(
+                              FeatherIcons.home,
+                              size: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                propertyTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  FeatherIcons.calendar,
+                                  size: 13,
+                                  color: AppColors.textMuted,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '$formattedDate${time.isNotEmpty ? ', $time' : ''}',
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  FeatherIcons.creditCard,
+                                  size: 13,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${AppFormatters.formatNaira(amount)} Paid',
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (status == 'rescheduled' && rescheduleDate != null) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.orange.shade50,
-          borderRadius: kRadius12,
-          border: Border.all(color: Colors.orange.shade200, width: 1),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.schedule, color: Colors.orange.shade700, size: 20),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Rescheduled',
-                    style: GoogleFonts.roboto(
-                      fontSize: kFontSize14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.orange.shade700,
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _ActionCapsule(
+                      icon: FeatherIcons.messageCircle,
+                      label: 'Message Client',
+                      isPrimary: true,
+                      onTap: _startChat,
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'New date: $rescheduleDate${rescheduleTime != null ? ' at $rescheduleTime' : ''}',
-                    style: GoogleFonts.roboto(
-                      fontSize: kFontSize12,
-                      color: Colors.orange.shade900,
+                    const SizedBox(width: 8),
+                    _ActionCapsule(
+                      icon: FeatherIcons.clock,
+                      label: 'Reschedule / Edit',
+                      onTap: _openEditSheet,
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (status == 'completed') {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.green.shade50,
-          borderRadius: kRadius12,
-          border: Border.all(color: Colors.green.shade200, width: 1),
-        ),
-        child: Row(
-          children: [
-            SvgPicture.asset(
-              'assets/icons/success.svg',
-              height: 20,
-              width: 20,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Inspection Completed',
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize14,
-                fontWeight: FontWeight.w600,
-                color: Colors.green.shade700,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // For scheduled/confirmed status, return empty container
-    return const SizedBox.shrink();
-  }
-
-  // Builds the property information section.
-  Widget _buildPropertyInfo() {
-    final property = widget.inspection['property'];
-    final title = property?['title'] ?? 'Unknown Property';
-    final address = property?['address'] ?? 'No address';
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: kGrey100,
-        borderRadius: kRadius12,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              SvgPicture.asset(
-                "assets/icons/house.svg",
-                height: 16,
-                width: 16,
-                colorFilter: const ColorFilter.mode(kBlack, BlendMode.srcIn),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: GoogleFonts.roboto(
-                  fontWeight: FontWeight.w500,
-                  fontSize: kFontSize14,
+                    const SizedBox(width: 8),
+                    _ActionCapsule(
+                      icon: FeatherIcons.info,
+                      label: 'Details',
+                      onTap: _showInspectionDetailsSheet,
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(left: 32.0),
-            child: Text(
-              address,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize12,
-                color: kBlack54,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
-    );
-  }
-
-  // Builds the main action buttons (Chat, Edit).
-  Widget _buildActionButtons() {
-    return Row(
-      children: [
-        Expanded(
-          child: _ActionButton(
-            icon: "assets/icons/chat.svg",
-            label: "Chat",
-            onTap: _startChat,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _ActionButton(
-            icon: "assets/icons/profile_user.svg",
-            label: "Edit",
-            onTap: () {
-              showModalBottomSheet(
-                context: context,
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent,
-                builder: (context) => const EditScheduleModal(),
-              );
-            },
-          ),
-        ),
-      ],
     );
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  final String icon;
+class _ActionCapsule extends StatelessWidget {
+  final IconData icon;
   final String label;
+  final bool isPrimary;
   final VoidCallback onTap;
 
-  const _ActionButton({
+  const _ActionCapsule({
     required this.icon,
     required this.label,
+    this.isPrimary = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: kRadius12,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: const BoxDecoration(
-          color: kLightBlue,
-          borderRadius: kRadius12,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SvgPicture.asset(
-              icon,
-              height: 18,
-              width: 18,
-              colorFilter: const ColorFilter.mode(
-                kPrimaryColor,
-                BlendMode.srcIn,
-              ),
+    return Material(
+      color: isPrimary ? AppColors.primaryLight : AppColors.surfaceSubtle,
+      borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+            border: Border.all(
+              color: isPrimary
+                  ? AppColors.primary.withValues(alpha: 0.25)
+                  : AppColors.border,
+              width: AppDimens.borderWidth,
             ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize10,
-                fontWeight: FontWeight.w500,
-                color: kPrimaryColor,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 13.5,
+                color: isPrimary ? AppColors.primary : AppColors.textPrimary,
               ),
-            ),
-          ],
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: AppTextStyles.caption.copyWith(
+                  color: isPrimary ? AppColors.primary : AppColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

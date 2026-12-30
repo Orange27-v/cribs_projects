@@ -1,50 +1,75 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import '../constants.dart';
-import 'token_storage_service.dart';
 import '../models/notification_model.dart';
+import 'token_storage_service.dart';
 
-/// Service for managing agent notifications
+/// Singleton notification manager using piggybacked unread counts and optimistic
+/// updates without duplicate 30s timers.
 class AgentNotificationService {
   static final AgentNotificationService _instance =
       AgentNotificationService._internal();
 
-  factory AgentNotificationService() {
-    return _instance;
-  }
+  factory AgentNotificationService() => _instance;
 
   AgentNotificationService._internal();
 
   final String baseUrl = kAgentBaseUrl;
   final TokenStorageService _tokenStorage = TokenStorageService();
 
-  // Stream controllers for real-time updates
   StreamController<List<NotificationModel>>? _notificationsController;
   StreamController<int>? _unreadCountController;
-  Timer? _pollingTimer;
-  Timer? _unreadCountPollingTimer;
+  Timer? _syncTimer;
 
-  /// Dispose of all stream controllers and timers (Note: in singleton, might not want to dispose unless app lifecycle requires)
+  List<NotificationModel> _cachedNotifications = [];
+  int _lastUnreadCount = 0;
+
+  void _ensureSyncTimer() {
+    _syncTimer?.cancel();
+    _syncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (_notificationsController?.hasListener == true) {
+        fetchNotifications();
+      } else if (_unreadCountController?.hasListener == true) {
+        getUnreadCount();
+      } else {
+        _cancelSyncIfIdle();
+      }
+    });
+  }
+
+  void _cancelSyncIfIdle() {
+    final hasNotificationListeners =
+        _notificationsController?.hasListener == true;
+    final hasUnreadListeners = _unreadCountController?.hasListener == true;
+    if (!hasNotificationListeners && !hasUnreadListeners) {
+      _syncTimer?.cancel();
+      _syncTimer = null;
+    }
+  }
+
   void dispose() {
-    // For singletons in Flutter, usually we don't dispose unless specifically needed
-    // but if we do, we should reset the controllers so they can be recreated.
+    _syncTimer?.cancel();
+    _syncTimer = null;
     _notificationsController?.close();
     _unreadCountController?.close();
     _notificationsController = null;
     _unreadCountController = null;
-    _pollingTimer?.cancel();
-    _unreadCountPollingTimer?.cancel();
   }
 
-  /// Get unread notifications count
+  void _emitUnreadCount(dynamic raw) {
+    final parsed = int.tryParse(raw?.toString() ?? '');
+    if (parsed == null) return;
+    _lastUnreadCount = parsed < 0 ? 0 : parsed;
+    _unreadCountController?.add(_lastUnreadCount);
+  }
+
+  /// Fetch latest unread count directly when notifications list isn't loaded.
   Future<int> getUnreadCount() async {
     try {
       final token = await _tokenStorage.getToken();
-      if (token == null) {
-        return 0;
-      }
+      if (token == null) return 0;
 
       final response = await http.get(
         Uri.parse('$baseUrl/notifications/unread-count'),
@@ -52,58 +77,64 @@ class AgentNotificationService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['success'] == true && data['data'] != null) {
-          final count = data['data']['unread_count'] ?? 0;
-          _unreadCountController?.add(count);
-          return count;
+          _emitUnreadCount(data['data']['unread_count']);
+          return _lastUnreadCount;
         }
       }
-
-      return 0;
+      return _lastUnreadCount;
     } catch (e) {
       debugPrint('Error fetching unread count: $e');
-      return 0;
+      return _lastUnreadCount;
     }
   }
 
-  /// Provides a real-time stream of unread notifications count.
   Stream<int> getUnreadNotificationsCountStream() {
-    if (_unreadCountController == null) {
-      _unreadCountController = StreamController<int>.broadcast();
-      // Initial fetch
+    if (_unreadCountController == null || _unreadCountController!.isClosed) {
+      _unreadCountController = StreamController<int>.broadcast(
+        onListen: () {
+          _unreadCountController?.add(_lastUnreadCount);
+          getUnreadCount();
+          _ensureSyncTimer();
+        },
+        onCancel: _cancelSyncIfIdle,
+      );
+    } else {
       getUnreadCount();
-      // Periodic polling
-      _unreadCountPollingTimer =
-          Timer.periodic(const Duration(seconds: 30), (timer) {
-        getUnreadCount();
-      });
     }
     return _unreadCountController!.stream;
   }
 
-  /// Get paginated notifications list
-  Future<List<NotificationModel>> fetchNotifications(
-      {int page = 1, int perPage = 50}) async {
+  /// Fetch paginated notifications and sync piggybacked unread count immediately.
+  Future<List<NotificationModel>> fetchNotifications({
+    int page = 1,
+    int perPage = 40,
+    bool unreadOnly = false,
+  }) async {
     try {
       final token = await _tokenStorage.getToken();
-      if (token == null) {
-        return [];
-      }
+      if (token == null) return [];
 
+      final query = unreadOnly ? '&unread_only=true' : '';
       final response = await http.get(
-        Uri.parse('$baseUrl/notifications?page=$page&per_page=$perPage'),
+        Uri.parse(
+          '$baseUrl/notifications?page=$page&per_page=$perPage$query',
+        ),
         headers: {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> result = jsonDecode(response.body);
+        if (result['unread_count'] != null) {
+          _emitUnreadCount(result['unread_count']);
+        }
         if (result['success'] == true && result['data'] != null) {
           final data = result['data'];
           List<dynamic> list = [];
@@ -115,40 +146,66 @@ class AgentNotificationService {
 
           final notifications =
               list.map((json) => NotificationModel.fromJson(json)).toList();
-
+          if (page == 1 && !unreadOnly) {
+            _cachedNotifications = notifications;
+          }
           _notificationsController?.add(notifications);
           return notifications;
         }
       }
-      return [];
+      return _cachedNotifications;
     } catch (e) {
       debugPrint('Error fetching notifications: $e');
-      return [];
+      return _cachedNotifications;
     }
   }
 
-  /// Provides a real-time stream of notifications list.
   Stream<List<NotificationModel>> getNotificationsStream() {
-    if (_notificationsController == null) {
+    if (_notificationsController == null || _notificationsController!.isClosed) {
       _notificationsController =
-          StreamController<List<NotificationModel>>.broadcast();
-      // Initial fetch
+          StreamController<List<NotificationModel>>.broadcast(
+        onListen: () {
+          if (_cachedNotifications.isNotEmpty) {
+            _notificationsController?.add(_cachedNotifications);
+          }
+          fetchNotifications();
+          _ensureSyncTimer();
+        },
+        onCancel: _cancelSyncIfIdle,
+      );
+    } else {
       fetchNotifications();
-      // Periodic polling
-      _pollingTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
-        fetchNotifications();
-      });
     }
     return _notificationsController!.stream;
   }
 
-  /// Mark a single notification as read
+  /// Optimistically mark one notification as read and sync backend state.
   Future<bool> markAsRead(String notificationId) async {
+    _cachedNotifications = _cachedNotifications
+        .map((n) => n.id == notificationId
+            ? NotificationModel(
+                id: n.id,
+                receiverId: n.receiverId,
+                receiverType: n.receiverType,
+                type: n.type,
+                title: n.title,
+                body: n.body,
+                data: n.data,
+                isRead: true,
+                createdAt: n.createdAt,
+                updatedAt: DateTime.now(),
+              )
+            : n)
+        .toList();
+    _notificationsController?.add(_cachedNotifications);
+    if (_lastUnreadCount > 0) {
+      _lastUnreadCount--;
+      _unreadCountController?.add(_lastUnreadCount);
+    }
+
     try {
       final token = await _tokenStorage.getToken();
-      if (token == null) {
-        return false;
-      }
+      if (token == null) return false;
 
       final response = await http.post(
         Uri.parse('$baseUrl/notifications/$notificationId/read'),
@@ -156,33 +213,48 @@ class AgentNotificationService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (data['success'] == true) {
-          fetchNotifications(); // Refresh stream
-          getUnreadCount(); // Refresh unread count
-          return true;
+        if (data['unread_count'] != null) {
+          _emitUnreadCount(data['unread_count']);
         }
+        return data['success'] == true;
       }
       return false;
     } catch (e) {
       debugPrint('Error marking notification as read: $e');
+      getUnreadCount();
       return false;
     }
   }
 
-  /// Mark all notifications as read
+  /// Optimistically mark all notifications read and update piggybacked counter.
   Future<bool> markAllAsRead() async {
-    // Optimistic UI update: Clear unread count locally first
+    _lastUnreadCount = 0;
     _unreadCountController?.add(0);
+    _cachedNotifications = _cachedNotifications
+        .map((n) => n.isRead
+            ? n
+            : NotificationModel(
+                id: n.id,
+                receiverId: n.receiverId,
+                receiverType: n.receiverType,
+                type: n.type,
+                title: n.title,
+                body: n.body,
+                data: n.data,
+                isRead: true,
+                createdAt: n.createdAt,
+                updatedAt: DateTime.now(),
+              ))
+        .toList();
+    _notificationsController?.add(_cachedNotifications);
 
     try {
       final token = await _tokenStorage.getToken();
-      if (token == null) {
-        return false;
-      }
+      if (token == null) return false;
 
       final response = await http.post(
         Uri.parse('$baseUrl/notifications/mark-all-read'),
@@ -190,19 +262,18 @@ class AgentNotificationService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (data['success'] == true) {
-          fetchNotifications(); // Refresh stream
-          return true;
+        if (data['unread_count'] != null) {
+          _emitUnreadCount(data['unread_count']);
         }
+        return data['success'] == true;
       }
       return false;
     } catch (e) {
       debugPrint('Error marking all notifications as read: $e');
-      // If failed, maybe we should re-fetch the real count?
       getUnreadCount();
       return false;
     }

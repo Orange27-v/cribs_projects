@@ -1,7 +1,8 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'dart:io';
 import '../../constants.dart';
 import '../../widgets/widgets.dart';
@@ -257,11 +258,7 @@ class _AgentProfileDetailsScreenState extends State<AgentProfileDetailsScreen> {
             children: [
               Text(
                 'Years of Experience',
-                style: GoogleFonts.outfit(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: kBlack87,
-                ),
+                style: AppTextStyles.h3.copyWith(fontSize: 18),
               ),
               const SizedBox(height: 10),
               Flexible(
@@ -274,14 +271,13 @@ class _AgentProfileDetailsScreenState extends State<AgentProfileDetailsScreen> {
                       title: Text(
                         '$value ${index == 1 ? 'Year' : 'Years'}',
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.outfit(
-                          fontSize: 16,
+                        style: AppTextStyles.bodyLarge.copyWith(
                           color: _experienceYearsController.text == value
-                              ? kPrimaryColor
-                              : kBlack87,
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
                           fontWeight: _experienceYearsController.text == value
                               ? FontWeight.w600
-                              : FontWeight.normal,
+                              : FontWeight.w400,
                         ),
                       ),
                       onTap: () {
@@ -316,11 +312,7 @@ class _AgentProfileDetailsScreenState extends State<AgentProfileDetailsScreen> {
             children: [
               Text(
                 'Select Gender',
-                style: GoogleFonts.outfit(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: kBlack87,
-                ),
+                style: AppTextStyles.h3.copyWith(fontSize: 18),
               ),
               const SizedBox(height: 10),
               Column(
@@ -329,14 +321,13 @@ class _AgentProfileDetailsScreenState extends State<AgentProfileDetailsScreen> {
                     title: Text(
                       gender,
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.outfit(
-                        fontSize: 16,
+                      style: AppTextStyles.bodyLarge.copyWith(
                         color: _selectedGender == gender
-                            ? kPrimaryColor
-                            : kBlack87,
+                            ? AppColors.primary
+                            : AppColors.textPrimary,
                         fontWeight: _selectedGender == gender
                             ? FontWeight.w600
-                            : FontWeight.normal,
+                            : FontWeight.w400,
                       ),
                     ),
                     onTap: () {
@@ -577,13 +568,13 @@ class _AgentProfileDetailsScreenState extends State<AgentProfileDetailsScreen> {
                                     const SizedBox(width: 8),
                                     Text(
                                       'Yes',
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 14,
+                                      style: AppTextStyles.bodyMedium.copyWith(
                                         fontWeight: _isLicensed
                                             ? FontWeight.w600
                                             : FontWeight.w500,
-                                        color:
-                                            _isLicensed ? kPrimaryColor : kGrey,
+                                        color: _isLicensed
+                                            ? AppColors.primary
+                                            : AppColors.textMuted,
                                       ),
                                     ),
                                   ],
@@ -632,14 +623,13 @@ class _AgentProfileDetailsScreenState extends State<AgentProfileDetailsScreen> {
                                     const SizedBox(width: 8),
                                     Text(
                                       'Not yet',
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 14,
+                                      style: AppTextStyles.bodyMedium.copyWith(
                                         fontWeight: !_isLicensed
                                             ? FontWeight.w600
                                             : FontWeight.w500,
                                         color: !_isLicensed
-                                            ? kPrimaryColor
-                                            : kGrey,
+                                            ? AppColors.primary
+                                            : AppColors.textMuted,
                                       ),
                                     ),
                                   ],

@@ -1,13 +1,16 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:heroicons/heroicons.dart';
 
-import '../../../models/agent.dart';
 import '../../../constants.dart';
+import '../../../models/agent.dart';
 
+/// Flat Sendalli-styled agent summary card.
 class AgentCard extends StatelessWidget {
   final Agent agent;
-  final VoidCallback? onChatPressed; // Optional callback for chat action
+  final VoidCallback? onChatPressed;
 
   const AgentCard({
     super.key,
@@ -18,11 +21,20 @@ class AgentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 180,
-      padding: kPaddingAll16,
-      decoration: const BoxDecoration(
-        color: kLightCyan,
-        borderRadius: kRadius16,
+      width: AppDimens.carouselItemWidth(
+        context,
+        fraction: 0.48,
+        minWidth: 160,
+        maxWidth: 200,
+      ),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: Column(
         children: [
@@ -30,78 +42,68 @@ class AgentCard extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               CircleAvatar(
-                radius: kRadius35,
+                radius: 32,
+                backgroundColor: AppColors.surfaceMuted,
                 backgroundImage: AssetImage(agent.imageUrl),
               ),
               Positioned(
                 top: 0,
                 right: 0,
                 child: Container(
-                  width: kSizedBoxW12,
-                  height: kSizedBoxH12,
+                  width: 12,
+                  height: 12,
                   decoration: BoxDecoration(
-                    color: kGreen,
+                    color: AppColors.success,
                     shape: BoxShape.circle,
-                    border: Border.all(color: kWhite, width: 2),
+                    border: Border.all(color: AppColors.surface, width: 2),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: kSizedBoxH12),
+          const SizedBox(height: 10),
           Text(
             agent.name,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize18,
-              fontWeight: FontWeight.w500,
-              color: kPrimaryColorDark,
-            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.h4.copyWith(fontSize: 15),
           ),
-          const SizedBox(height: kSizedBoxH2),
-          const Text(
+          const SizedBox(height: 2),
+          Text(
             'Licensed Agent',
-            style: TextStyle(
-              fontSize: kFontSize12,
-              color: kDarkTextColor,
-            ),
+            style: AppTextStyles.caption,
           ),
-          const SizedBox(height: kSizedBoxH8),
+          const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const HeroIcon(
-                HeroIcons.star,
-                style: HeroIconStyle.solid,
-                color: kPrimaryColorDark,
-                size: kIconSize18,
+              const Icon(
+                FeatherIcons.star,
+                color: AppColors.warning,
+                size: 14,
               ),
-              const SizedBox(width: kSizedBoxW4),
+              const SizedBox(width: 4),
               Text(
                 agent.rating.toString(),
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize14,
-                  fontWeight: FontWeight.bold,
-                  color: kDarkTextColor,
+                style: AppTextStyles.bodySmall.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
                 ),
               ),
-              const SizedBox(width: kSizedBoxW4),
+              const SizedBox(width: 4),
               Flexible(
                 child: Text(
                   '• ${agent.reviews} reviews',
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.roboto(
-                    fontSize: kFontSize12,
-                    color: kPrimaryColorDark,
-                  ),
+                  style: AppTextStyles.caption,
                 ),
               ),
             ],
           ),
           const Spacer(),
-          GestureDetector(
+          InkWell(
             onTap: onChatPressed ??
                 () {
-                  // Default action - you can customize this or leave empty
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text('Chat with ${agent.name}'),
@@ -109,17 +111,22 @@ class AgentCard extends StatelessWidget {
                     ),
                   );
                 },
+            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
             child: Container(
-              width: kSizedBoxW50,
-              height: kSizedBoxH50,
-              decoration: const BoxDecoration(
-                color: kWhite,
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
                 shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.2),
+                  width: AppDimens.borderWidth,
+                ),
               ),
-              child: const HeroIcon(
-                HeroIcons.chatBubbleLeft,
-                color: kPrimaryColorDark,
-                size: kIconSize25,
+              child: const Icon(
+                FeatherIcons.messageCircle,
+                color: AppColors.primary,
+                size: 19,
               ),
             ),
           ),

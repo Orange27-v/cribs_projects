@@ -1,5 +1,10 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/content_card.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import '../../constants.dart';
 import '../../widgets/widgets.dart';
 import '../../services/password_reset_service.dart';
 import 'password_reset_verification_screen.dart';
@@ -80,37 +85,65 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kWhite,
-      appBar: const PrimaryAppBar(
-        title: Text('Forgot Password'),
-      ),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'Forgot Password'),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: kPaddingH24V16,
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPad,
+            vertical: 20,
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 20),
-              const AuthHeader(title: 'Reset Password'),
-              const SizedBox(height: 16),
-              Text(
-                'Enter your email address and we will send you a code to reset your password.',
-                style: kAuthBodyTextStyle,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 40),
-              CustomTextField(
-                controller: _controller,
-                hintText: 'Enter your email',
-                prefixIcon: Icons.email,
-                keyboardType: TextInputType.emailAddress,
-                enabled: !_isLoading,
-              ),
-              const SizedBox(height: 30),
-              PrimaryButton(
-                text: _isLoading ? 'Sending...' : 'Send Code',
-                onPressed: _isLoading ? null : _handleSubmit,
+              ContentCard(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primaryLight,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        FeatherIcons.key,
+                        color: AppColors.primary,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Reset Password',
+                      style: AppTextStyles.h2.copyWith(fontSize: 20),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Enter your email address and we will send you a code to reset your password.',
+                      style: AppTextStyles.bodyMedium.copyWith(height: 1.5),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 22),
+                    CustomTextField(
+                      controller: _controller,
+                      labelText: 'Email Address',
+                      hintText: 'Enter your email',
+                      prefixIcon: FeatherIcons.mail,
+                      keyboardType: TextInputType.emailAddress,
+                      enabled: !_isLoading,
+                    ),
+                    const SizedBox(height: 20),
+                    PrimaryButton(
+                      text: _isLoading ? 'Sending...' : 'Send Reset Code',
+                      isLoading: _isLoading,
+                      onPressed: _isLoading ? null : _handleSubmit,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

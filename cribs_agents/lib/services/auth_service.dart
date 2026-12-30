@@ -4,19 +4,164 @@ import 'package:cribs_agents/services/socket_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:cribs_agents/constants.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'google_auth_service.dart';
 import 'token_storage_service.dart';
 import 'firebase_messaging_service.dart';
 
-/// Core authentication service for agent login, registration, and profile management
+/// Structured auth failure carrying optional backend error codes and metadata.
+class AgentAuthException implements Exception {
+  final String message;
+  final String? errorCode;
+  final int? statusCode;
+  final String? email;
+
+  const AgentAuthException(
+    this.message, {
+    this.errorCode,
+    this.statusCode,
+    this.email,
+  });
+
+  @override
+  String toString() => message;
+}
+
+/// Core authentication service for agent login, Google Sign-In, onboarding,
+/// and profile management.
 class AuthService {
+  static const String _cachedAgentKey = 'cached_agent_profile';
+
   final String baseUrl = kBaseUrl;
+  final String agentBaseUrl = kAgentBaseUrl;
   final TokenStorageService _tokenStorage = TokenStorageService();
 
   // Expose token storage methods for backward compatibility
+  Future<void> saveToken(String token) => _tokenStorage.saveToken(token);
   Future<String?> getToken() => _tokenStorage.getToken();
   Future<void> clearToken() => _tokenStorage.clearToken();
   Future<bool> isLoggedIn() => _tokenStorage.isLoggedIn();
+
+  Future<void> cacheAgentData(Map<String, dynamic> agentMap) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cachedAgentKey, jsonEncode(agentMap));
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>?> getCachedAgentData() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cachedAgentKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Signs in or registers an Agent via a verified Google OAuth ID token.
+  Future<Map<String, dynamic>> loginWithGoogle({
+    required String idToken,
+    String? fcmToken,
+    String? platform,
+  }) async {
+    final body = <String, dynamic>{
+      'id_token': idToken,
+      if (fcmToken != null && fcmToken.isNotEmpty) 'fcm_token': fcmToken,
+      if (platform != null && platform.isNotEmpty) 'platform': platform,
+    };
+
+    final response = await http
+        .post(
+          Uri.parse('$agentBaseUrl/google-auth'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 20));
+
+    final Map<String, dynamic> decoded = jsonDecode(response.body);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final token = decoded['token']?.toString();
+      if (token != null && token.isNotEmpty) {
+        await _tokenStorage.saveToken(token);
+      }
+      final user = decoded['user'];
+      if (user is Map<String, dynamic>) {
+        await cacheAgentData(user);
+      }
+      return decoded;
+    }
+
+    throw AgentAuthException(
+      decoded['message']?.toString() ?? 'Google sign-in failed.',
+      errorCode: decoded['error_code']?.toString(),
+      statusCode: response.statusCode,
+    );
+  }
+
+  /// Saves manual Phone, Area/Street, Role, coordinates, and Terms version.
+  Future<Map<String, dynamic>> completeOnboarding({
+    required String phone,
+    required String area,
+    required String role,
+    double? latitude,
+    double? longitude,
+    required String termsVersion,
+  }) async {
+    final token = await _tokenStorage.getToken();
+    if (token == null || token.isEmpty) {
+      throw const AgentAuthException('Session expired. Please sign in again.');
+    }
+
+    final response = await http
+        .post(
+          Uri.parse('$agentBaseUrl/complete-onboarding'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({
+            'phone': phone,
+            'area': area,
+            'role': role,
+            if (latitude != null) 'latitude': latitude,
+            if (longitude != null) 'longitude': longitude,
+            'terms_version': termsVersion,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    final Map<String, dynamic> decoded = jsonDecode(response.body);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final user = decoded['user'];
+      if (user is Map<String, dynamic>) {
+        await cacheAgentData(user);
+      }
+      return decoded;
+    }
+
+    throw AgentAuthException(
+      decoded['message']?.toString() ?? 'Could not save your profile details.',
+      statusCode: response.statusCode,
+    );
+  }
+
+  /// Determines whether the agent still needs manual phone/area/role/terms setup.
+  static bool needsProfileOnboarding(Map<String, dynamic>? agent) {
+    if (agent == null) return true;
+    final phone = (agent['phone'] ?? '').toString().trim();
+    final area = (agent['area'] ?? '').toString().trim();
+    final role = (agent['role'] ?? '').toString().trim();
+    final terms = (agent['agreed_to_terms_version'] ?? '').toString().trim();
+    return phone.isEmpty || area.isEmpty || role.isEmpty || terms.isEmpty;
+  }
 
   /// Register a new agent account
   Future<http.Response> register({
@@ -298,10 +443,15 @@ class AuthService {
     // Clear all local authentication-related data
     await _tokenStorage.clearToken();
     try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedAgentKey);
+    } catch (_) {}
+    try {
       await FirebaseMessagingService.clearFCMToken();
     } catch (e) {
       debugPrint('Error clearing FCM token: $e');
     }
+    await GoogleAuthService.signOutQuietly();
 
     // Disconnect chat socket
     SocketService.disconnect();

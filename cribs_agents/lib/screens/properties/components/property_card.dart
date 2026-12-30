@@ -1,23 +1,29 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/core/utils/formatters.dart';
 import 'package:cribs_agents/models/property.dart';
 import 'package:cribs_agents/screens/properties/edit_property_screen.dart';
 import 'package:cribs_agents/screens/properties/view_property_screen.dart';
-import 'package:flutter/material.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:cribs_agents/services/property_service.dart';
-import 'package:intl/intl.dart';
+import 'package:cribs_agents/widgets/app_network_image.dart';
+import 'package:cribs_agents/widgets/full_screen_image_viewer.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 
+/// Calm, editorial property card with full-bleed 16:10 media, crisp tabular
+/// price, architectural specs, inline telemetry, and clean action footer.
 class PropertyCard extends StatefulWidget {
   final Property property;
-  final bool isViewing;
   final VoidCallback? onDelete;
+  final bool isViewing;
+
   const PropertyCard({
     super.key,
     required this.property,
-    this.isViewing = false,
     this.onDelete,
+    this.isViewing = false,
   });
 
   @override
@@ -28,332 +34,117 @@ class _PropertyCardState extends State<PropertyCard> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
-  List<String> get propertyImages => widget.property.images ?? [];
-
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
   }
 
-  void _onImageTap() {
-    Navigator.push(
+  Future<void> _openDetails() async {
+    final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (context) => FullScreenImageViewer(
-          imageUrls: propertyImages.map((e) => _getImageUrl(e)).toList(),
-          initialIndex: _currentPage,
-        ),
+        builder: (_) => ViewPropertyScreen(property: widget.property),
       ),
     );
-  }
-
-  String _getImageUrl(String path) {
-    if (path.startsWith('http')) {
-      return path;
+    if (result == true && mounted) {
+      widget.onDelete?.call();
     }
-    return '$kMainBaseUrl/storage/property_images/$path';
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(10),
-      decoration: const BoxDecoration(color: kWhite, borderRadius: kRadius12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Stack(
-            children: [
-              GestureDetector(
-                onTap: _onImageTap,
-                child: ClipRRect(
-                  borderRadius: kRadius12,
-                  child: SizedBox(
-                    height: 230,
-                    width: double.infinity,
-                    child: PageView.builder(
-                      controller: _pageController,
-                      onPageChanged: (index) {
-                        setState(() {
-                          _currentPage = index;
-                        });
-                      },
-                      itemCount: propertyImages.length,
-                      itemBuilder: (context, index) {
-                        return Image.network(
-                          _getImageUrl(propertyImages[index]),
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) {
-                            return Container(
-                              color: Colors.grey[300],
-                              child: const Icon(Icons.image_not_supported,
-                                  color: Colors.grey),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 16,
-                left: 16,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: kLightBlue,
-                    borderRadius: kRadius8,
-                  ),
-                  child: Text(
-                    widget.property.listingType,
-                    style: GoogleFonts.roboto(
-                      color: kPrimaryColor,
-                      fontSize: kFontSize12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 16,
-                right: 16,
-                child: GestureDetector(
-                  onTap: () {
-                    _showDeleteConfirmation(context);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: kWhite,
-                      borderRadius: kRadius12,
-                    ),
-                    child: SvgPicture.asset(
-                      'assets/icons/trash-pattern.svg',
-                      colorFilter:
-                          const ColorFilter.mode(kBlack, BlendMode.srcIn),
-                      height: 20,
-                      width: 20,
-                    ),
-                  ),
-                ),
-              ),
-              if (propertyImages.length > 1)
-                Positioned(
-                  bottom: 16,
-                  left: 16,
-                  child: Row(
-                    children: List.generate(
-                      propertyImages.length,
-                      (index) => Container(
-                        margin: const EdgeInsets.only(right: 4),
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _currentPage == index
-                              ? kWhite
-                              : kWhite.withValues(alpha: 0.5),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+  Future<void> _openEdit() async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditPropertyScreen(property: widget.property),
+      ),
+    );
+    if (result == true && mounted) {
+      widget.onDelete?.call();
+    }
+  }
+
+  void _openOptionsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.property.title,
-                            style: GoogleFonts.roboto(
-                              fontSize: kFontSize14,
-                              fontWeight: FontWeight.w500,
-                              color: kBlack,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '₦${NumberFormat('#,##0.00').format(widget.property.price)}',
-                            style: GoogleFonts.roboto(
-                              fontSize: kFontSize16,
-                              fontWeight: FontWeight.bold,
-                              color: kPrimaryColor,
-                            ),
-                          ),
-                        ],
-                      ),
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.borderMedium,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: kPrimaryColor.withValues(alpha: 0.1),
-                        borderRadius: kRadius8,
-                      ),
-                      child: Text(
-                        widget.property.type,
-                        style: GoogleFonts.roboto(
-                          color: kPrimaryColor,
-                          fontSize: kFontSize12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    _buildPropertyInfo('${widget.property.beds}', 'Beds'),
-                    _buildDot(),
-                    _buildPropertyInfo('${widget.property.baths}', 'Baths'),
-                    if (widget.property.sqft != null) ...[
-                      _buildDot(),
-                      _buildPropertyInfo(widget.property.sqft!, 'Sq ft'),
-                    ],
-                    _buildDot(),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          if (!widget.isViewing) {
-                            _showFullAddress(
-                              context,
-                              '123 Johnson Estate, ${widget.property.location}',
-                            );
-                          }
-                        },
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.location_on_outlined,
-                              color: kBlack,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                widget.property.location,
-                                style: GoogleFonts.roboto(
-                                  fontSize: kFontSize12,
-                                  color: kBlack,
-                                ),
-                                maxLines: widget.isViewing ? null : 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  widget.property.description ?? '',
-                  style: GoogleFonts.roboto(
-                    fontSize: kFontSize14,
-                    fontWeight: FontWeight.w500,
-                    color: kBlack87,
-                    height: 1.4,
-                  ),
-                  maxLines: widget.isViewing ? null : 1,
+                  widget.property.title,
+                  style: AppTextStyles.h4.copyWith(fontSize: 16),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 10),
-                const Divider(color: kBlack, thickness: 0.5, height: 15),
-                Row(
-                  children: [
-                    _buildStatItem(Icons.trending_up,
-                        '${widget.property.viewCount} views', Colors.green),
-                    const SizedBox(width: 20),
-                    _buildStatItem(
-                      Icons.verified_outlined,
-                      '${widget.property.inspectionBookingCount} inspections',
-                      kPrimaryColor,
-                    ),
-                    const SizedBox(width: 20),
-                    _buildStatItem(
-                      Icons.calendar_month,
-                      '${widget.property.leadsCount} leads',
-                      Colors.purple,
-                    ),
-                  ],
+                const SizedBox(height: 12),
+                _SheetActionRow(
+                  icon: FeatherIcons.eye,
+                  label: 'View Details',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _openDetails();
+                  },
                 ),
-                const Divider(
-                  color: kBlack,
-                  thickness: 0.5,
-                  indent: 1,
-                  endIndent: 0,
-                  height: 15,
+                _SheetActionRow(
+                  icon: FeatherIcons.edit2,
+                  label: 'Edit Listing',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _openEdit();
+                  },
                 ),
-                if (!widget.isViewing)
-                  Column(
-                    children: [
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildActionButton(
-                              iconPath: 'assets/icons/eye.svg',
-                              label: 'View',
-                              isPrimary: false,
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => ViewPropertyScreen(
-                                      property: widget.property,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _buildActionButton(
-                              iconPath: 'assets/icons/edit.svg',
-                              label: 'Edit',
-                              isPrimary: false,
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => EditPropertyScreen(
-                                      property: widget.property,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                _SheetActionRow(
+                  icon: FeatherIcons.trash2,
+                  label: 'Delete Property',
+                  isDanger: true,
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showDeleteConfirmation(context);
+                  },
+                ),
               ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showFullAddress(BuildContext context, String address) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => CustomAlertDialog(
+        title: Text(
+          'Property Address',
+          style: AppTextStyles.h3.copyWith(fontSize: 18),
+        ),
+        content: Text(address, style: AppTextStyles.bodyMedium),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: Text(
+              'Close',
+              style: AppTextStyles.button.copyWith(color: AppColors.primary),
             ),
           ),
         ],
@@ -361,181 +152,70 @@ class _PropertyCardState extends State<PropertyCard> {
     );
   }
 
-  Widget _buildPropertyInfo(String value, String label) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          value,
-          style: GoogleFonts.roboto(
-            fontSize: kFontSize12,
-            fontWeight: FontWeight.w500,
-            color: kBlack,
-          ),
+  void _showDeleteConfirmation(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => CustomAlertDialog(
+        title: Text(
+          'Delete Property',
+          style: AppTextStyles.h3.copyWith(fontSize: 18),
         ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: GoogleFonts.roboto(fontSize: kFontSize12, color: kBlack),
+        content: Text(
+          'Are you sure you want to delete "${widget.property.title}"? This action cannot be undone.',
+          style: AppTextStyles.bodyMedium,
         ),
-      ],
-    );
-  }
-
-  Widget _buildDot() {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 2.0),
-      child: Text('•', style: TextStyle(color: kPrimaryColor, fontSize: 18)),
-    );
-  }
-
-  Widget _buildStatItem(IconData icon, String text, Color color) {
-    return Row(
-      children: [
-        Icon(icon, color: color, size: 16),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: GoogleFonts.roboto(
-            fontSize: kFontSize12,
-            color: kBlack87,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildActionButton({
-    IconData? icon,
-    String? iconPath,
-    required String label,
-    required bool isPrimary,
-    VoidCallback? onPressed,
-  }) {
-    assert(
-      icon != null || iconPath != null,
-      'Either icon or iconPath must be provided.',
-    );
-    assert(
-      icon == null || iconPath == null,
-      'Cannot provide both icon and iconPath.',
-    );
-
-    Widget iconWidget;
-    if (iconPath != null) {
-      iconWidget = SvgPicture.asset(
-        iconPath,
-        colorFilter: ColorFilter.mode(
-          isPrimary ? kWhite : kPrimaryColor,
-          BlendMode.srcIn,
-        ),
-        height: 18,
-        width: 18,
-      );
-    } else {
-      iconWidget = Icon(
-        icon,
-        color: isPrimary ? kWhite : kPrimaryColor,
-        size: 18,
-      );
-    }
-
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: kRadius12,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: isPrimary ? kPrimaryColor : kLightBlue,
-          borderRadius: kRadius12,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            iconWidget,
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize12,
-                fontWeight: FontWeight.w500,
-                color: isPrimary ? kWhite : kPrimaryColor,
-              ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: Text(
+              'Cancel',
+              style: AppTextStyles.button.copyWith(color: AppColors.textMuted),
             ),
-          ],
-        ),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _performDelete();
+            },
+            child: Text(
+              'Delete',
+              style: AppTextStyles.button.copyWith(color: AppColors.danger),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  void _showDeleteConfirmation(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return CustomAlertDialog(
-          title: Text(
-            'Delete Property',
-            style: GoogleFonts.roboto(fontWeight: FontWeight.w500),
-          ),
-          content: Text(
-            'Are you sure you want to delete this property? This action cannot be undone.',
-            style: GoogleFonts.roboto(),
-          ),
-          actions: [
-            TextButton(
-              child: Text('Cancel', style: GoogleFonts.roboto(color: kGrey)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text(
-                'Delete',
-                style: GoogleFonts.roboto(
-                  color: Colors.red,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              onPressed: () {
-                Navigator.of(context).pop();
-                _performDelete();
-              },
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   Future<void> _performDelete() async {
-    final PropertyService propertyService = PropertyService();
-
+    final propertyService = PropertyService();
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Deleting property...')),
     );
 
     try {
-      final result = await propertyService
-          .deleteProperty(widget.property.propertyId.toString());
-
+      final result = await propertyService.deleteProperty(
+        widget.property.propertyId.toString(),
+      );
       if (!mounted) return;
 
       if (result['success'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Property deleted successfully'),
-            backgroundColor: kPrimaryColor,
+            backgroundColor: AppColors.primary,
           ),
         );
         widget.onDelete?.call();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(result['message'] ?? 'Failed to delete property'),
-            backgroundColor: kRed,
+            content: Text(
+              result['message']?.toString() ?? 'Failed to delete property',
+            ),
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -543,133 +223,497 @@ class _PropertyCardState extends State<PropertyCard> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error: ${e.toString()}'),
-            backgroundColor: kRed,
+            content: Text('Error: $e'),
+            backgroundColor: AppColors.danger,
           ),
         );
       }
     }
   }
 
-  void _showFullAddress(BuildContext context, String address) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return CustomAlertDialog(
-          title: Text(
-            'Full Address',
-            style: GoogleFonts.roboto(fontWeight: FontWeight.w500),
-          ),
-          content: Text(address, style: GoogleFonts.roboto()),
-          actions: [
-            TextButton(
-              child: Text(
-                'Close',
-                style: GoogleFonts.roboto(color: kPrimaryColor),
-              ),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.property;
+    final images = p.images ?? const [];
+    final fullAddress =
+        (p.address != null && p.address!.isNotEmpty) ? p.address! : p.location;
+    final isActive = p.status.toLowerCase() == 'active';
+    final isForSale = p.listingType.toLowerCase().contains('sale');
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 10,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (images.isEmpty)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => FullScreenImageViewer.openOrToast(
+                      context,
+                      images: images,
+                      propertyTitle: p.title,
+                    ),
+                    child: const AppNetworkImage(
+                      imagePath: null,
+                      isProperty: true,
+                    ),
+                  )
+                else
+                  PageView.builder(
+                    controller: _pageController,
+                    itemCount: images.length,
+                    onPageChanged: (index) =>
+                        setState(() => _currentPage = index),
+                    itemBuilder: (_, index) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.isViewing
+                            ? () => FullScreenImageViewer.openOrToast(
+                                  context,
+                                  images: images,
+                                  initialIndex: index,
+                                  propertyTitle: p.title,
+                                )
+                            : _openDetails,
+                        child: AppNetworkImage(
+                          imagePath: images[index],
+                          isProperty: true,
+                        ),
+                      );
+                    },
+                  ),
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isForSale
+                          ? AppColors.primary
+                          : Colors.black.withValues(alpha: 0.62),
+                      borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                    ),
+                    child: Text(
+                      p.listingType,
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textInverse,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                if (!widget.isViewing)
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Material(
+                      color: AppColors.surface.withValues(alpha: 0.94),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _openOptionsSheet,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(
+                            FeatherIcons.moreHorizontal,
+                            size: 16,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (images.length > 1)
+                  Positioned(
+                    bottom: 10,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.58),
+                        borderRadius:
+                            BorderRadius.circular(AppDimens.radiusPill),
+                      ),
+                      child: Text(
+                        '${_currentPage + 1}/${images.length}',
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.textInverse,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (images.length > 1)
+                  Positioned(
+                    bottom: 12,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(
+                          images.length,
+                          (index) => Container(
+                            width: _currentPage == index ? 14 : 6,
+                            height: 6,
+                            margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(3),
+                              color: _currentPage == index
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.55),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
-          ],
-        );
-      },
+          ),
+          InkWell(
+            onTap: widget.isViewing ? null : _openDetails,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            p.price > 0
+                                ? AppFormatters.formatNaira(p.price)
+                                : 'Price on request',
+                            style: AppTextStyles.h2.copyWith(
+                              fontSize: 20,
+                              color: AppColors.textPrimary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? AppColors.success.withValues(alpha: 0.1)
+                              : AppColors.danger.withValues(alpha: 0.1),
+                          borderRadius:
+                              BorderRadius.circular(AppDimens.radiusPill),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: isActive
+                                    ? AppColors.success
+                                    : AppColors.danger,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              p.status,
+                              style: AppTextStyles.caption.copyWith(
+                                color: isActive
+                                    ? AppColors.success
+                                    : AppColors.danger,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    p.title,
+                    style: AppTextStyles.h3.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 6),
+                  GestureDetector(
+                    onTap: widget.isViewing
+                        ? null
+                        : () => _showFullAddress(context, fullAddress),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          FeatherIcons.mapPin,
+                          size: 13,
+                          color: AppColors.textMuted,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            fullAddress,
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: AppColors.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (p.type.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            p.type,
+                            style: AppTextStyles.caption.copyWith(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _SpecText('${p.beds} ${p.beds == 1 ? 'Bed' : 'Beds'}'),
+                      const _DotSeparator(),
+                      _SpecText(
+                          '${p.baths} ${p.baths == 1 ? 'Bath' : 'Baths'}'),
+                      if (p.sqft != null && p.sqft!.isNotEmpty) ...[
+                        const _DotSeparator(),
+                        _SpecText('${p.sqft} sq ft'),
+                      ],
+                    ],
+                  ),
+                  if (!widget.isViewing) ...[
+                    const SizedBox(height: 14),
+                    const Divider(height: 0.5, thickness: 0.5),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _StatItem(
+                          icon: FeatherIcons.eye,
+                          label: '${p.viewCount} views',
+                        ),
+                        _StatItem(
+                          icon: FeatherIcons.calendar,
+                          label: '${p.inspectionBookingCount} inspections',
+                        ),
+                        _StatItem(
+                          icon: FeatherIcons.users,
+                          label: '${p.leadsCount} leads',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _openDetails,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.textPrimary,
+                              side: const BorderSide(
+                                color: AppColors.border,
+                                width: AppDimens.borderWidthMedium,
+                              ),
+                              minimumSize: const Size(0, 40),
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(AppDimens.radiusPill),
+                              ),
+                            ),
+                            icon: const Icon(FeatherIcons.eye, size: 15),
+                            label: Text(
+                              'View',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.button.copyWith(
+                                fontSize: 13,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _openEdit,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primaryLight,
+                              foregroundColor: AppColors.primary,
+                              elevation: 0,
+                              minimumSize: const Size(0, 40),
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(AppDimens.radiusPill),
+                              ),
+                            ),
+                            icon: const Icon(FeatherIcons.edit2, size: 14),
+                            label: Text(
+                              'Edit',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.button.copyWith(
+                                fontSize: 13,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class FullScreenImageViewer extends StatefulWidget {
-  final List<String> imageUrls;
-  final int initialIndex;
+class _SpecText extends StatelessWidget {
+  final String text;
 
-  const FullScreenImageViewer({
-    super.key,
-    required this.imageUrls,
-    this.initialIndex = 0,
-  });
-
-  @override
-  State<FullScreenImageViewer> createState() => _FullScreenImageViewerState();
-}
-
-class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
-  late PageController _pageController;
-  late int _currentIndex;
-
-  @override
-  void initState() {
-    super.initState();
-    _currentIndex = widget.initialIndex;
-    _pageController = PageController(initialPage: _currentIndex);
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
+  const _SpecText(this.text);
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          PageView.builder(
-            controller: _pageController,
-            itemCount: widget.imageUrls.length,
-            itemBuilder: (context, index) {
-              return InteractiveViewer(
-                child: Image.network(
-                  widget.imageUrls[index],
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) {
-                    return const Center(
-                      child: Icon(Icons.broken_image,
-                          size: 64, color: Colors.white),
-                    );
-                  },
-                ),
-              );
-            },
-            onPageChanged: (index) {
-              setState(() {
-                _currentIndex = index;
-              });
-            },
+    return Text(
+      text,
+      style: AppTextStyles.bodySmall.copyWith(
+        color: AppColors.textSecondary,
+        fontWeight: FontWeight.w600,
+        fontSize: 12.5,
+      ),
+    );
+  }
+}
+
+class _DotSeparator extends StatelessWidget {
+  const _DotSeparator();
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      '·',
+      style: AppTextStyles.bodySmall.copyWith(
+        color: AppColors.textMuted,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+}
+
+class _StatItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _StatItem({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: AppColors.textMuted),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: AppTextStyles.caption.copyWith(
+            color: AppColors.textSecondary,
+            fontWeight: FontWeight.w600,
+            fontSize: 11.5,
           ),
-          Positioned(
-            top: 40,
-            right: 20,
-            child: IconButton(
-              icon: const Icon(Icons.close, color: Colors.white, size: 30),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ),
-          if (widget.imageUrls.length > 1)
-            Positioned(
-              bottom: 20,
-              left: 0,
-              right: 0,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  widget.imageUrls.length,
-                  (index) => Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _currentIndex == index
-                          ? Colors.white
-                          : Colors.white.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SheetActionRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool isDanger;
+  final VoidCallback onTap;
+
+  const _SheetActionRow({
+    required this.icon,
+    required this.label,
+    this.isDanger = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isDanger ? AppColors.danger : AppColors.textPrimary;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppDimens.radius),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 14),
+            Text(
+              label,
+              style: AppTextStyles.bodyLarge.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

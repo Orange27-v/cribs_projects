@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/utils/formatters.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import '../../constants.dart';
 
 /// Efficient marker widget that manages ALL user markers in a single widget
 class UserMarker extends StatefulWidget {
@@ -50,6 +51,19 @@ class UserMarkerState extends State<UserMarker>
     if (kDebugMode) {
       debugPrint(
           'USER_MARKER: Initialized with ${_users.length} users, visible: $_visible');
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant UserMarker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visible != widget.visible) {
+      _visible = widget.visible;
+    }
+    if (oldWidget.users != widget.users) {
+      _users = widget.users;
+      _buildUserCache();
+      _positions.removeWhere((key, value) => !_userCache.containsKey(key));
     }
   }
 
@@ -310,22 +324,14 @@ class UserMarkerState extends State<UserMarker>
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isOnline ? Colors.green : Colors.blue,
+                    color: isOnline ? AppColors.success : AppColors.primary,
                     width: 2.5,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (isOnline ? Colors.green : Colors.blue)
-                          .withValues(alpha: 0.4),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
                 ),
                 child: CircleAvatar(
                   radius: 23,
                   backgroundImage: _getUserImageProvider(user),
-                  backgroundColor: kWhite,
+                  backgroundColor: AppColors.surface,
                   onBackgroundImageError: (exception, stackTrace) {
                     if (kDebugMode) {
                       debugPrint(
@@ -336,7 +342,6 @@ class UserMarkerState extends State<UserMarker>
                 ),
               ),
             ),
-            // Online indicator
             if (isOnline)
               Positioned(
                 bottom: 1,
@@ -345,9 +350,9 @@ class UserMarkerState extends State<UserMarker>
                   width: 12,
                   height: 12,
                   decoration: BoxDecoration(
-                    color: Colors.green,
+                    color: AppColors.success,
                     shape: BoxShape.circle,
-                    border: Border.all(color: kWhite, width: 2),
+                    border: Border.all(color: AppColors.surface, width: 2),
                   ),
                 ),
               ),
@@ -359,32 +364,17 @@ class UserMarkerState extends State<UserMarker>
 
   ImageProvider _getUserImageProvider(Map<String, dynamic> user) {
     final String? imagePath = user['image']?.toString();
-
-    if (imagePath == null || imagePath.isEmpty) {
+    if (imagePath == null ||
+        imagePath.trim().isEmpty ||
+        imagePath.contains('default_profile')) {
       return const AssetImage('assets/images/default_profile.jpg');
     }
 
-    // If it's already a full HTTP/HTTPS URL, use it directly
-    if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
-      return NetworkImage(imagePath);
+    final resolved = AppFormatters.resolveStorageUrl(imagePath);
+    if (resolved.startsWith('http://') || resolved.startsWith('https://')) {
+      return NetworkImage(resolved);
     }
-
-    // For relative paths, construct full URL
-    String fullImageUrl;
-    if (imagePath.startsWith('storage/')) {
-      fullImageUrl = '$kMainBaseUrl$imagePath';
-    } else if (imagePath.startsWith('profile_pictures/')) {
-      fullImageUrl = '$kMainBaseUrl/storage/$imagePath';
-    } else if (imagePath.startsWith('/')) {
-      fullImageUrl = '$kMainBaseUrl${imagePath.substring(1)}';
-    } else {
-      fullImageUrl = '$kMainBaseUrl/storage/$imagePath';
-    }
-
-    if (kDebugMode) {
-      debugPrint('USER_MARKER: Image URL for ${user['name']}: $fullImageUrl');
-    }
-    return NetworkImage(fullImageUrl);
+    return const AssetImage('assets/images/default_profile.jpg');
   }
 
   @override

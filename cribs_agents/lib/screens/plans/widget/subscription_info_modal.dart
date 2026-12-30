@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 /// Shows a modal bottom sheet with current subscription information.
@@ -50,10 +51,10 @@ class SubscriptionInfoContent extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: kWhite,
+        color: AppColors.surface,
         borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
+          topLeft: Radius.circular(AppDimens.radiusLarge),
+          topRight: Radius.circular(AppDimens.radiusLarge),
         ),
       ),
       padding: const EdgeInsets.all(24),
@@ -62,69 +63,55 @@ class SubscriptionInfoContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: kGreen.withValues(alpha: 0.1),
+            padding: const EdgeInsets.all(14),
+            decoration: const BoxDecoration(
+              color: AppColors.successLight,
               shape: BoxShape.circle,
             ),
-            child: SvgPicture.asset(
-              'assets/icons/success.svg',
-              height: 40,
-              width: 40,
+            child: const Icon(
+              FeatherIcons.checkCircle,
+              size: 32,
+              color: AppColors.success,
             ),
           ),
           const SizedBox(height: 16),
           Text(
             'Active Subscription',
-            style: GoogleFonts.roboto(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: kBlack87,
-            ),
+            style: AppTextStyles.h2.copyWith(fontSize: 20),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             'You are subscribed to',
-            style: GoogleFonts.roboto(
-              fontSize: 14,
-              color: kGrey600,
-            ),
+            style: AppTextStyles.bodyMedium,
           ),
           const SizedBox(height: 4),
           Text(
             planName ?? 'Unknown Plan',
-            style: GoogleFonts.roboto(
+            style: AppTextStyles.h3.copyWith(
               fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: kPrimaryColor,
+              color: AppColors.primary,
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: kGrey100,
-              borderRadius: BorderRadius.circular(12),
+              color: AppColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(AppDimens.radius),
+              border: Border.all(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
             ),
             child: Column(
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Start Date',
-                      style: GoogleFonts.roboto(
-                        fontSize: 14,
-                        color: kGrey600,
-                      ),
-                    ),
+                    Text('Start Date', style: AppTextStyles.bodyMedium),
                     Text(
                       startDate != null ? _formatDate(startDate!) : 'N/A',
-                      style: GoogleFonts.roboto(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: kBlack87,
-                      ),
+                      style: AppTextStyles.h4.copyWith(fontSize: 14),
                     ),
                   ],
                 ),
@@ -132,19 +119,12 @@ class SubscriptionInfoContent extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Expiry Date',
-                      style: GoogleFonts.roboto(
-                        fontSize: 14,
-                        color: kGrey600,
-                      ),
-                    ),
+                    Text('Expiry Date', style: AppTextStyles.bodyMedium),
                     Text(
                       endDate != null ? _formatDate(endDate!) : 'N/A',
-                      style: GoogleFonts.roboto(
+                      style: AppTextStyles.h4.copyWith(
                         fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: kOrange,
+                        color: AppColors.warning,
                       ),
                     ),
                   ],
@@ -152,20 +132,15 @@ class SubscriptionInfoContent extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Text(
             'You can subscribe to a new plan after your current subscription expires.',
             textAlign: TextAlign.center,
-            style: GoogleFonts.roboto(
-              fontSize: 12,
-              color: kGrey500,
-              fontStyle: FontStyle.italic,
-            ),
+            style: AppTextStyles.caption,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           PrimaryButton(
             text: 'Got it',
-            backgroundColor: kPrimaryColor,
             onPressed: () => Navigator.pop(context),
           ),
         ],

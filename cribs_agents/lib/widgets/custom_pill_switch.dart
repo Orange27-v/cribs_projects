@@ -1,7 +1,9 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
 
+/// Flat Sendalli-styled segmented pill switch matching Cribs Arena.
 class CustomPillSwitch extends StatelessWidget {
   final int selectedIndex;
   final List<String> labels;
@@ -21,8 +23,12 @@ class CustomPillSwitch extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: kLightBlue.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(32),
+        color: AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: Row(
         children: List.generate(labels.length, (index) {
@@ -45,18 +51,15 @@ class CustomPillSwitch extends StatelessWidget {
       onTap: () => onTabSelected(index),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: kPrimaryColor.withValues(alpha: 0.1),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
+          color: isSelected ? AppColors.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppDimens.radius - 2),
+          border: isSelected
+              ? Border.all(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
+                )
               : null,
         ),
         child: Row(
@@ -64,18 +67,18 @@ class CustomPillSwitch extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 18,
-              color: isSelected ? kPrimaryColor : kGrey,
+              size: 16,
+              color: isSelected ? AppColors.primary : AppColors.textMuted,
             ),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.outfit(
+                style: AppTextStyles.bodySmall.copyWith(
                   fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? kPrimaryColor : kGrey,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? AppColors.primary : AppColors.textSecondary,
                 ),
               ),
             ),

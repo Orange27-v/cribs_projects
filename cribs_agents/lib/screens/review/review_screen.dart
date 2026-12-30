@@ -1,7 +1,13 @@
 import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/core/utils/formatters.dart';
 import 'package:cribs_agents/services/agent_review_service.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/app_network_image.dart';
+import 'package:cribs_agents/widgets/state_views.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
 
 class ReviewScreen extends StatefulWidget {
@@ -46,20 +52,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kGrey100,
-      appBar: AppBar(
-        backgroundColor: kWhite,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: kPrimaryColor),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Reviews',
-          style: TextStyle(color: kPrimaryColor, fontWeight: FontWeight.bold),
-        ),
-      ),
+      appBar: const AppHeaderBar(title: 'Reviews'),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingIndicatorView()
           : _error != null
               ? _buildErrorState()
               : _buildContent(),
@@ -143,43 +138,41 @@ class _ReviewScreenState extends State<ReviewScreen> {
   }
 
   Widget _buildHeader(AgentReviewData data) {
-    // Agent profile pictures - DB stores path like 'agent_pictures/1.jpg'
-    String? imageUrl;
-    if (data.agentImage != null && data.agentImage!.isNotEmpty) {
-      final imagePath = data.agentImage!;
-      // If path already includes folder prefix, use it directly
-      if (imagePath.startsWith('agent_pictures/') ||
-          imagePath.startsWith('profile_pictures/')) {
-        imageUrl = '$kMainBaseUrl/storage/$imagePath';
-      } else {
-        imageUrl = '$kMainBaseUrl/storage/agent_pictures/$imagePath';
-      }
-    }
+    final resolvedPath =
+        (data.agentImage != null && data.agentImage!.isNotEmpty)
+            ? (data.agentImage!.contains('/')
+                ? data.agentImage!
+                : 'agent_pictures/${data.agentImage!}')
+            : null;
 
     return Column(
       children: [
         const SizedBox(height: 16),
-        CircleAvatar(
-          radius: 40,
-          backgroundColor: kGrey.shade200,
-          backgroundImage: imageUrl != null ? NetworkImage(imageUrl) : null,
-          child: imageUrl == null
-              ? Icon(Icons.person, size: 40, color: kGrey.shade400)
-              : null,
+        Container(
+          width: 80,
+          height: 80,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: kGrey.shade200,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: AppNetworkImage.avatar(
+            imagePath: resolvedPath != null
+                ? AppFormatters.resolveStorageUrl(resolvedPath)
+                : null,
+            width: 80,
+            height: 80,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
           data.agentName,
-          style: GoogleFonts.roboto(
-            fontSize: kFontSize24,
-            fontWeight: FontWeight.bold,
-            color: kBlack87,
-          ),
+          style: AppTextStyles.h2.copyWith(fontSize: 22),
         ),
         const SizedBox(height: 4),
         Text(
           data.agentLocation,
-          style: const TextStyle(color: kGrey, fontSize: kFontSize10),
+          style: AppTextStyles.bodySmall,
         ),
         const SizedBox(height: 8),
         Row(
@@ -216,15 +209,21 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: const BoxDecoration(color: kWhite, borderRadius: kRadius16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
+      ),
       child: Row(
         children: [
           Text(
             data.averageRating,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize32,
-              fontWeight: FontWeight.bold,
-              color: kPrimaryColor,
+            style: AppTextStyles.h1.copyWith(
+              fontSize: 32,
+              color: AppColors.primary,
             ),
           ),
           const SizedBox(width: 16),
@@ -284,17 +283,10 @@ class _ReviewListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // User profile pictures are stored in profile_pictures folder
-    // The path from DB may include 'profile_pictures/' prefix or just filename
-    String? imageUrl;
-    if (review.reviewerImage != null && review.reviewerImage!.isNotEmpty) {
-      final imagePath = review.reviewerImage!;
-      if (imagePath.startsWith('profile_pictures/')) {
-        imageUrl = '$kMainBaseUrl/storage/$imagePath';
-      } else {
-        imageUrl = '$kMainBaseUrl/storage/profile_pictures/$imagePath';
-      }
-    }
+    final imagePath = review.reviewerImage;
+    final resolvedUrl = (imagePath != null && imagePath.isNotEmpty)
+        ? AppFormatters.resolveStorageUrl(imagePath)
+        : null;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 16.0),
@@ -303,14 +295,19 @@ class _ReviewListItem extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: kGrey.shade200,
-                backgroundImage:
-                    imageUrl != null ? NetworkImage(imageUrl) : null,
-                child: imageUrl == null
-                    ? Icon(Icons.person, size: 20, color: kGrey.shade400)
-                    : null,
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: kGrey.shade200,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: AppNetworkImage.avatar(
+                  imagePath: resolvedUrl,
+                  width: 40,
+                  height: 40,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(

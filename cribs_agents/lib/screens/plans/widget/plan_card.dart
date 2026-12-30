@@ -1,7 +1,10 @@
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:cribs_agents/constants.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:cribs_agents/models/agent_plan.dart';
 import 'package:intl/intl.dart';
 
@@ -47,20 +50,16 @@ class PlanCard extends StatelessWidget {
       children: [
         Container(
           decoration: BoxDecoration(
-            color: kWhite,
-            borderRadius: BorderRadius.circular(16),
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
             border: isCurrentPlan
-                ? Border.all(color: kGreen, width: 2)
+                ? Border.all(color: AppColors.success, width: 1.5)
                 : isPopular
-                    ? Border.all(color: color, width: 2)
-                    : Border.all(color: Colors.transparent),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+                    ? Border.all(color: color, width: 1.5)
+                    : Border.all(
+                        color: AppColors.border,
+                        width: AppDimens.borderWidth,
+                      ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -70,21 +69,20 @@ class PlanCard extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: isCurrentPlan
-                      ? kGreen.withValues(alpha: 0.1)
-                      : color.withValues(alpha: 0.1),
+                      ? AppColors.successLight
+                      : color.withValues(alpha: 0.08),
                   borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(16),
-                    topRight: Radius.circular(16),
+                    topLeft: Radius.circular(AppDimens.radiusLarge),
+                    topRight: Radius.circular(AppDimens.radiusLarge),
                   ),
                 ),
                 child: Column(
                   children: [
                     Text(
                       plan.name,
-                      style: GoogleFonts.roboto(
+                      style: AppTextStyles.h3.copyWith(
                         fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: isCurrentPlan ? kGreen : color,
+                        color: isCurrentPlan ? AppColors.success : color,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -93,17 +91,15 @@ class PlanCard extends StatelessWidget {
                         children: [
                           TextSpan(
                             text: currencyFormatter.format(plan.price),
-                            style: GoogleFonts.roboto(
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
-                              color: kBlack87,
+                            style: AppTextStyles.h1.copyWith(
+                              fontSize: 26,
+                              color: AppColors.textPrimary,
                             ),
                           ),
                           TextSpan(
                             text: '/month',
-                            style: GoogleFonts.roboto(
-                              fontSize: 14,
-                              color: kGrey600,
+                            style: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.textSecondary,
                             ),
                           ),
                         ],
@@ -113,10 +109,7 @@ class PlanCard extends StatelessWidget {
                     Text(
                       plan.description,
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.roboto(
-                        fontSize: 12,
-                        color: kGrey600,
-                      ),
+                      style: AppTextStyles.bodySmall,
                     ),
                     // Show expiry date if this is the current plan
                     if (isCurrentPlan && subscriptionEndDate != null) ...[
@@ -125,15 +118,15 @@ class PlanCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 4),
                         decoration: BoxDecoration(
-                          color: kGreen.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
+                          color: AppColors.success.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                         ),
                         child: Text(
                           'Expires: ${_formatDate(subscriptionEndDate!)}',
-                          style: GoogleFonts.roboto(
+                          style: AppTextStyles.caption.copyWith(
                             fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: kGreen,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.success,
                           ),
                         ),
                       ),
@@ -149,18 +142,18 @@ class PlanCard extends StatelessWidget {
                     if (plan.features.isNotEmpty)
                       ...plan.features.map((feature) => FeatureItem(
                           feature: feature,
-                          color: isCurrentPlan ? kGreen : color)),
-                    const SizedBox(height: 24),
+                          color: isCurrentPlan ? AppColors.success : color)),
+                    const SizedBox(height: 20),
                     PrimaryButton(
                       text: hasActiveSubscription
                           ? (isCurrentPlan
-                              ? '✓ Current Plan'
+                              ? 'Current Plan'
                               : 'View Subscription')
                           : 'Subscribe',
                       backgroundColor: isCurrentPlan
-                          ? kGreen
+                          ? AppColors.success
                           : hasActiveSubscription
-                              ? kGrey400
+                              ? AppColors.textMuted
                               : color,
                       onPressed: hasActiveSubscription
                           ? onViewSubscription
@@ -170,11 +163,7 @@ class PlanCard extends StatelessWidget {
                       const SizedBox(height: 8),
                       Text(
                         'Complete current subscription first',
-                        style: GoogleFonts.roboto(
-                          fontSize: 11,
-                          color: kGrey500,
-                          fontStyle: FontStyle.italic,
-                        ),
+                        style: AppTextStyles.caption,
                       ),
                     ],
                   ],
@@ -194,15 +183,15 @@ class PlanCard extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
-                  color: kGreen,
-                  borderRadius: BorderRadius.circular(20),
+                  color: AppColors.success,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                 ),
                 child: Text(
                   'CURRENT PLAN',
-                  style: GoogleFonts.roboto(
+                  style: AppTextStyles.caption.copyWith(
                     fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: kWhite,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textInverse,
                   ),
                 ),
               ),
@@ -220,14 +209,14 @@ class PlanCard extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
                   color: color,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                 ),
                 child: Text(
                   'MOST POPULAR',
-                  style: GoogleFonts.roboto(
+                  style: AppTextStyles.caption.copyWith(
                     fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: kWhite,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textInverse,
                   ),
                 ),
               ),
@@ -252,31 +241,30 @@ class FeatureItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
-          color: kGrey.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(8),
+          color: AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
+                color: color.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.check, color: color, size: 14),
+              child: Icon(FeatherIcons.check, color: color, size: 13),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 feature,
-                style: GoogleFonts.roboto(
-                  fontSize: 14,
+                style: AppTextStyles.bodyMedium.copyWith(
+                  color: AppColors.textPrimary,
                   fontWeight: FontWeight.w500,
-                  color: kBlack87,
                 ),
               ),
             ),

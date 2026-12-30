@@ -1,20 +1,24 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/screens/withdrawal/widgets/bank_search_modal.dart';
 import 'package:cribs_agents/services/withdrawal_service.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class AddBankView extends StatelessWidget {
   final List<Bank> banks;
+  final bool isLoadingBanks;
   final Bank? selectedBank;
   final ValueChanged<Bank?> onBankChanged;
   final TextEditingController accountNumberController;
   final ValueChanged<String> onAccountNumberChanged;
   final bool isVerifying;
   final String? verifiedAccountName;
+  final String? verificationError;
+  final VoidCallback? onRetryVerify;
   final bool isSavingBank;
   final VoidCallback? onSave;
   final VoidCallback onBack;
@@ -22,12 +26,15 @@ class AddBankView extends StatelessWidget {
   const AddBankView({
     super.key,
     required this.banks,
+    this.isLoadingBanks = false,
     required this.selectedBank,
     required this.onBankChanged,
     required this.accountNumberController,
     required this.onAccountNumberChanged,
     required this.isVerifying,
     required this.verifiedAccountName,
+    this.verificationError,
+    this.onRetryVerify,
     required this.isSavingBank,
     required this.onSave,
     required this.onBack,
@@ -36,115 +43,93 @@ class AddBankView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20.0),
+      padding: EdgeInsets.symmetric(
+        horizontal: AppDimens.horizontalPadding(context),
+        vertical: 20,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: onBack,
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  height: 40,
-                  width: 40,
-                  decoration: BoxDecoration(
-                    color: kPrimaryColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Center(
-                    child: Padding(
-                      padding: EdgeInsets.only(left: 6.0),
-                      child: Icon(Icons.arrow_back_ios,
-                          size: 18, color: kPrimaryColor),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                'Add Bank Account',
-                style: GoogleFonts.roboto(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: kPrimaryColor,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: kWhite,
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppDimens.radius),
+              border: Border.all(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Select Bank',
-                  style: GoogleFonts.roboto(
-                    fontSize: 14,
+                  style: AppTextStyles.bodyMedium.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: kGrey600,
+                    color: AppColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 12),
                 InkWell(
-                  onTap: () {
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (context) => BankSearchModal(
-                        banks: banks,
-                        onSelect: onBankChanged,
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(8),
+                  onTap: isLoadingBanks
+                      ? null
+                      : () {
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (context) => BankSearchModal(
+                              banks: banks,
+                              onSelect: onBankChanged,
+                            ),
+                          );
+                        },
+                  borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 16,
                     ),
                     decoration: BoxDecoration(
-                      color: kWhite,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: kGrey.shade200),
+                      color: AppColors.surface,
+                      borderRadius:
+                          BorderRadius.circular(AppDimens.radiusSmall),
+                      border: Border.all(
+                        color: AppColors.border,
+                        width: AppDimens.borderWidth,
+                      ),
                     ),
                     child: Row(
                       children: [
                         Icon(
-                          Icons.account_balance,
+                          FeatherIcons.briefcase,
+                          size: 18,
                           color: selectedBank != null
-                              ? kPrimaryColor
-                              : kGrey.shade400,
+                              ? AppColors.primary
+                              : AppColors.textMuted,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            selectedBank?.name ?? 'Choose your bank',
-                            style: GoogleFonts.roboto(
-                              fontSize: 14,
+                            isLoadingBanks
+                                ? 'Loading banks...'
+                                : (selectedBank?.name ?? 'Choose your bank'),
+                            style: AppTextStyles.bodyMedium.copyWith(
                               color: selectedBank != null
-                                  ? kBlack87
-                                  : kGrey.shade400,
+                                  ? AppColors.textPrimary
+                                  : AppColors.textMuted,
                             ),
                           ),
                         ),
-                        Icon(
-                          Icons.arrow_drop_down,
-                          color: kGrey.shade600,
-                        ),
+                        if (isLoadingBanks)
+                          const CustomLoadingIndicator(size: 16, strokeWidth: 2)
+                        else
+                          const Icon(
+                            FeatherIcons.chevronDown,
+                            size: 18,
+                            color: AppColors.textSecondary,
+                          ),
                       ],
                     ),
                   ),
@@ -152,29 +137,25 @@ class AddBankView extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: kWhite,
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppDimens.radius),
+              border: Border.all(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Account Number',
-                  style: GoogleFonts.roboto(
-                    fontSize: 14,
+                  style: AppTextStyles.bodyMedium.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: kGrey600,
+                    color: AppColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -186,51 +167,67 @@ class AddBankView extends StatelessWidget {
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                   ],
-                  style: GoogleFonts.roboto(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w400,
+                  style: AppTextStyles.bodyLarge.copyWith(
+                    fontWeight: FontWeight.w500,
                     letterSpacing: 1.2,
-                    color: selectedBank != null ? kBlack87 : kGrey400,
+                    color: selectedBank != null
+                        ? AppColors.textPrimary
+                        : AppColors.textMuted,
                   ),
                   decoration: InputDecoration(
                     hintText: selectedBank != null
                         ? '0000000000'
                         : 'Select bank first',
-                    hintStyle: GoogleFonts.roboto(
-                      color: kGrey.shade300,
+                    hintStyle: AppTextStyles.bodyLarge.copyWith(
+                      color: AppColors.textMuted,
                       letterSpacing: 1.2,
                     ),
                     counterText: '',
                     filled: true,
-                    fillColor: selectedBank != null ? kGrey100 : kGrey200,
+                    fillColor: selectedBank != null
+                        ? AppColors.surfaceMuted
+                        : AppColors.surfaceMuted.withValues(alpha: 0.6),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius:
+                          BorderRadius.circular(AppDimens.radiusSmall),
                       borderSide: BorderSide.none,
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: kGrey.shade200),
+                      borderRadius:
+                          BorderRadius.circular(AppDimens.radiusSmall),
+                      borderSide: const BorderSide(
+                        color: AppColors.border,
+                        width: AppDimens.borderWidth,
+                      ),
                     ),
                     disabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: kGrey.shade200),
+                      borderRadius:
+                          BorderRadius.circular(AppDimens.radiusSmall),
+                      borderSide: const BorderSide(
+                        color: AppColors.border,
+                        width: AppDimens.borderWidth,
+                      ),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide:
-                          const BorderSide(color: kPrimaryColor, width: 2),
+                      borderRadius:
+                          BorderRadius.circular(AppDimens.radiusSmall),
+                      borderSide: const BorderSide(
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                     ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 16,
                     ),
                     prefixIcon: Icon(
-                      Icons.numbers,
+                      FeatherIcons.hash,
+                      size: 16,
                       color: selectedBank == null
-                          ? kGrey400
+                          ? AppColors.textMuted
                           : (accountNumberController.text.length == 10
-                              ? kPrimaryColor
-                              : kGrey.shade400),
+                              ? AppColors.primary
+                              : AppColors.textMuted),
                     ),
                   ),
                   onChanged: onAccountNumberChanged,
@@ -238,116 +235,133 @@ class AddBankView extends StatelessWidget {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Icon(Icons.info_outline, size: 12, color: kGrey.shade400),
+                    const Icon(
+                      FeatherIcons.info,
+                      size: 12,
+                      color: AppColors.textMuted,
+                    ),
                     const SizedBox(width: 6),
                     Text(
-                      'Enter your 10-digit account number',
-                      style: GoogleFonts.roboto(
-                        fontSize: 11,
-                        color: kGrey,
-                      ),
+                      'Enter your 10-digit account number to verify automatically',
+                      style: AppTextStyles.caption,
                     ),
                   ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           if (isVerifying)
             Container(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: kWhite,
-                borderRadius: BorderRadius.circular(8),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppDimens.radius),
+                border: Border.all(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
+                ),
               ),
               child: Row(
                 children: [
-                  const SizedBox(
-                    height: 24,
-                    width: 24,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: kPrimaryColor,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
+                  const CustomLoadingIndicator(size: 22, strokeWidth: 2.2),
+                  const SizedBox(width: 14),
                   Text(
-                    'Verifying account...',
-                    style: GoogleFonts.roboto(
-                      fontSize: 14,
-                      color: kGrey600,
-                      fontWeight: FontWeight.w500,
+                    'Verifying account details...',
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
             )
+          else if (verificationError != null)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.dangerLight,
+                borderRadius: BorderRadius.circular(AppDimens.radius),
+                border: Border.all(
+                  color: AppColors.danger.withValues(alpha: 0.3),
+                  width: AppDimens.borderWidth,
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    FeatherIcons.alertCircle,
+                    color: AppColors.danger,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      verificationError!,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.danger,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (onRetryVerify != null)
+                    TextButton(
+                      onPressed: onRetryVerify,
+                      child: const Text('Retry'),
+                    ),
+                ],
+              ),
+            )
           else if (verifiedAccountName != null)
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: kWhite,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.green.shade200, width: 2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.green.withValues(alpha: 0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppDimens.radius),
+                border: Border.all(color: AppColors.success, width: 1.2),
               ),
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(8),
+                      color: AppColors.successLight,
+                      borderRadius:
+                          BorderRadius.circular(AppDimens.radiusSmall),
                     ),
-                    child: Icon(
-                      Icons.verified_rounded,
-                      color: Colors.green.shade600,
-                      size: 28,
+                    child: const Icon(
+                      FeatherIcons.checkCircle,
+                      color: AppColors.success,
+                      size: 24,
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            SvgPicture.asset(
-                              'assets/icons/success.svg',
-                              height: 14,
-                              width: 14,
+                            const Icon(
+                              FeatherIcons.check,
+                              size: 13,
+                              color: AppColors.success,
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             Text(
                               'Account Verified',
-                              style: GoogleFonts.roboto(
-                                fontSize: 12,
-                                color: Colors.green.shade700,
-                                fontWeight: FontWeight.w600,
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.success,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           verifiedAccountName!,
-                          style: GoogleFonts.roboto(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: kPrimaryColor,
+                          style: AppTextStyles.h4.copyWith(
+                            fontSize: 15.5,
+                            color: AppColors.primary,
                           ),
                         ),
                       ],
@@ -356,7 +370,7 @@ class AddBankView extends StatelessWidget {
                 ],
               ),
             ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 28),
           PrimaryButton(
             text: 'Save Bank Account',
             onPressed: onSave,

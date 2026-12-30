@@ -33,6 +33,8 @@ class AgentMapController extends Controller
                 ->whereNotNull('longitude')
                 ->where('latitude', '!=', '')
                 ->where('longitude', '!=', '')
+                ->orderByDesc('login_status')
+                ->limit(100)
                 ->get();
 
             // Format the data for map display

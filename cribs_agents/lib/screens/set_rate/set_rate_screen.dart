@@ -1,39 +1,84 @@
-import 'package:cribs_agents/constants.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
 import 'package:cribs_agents/services/rate_service.dart';
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/currency_input_well.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 class SetRateScreen extends StatefulWidget {
-  const SetRateScreen({super.key});
+  final RateService? rateService;
+
+  const SetRateScreen({
+    super.key,
+    this.rateService,
+  });
 
   @override
   State<SetRateScreen> createState() => _SetRateScreenState();
 }
 
 class _SetRateScreenState extends State<SetRateScreen> {
-  final RateService _rateService = RateService();
-  final TextEditingController _amountController = TextEditingController(
-    text: "0.00",
-  );
+  static const double _maxRate = 10000.0;
+  static const List<double> _presets = [0, 1000, 2000, 3000, 5000, 10000];
+
+  late final RateService _rateService;
+  final TextEditingController _amountController = TextEditingController();
 
   bool _isLoading = true;
   bool _isSaving = false;
   double _currentBookingFees = 0.0;
+  double? _editedAmount;
   String? _errorMessage;
+  String? _statusMessage;
+  bool _isStatusError = false;
 
   @override
   void initState() {
     super.initState();
+    _rateService = widget.rateService ?? RateService();
+    _amountController.addListener(_onAmountChanged);
     _fetchCurrentBookingFees();
   }
 
   @override
   void dispose() {
+    _amountController.removeListener(_onAmountChanged);
     _amountController.dispose();
     super.dispose();
   }
+
+  void _onAmountChanged() {
+    final text = _amountController.text.replaceAll(',', '').trim();
+    setState(() {
+      _editedAmount = text.isEmpty ? null : double.tryParse(text);
+      if (_statusMessage != null) _statusMessage = null;
+    });
+  }
+
+  String _formatInputValue(double value) {
+    final fmt = NumberFormat('#,##0');
+    if (value % 1 == 0) return fmt.format(value.toInt());
+    final intPart = fmt.format(value.truncate());
+    final decPart = value.toStringAsFixed(2).split('.')[1];
+    return '$intPart.$decPart';
+  }
+
+  bool get _hasInvalidAmount =>
+      _amountController.text.trim().isNotEmpty &&
+      (_editedAmount == null || _editedAmount! < 0 || _editedAmount! > _maxRate);
+
+  bool get _hasChanged =>
+      _editedAmount != null && (_editedAmount! - _currentBookingFees).abs() >= 0.01;
+
+  bool get _canSave =>
+      !_isSaving &&
+      _editedAmount != null &&
+      !_hasInvalidAmount &&
+      _hasChanged;
 
   /// Fetch the current booking fees from the server
   Future<void> _fetchCurrentBookingFees() async {
@@ -44,128 +89,177 @@ class _SetRateScreenState extends State<SetRateScreen> {
 
     final result = await _rateService.getBookingFees();
 
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-        if (result['success'] == true) {
-          _currentBookingFees = result['booking_fees'] ?? 0.0;
-          _amountController.text = _currentBookingFees.toStringAsFixed(2);
-        } else {
-          _errorMessage = result['message'];
-        }
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      if (result['success'] == true) {
+        _currentBookingFees = (result['booking_fees'] ?? 0.0).toDouble();
+        _amountController.text = _formatInputValue(_currentBookingFees);
+      } else {
+        _errorMessage = result['message']?.toString();
+      }
+    });
   }
 
   /// Save the booking fees to the server
   Future<void> _saveBookingFees() async {
-    // Parse the amount from the text field
-    final amount = double.tryParse(_amountController.text.replaceAll(',', ''));
+    FocusScope.of(context).unfocus();
+    final amount = _editedAmount;
 
     if (amount == null || amount < 0) {
-      _showSnackBar('Please enter a valid amount', isError: true);
+      setState(() {
+        _statusMessage = 'Please enter a valid amount';
+        _isStatusError = true;
+      });
       return;
     }
 
-    if (amount > 10000) {
-      _showSnackBar('Maximum booking fee is ₦10,000', isError: true);
+    if (amount > _maxRate) {
+      setState(() {
+        _statusMessage = 'Maximum booking fee is ₦10,000';
+        _isStatusError = true;
+      });
       return;
     }
 
     setState(() {
       _isSaving = true;
+      _statusMessage = null;
     });
 
     final result = await _rateService.setBookingFees(amount);
 
-    if (mounted) {
-      setState(() {
-        _isSaving = false;
-        if (result['success'] == true) {
-          _currentBookingFees = result['booking_fees'] ?? amount;
-          _amountController.text = _currentBookingFees.toStringAsFixed(2);
-          _showSnackBar('Booking fees updated successfully!', isError: false);
-        } else {
-          _showSnackBar(result['message'] ?? 'Failed to update booking fees',
-              isError: true);
-        }
-      });
-    }
-  }
-
-  void _showSnackBar(String message, {required bool isError}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Colors.red : Colors.green,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
-        margin: const EdgeInsets.all(16),
-      ),
-    );
+    if (!mounted) return;
+    setState(() {
+      _isSaving = false;
+      if (result['success'] == true) {
+        _currentBookingFees = (result['booking_fees'] ?? amount).toDouble();
+        _amountController.text = _formatInputValue(_currentBookingFees);
+        _editedAmount = _currentBookingFees;
+        _statusMessage = 'Inspection rate updated successfully!';
+        _isStatusError = false;
+      } else {
+        _statusMessage =
+            result['message']?.toString() ?? 'Failed to update inspection rate';
+        _isStatusError = true;
+      }
+    });
   }
 
   /// Format currency for display
   String _formatCurrency(double amount) {
-    final formatter = NumberFormat.currency(
+    return NumberFormat.currency(
       locale: 'en_NG',
       symbol: '₦',
       decimalDigits: 2,
-    );
-    return formatter.format(amount);
+    ).format(amount);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        backgroundColor: kWhite,
-        elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: kPrimaryColor),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          'Set Rate',
-          style: GoogleFonts.roboto(
-            color: kPrimaryColor,
-            fontWeight: FontWeight.bold,
+    return PopScope(
+      canPop: !_isSaving,
+      child: GestureDetector(
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppHeaderBar(
+            title: 'Set Rate',
+            onBack: () {
+              if (!_isSaving) Navigator.of(context).pop();
+            },
           ),
+          body: _isLoading
+              ? const Center(child: CustomLoadingIndicator())
+              : _errorMessage != null
+                  ? _buildErrorState()
+                  : Column(
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppDimens.horizontalPadding(context),
+                              vertical: 20,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildCurrentRateCard(),
+                                const SizedBox(height: 16),
+                                if (_statusMessage != null) ...[
+                                  _buildStatusBanner(),
+                                  const SizedBox(height: 16),
+                                ],
+                                _buildSetRateCard(),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: AppDimens.horizontalPadding(context),
+                            vertical: 16,
+                          ),
+                          decoration: const BoxDecoration(
+                            color: AppColors.surface,
+                            border: Border(
+                              top: BorderSide(
+                                color: AppColors.border,
+                                width: AppDimens.borderWidth,
+                              ),
+                            ),
+                          ),
+                          child: SafeArea(
+                            top: false,
+                            child: PrimaryButton(
+                              text: _editedAmount != null
+                                  ? 'Save Rate · ₦${NumberFormat('#,##0').format(_editedAmount)}'
+                                  : 'Save Rate',
+                              isLoading: _isSaving,
+                              onPressed: _canSave ? _saveBookingFees : null,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
         ),
       ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: kPrimaryColor),
-            )
-          : _errorMessage != null
-              ? _buildErrorState()
-              : Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Column(
-                    children: [
-                      // Current booking fees card
-                      _buildCurrentRateCard(),
-                      const SizedBox(height: 32),
-                      // Set rate widget
-                      Expanded(
-                        child: _buildSetRateWidget(),
-                      ),
-                    ],
-                  ),
-                ),
-      bottomNavigationBar: _isLoading || _errorMessage != null
-          ? null
-          : Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
-              child: PrimaryButton(
-                text: _isSaving ? 'Saving...' : 'Confirm',
-                onPressed: _isSaving ? null : _saveBookingFees,
+    );
+  }
+
+  Widget _buildStatusBanner() {
+    final color = _isStatusError ? AppColors.danger : AppColors.success;
+    final bg =
+        _isStatusError ? AppColors.dangerLight : AppColors.successLight;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: color.withValues(alpha: 0.35),
+          width: AppDimens.borderWidth,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            _isStatusError ? FeatherIcons.alertCircle : FeatherIcons.checkCircle,
+            size: 16,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _statusMessage!,
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
               ),
             ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -173,50 +267,10 @@ class _SetRateScreenState extends State<SetRateScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Colors.red.shade300,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Error loading booking fees',
-              style: GoogleFonts.roboto(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: kPrimaryColor,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _errorMessage ?? 'An unknown error occurred',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.roboto(
-                fontSize: 14,
-                color: kGrey,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _fetchCurrentBookingFees,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: kPrimaryColor,
-                foregroundColor: kWhite,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-          ],
+        child: NetworkErrorWidget(
+          errorMessage: _errorMessage,
+          onRefresh: _fetchCurrentBookingFees,
+          title: 'Error Loading Rate',
         ),
       ),
     );
@@ -225,21 +279,10 @@ class _SetRateScreenState extends State<SetRateScreen> {
   Widget _buildCurrentRateCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [kPrimaryColor, Color(0xFF1E3A5F)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [
-          BoxShadow(
-            color: kPrimaryColor.withValues(alpha: 0.3),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,42 +292,44 @@ class _SetRateScreenState extends State<SetRateScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: kWhite.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
+                  color: AppColors.textInverse.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(AppDimens.radius),
                 ),
                 child: const Icon(
-                  Icons.price_change_outlined,
-                  color: kWhite,
-                  size: 24,
+                  FeatherIcons.tag,
+                  color: AppColors.textInverse,
+                  size: 20,
                 ),
               ),
               const SizedBox(width: 12),
-              Text(
-                'Current Inspection Rate',
-                style: GoogleFonts.roboto(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: kWhite.withValues(alpha: 0.9),
+              Expanded(
+                child: Text(
+                  'Current Inspection Rate',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textInverse.withValues(alpha: 0.9),
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Text(
             _formatCurrency(_currentBookingFees),
-            style: GoogleFonts.roboto(
-              fontSize: 36,
-              fontWeight: FontWeight.bold,
-              color: kWhite,
-              letterSpacing: -0.5,
+            style: AppTextStyles.h1.copyWith(
+              fontSize: 30,
+              color: AppColors.textInverse,
+              letterSpacing: -0.4,
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            'per property inspection',
-            style: GoogleFonts.roboto(
-              fontSize: 12,
-              color: kWhite.withValues(alpha: 0.7),
+            _currentBookingFees == 0
+                ? 'Free property inspections enabled'
+                : 'per property inspection',
+            style: AppTextStyles.caption.copyWith(
+              color: AppColors.textInverse.withValues(alpha: 0.8),
             ),
           ),
         ],
@@ -292,56 +337,43 @@ class _SetRateScreenState extends State<SetRateScreen> {
     );
   }
 
-  Widget _buildSetRateWidget() {
+  Widget _buildSetRateCard() {
+    final fmt = NumberFormat('#,##0');
+    final isOverMax = (_editedAmount ?? 0) > _maxRate;
+
+    final helperText = isOverMax
+        ? 'Maximum allowed inspection rate is ₦10,000'
+        : (_hasInvalidAmount
+            ? 'Please enter a valid non-negative amount'
+            : '₦0 – ₦10,000 per inspection · Clients pay on booking');
+
     return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Set your inspection rate',
-          style: GoogleFonts.roboto(color: kGrey, fontSize: 16),
+        NeloAmountPanel(
+          controller: _amountController,
+          label: 'New inspection rate',
+          subtitle: 'Current rate : ${_formatCurrency(_currentBookingFees)}',
+          helperText: helperText,
+          hasError: _hasInvalidAmount,
         ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(
-              '₦',
-              style: GoogleFonts.roboto(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: kPrimaryColor,
-              ),
-            ),
-            const SizedBox(width: 4),
-            IntrinsicWidth(
-              child: TextFormField(
-                controller: _amountController,
-                textAlign: TextAlign.start,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                style: GoogleFonts.roboto(
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                  color: kPrimaryColor,
-                ),
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'Maximum: ₦10,000',
-          style: GoogleFonts.roboto(
-            fontSize: 12,
-            color: kGrey.withValues(alpha: 0.7),
-          ),
+        const SizedBox(height: 14),
+        NeloPresetGrid(
+          options: _presets.map((preset) {
+            final label = preset == 0 ? 'Free (₦0)' : '₦${fmt.format(preset)}';
+            return NeloPresetOption(
+              label: label,
+              selected: _editedAmount != null && (_editedAmount! - preset).abs() < 0.01,
+              emphasised: preset == 0,
+              onTap: () {
+                final formatted = _formatInputValue(preset);
+                _amountController.text = formatted;
+                _amountController.selection = TextSelection.collapsed(
+                  offset: formatted.length,
+                );
+              },
+            );
+          }).toList(),
         ),
       ],
     );

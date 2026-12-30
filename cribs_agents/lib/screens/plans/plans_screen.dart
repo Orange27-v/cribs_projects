@@ -1,7 +1,16 @@
+import 'dart:io';
+
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/screens/plans/payment_result_screens.dart';
+import 'package:cribs_agents/screens/plans/payment_webview_screen.dart';
+import 'package:cribs_agents/utils/snackbar_helper.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cribs_agents/constants.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:cribs_agents/models/agent_plan.dart';
 import 'package:cribs_agents/services/plan_service.dart';
 import 'package:cribs_agents/screens/plans/widget/plan_card.dart';
@@ -116,14 +125,16 @@ class _PlansScreenState extends State<PlansScreen> {
       debugPrint('Error fetching platform fee: $e');
     }
 
-    // Initialize Google Play Billing
-    try {
-      await _planService.initializeInAppPurchase();
-      if (mounted) {
-        setState(() {}); // Rebuild to refresh IAP status if needed
+    // Only initialize Google Play Billing on Android devices.
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        await _planService.initializeInAppPurchase();
+        if (mounted) {
+          setState(() {});
+        }
+      } catch (e) {
+        debugPrint('Error initializing IAP: $e');
       }
-    } catch (e) {
-      debugPrint('Error initializing IAP: $e');
     }
   }
 
@@ -176,32 +187,24 @@ class _PlansScreenState extends State<PlansScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isAndroid = !kIsWeb && Platform.isAndroid;
+
     return Scaffold(
       backgroundColor: kGrey100,
-      appBar: AppBar(
-        title: Text(
-          'SUBSCRIPTION PLANS',
-          style: GoogleFonts.roboto(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: kBlack87,
-          ),
-        ),
-        centerTitle: true,
-        backgroundColor: kWhite,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: kBlack87),
+      appBar: AppHeaderBar(
+        title: 'Subscription Plans',
         actions: [
-          IconButton(
-            onPressed: _restorePurchases,
-            icon: const Icon(Icons.restore, size: 20),
-            tooltip: 'Restore Purchases',
-          ),
-          if (_isLoadingSubscription)
+          if (isAndroid)
+            IconButton(
+              onPressed: _restorePurchases,
+              icon: const Icon(FeatherIcons.rotateCcw, size: 19),
+              tooltip: 'Restore Google Play Purchases',
+            ),
+          if (_isLoadingSubscription || _isIapBusy)
             const Padding(
-              padding: EdgeInsets.all(16.0),
+              padding: EdgeInsets.symmetric(horizontal: 12),
               child: CustomLoadingIndicator(
-                size: 20,
+                size: 18,
                 strokeWidth: 2,
               ),
             ),
@@ -238,14 +241,17 @@ class _PlansScreenState extends State<PlansScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.error_outline, color: kRed, size: 48),
+                const Icon(
+                  FeatherIcons.alertCircle,
+                  color: AppColors.danger,
+                  size: 48,
+                ),
                 const SizedBox(height: 16),
                 Text(
                   'Failed to load plans: $error',
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.roboto(
-                    fontSize: 16,
-                    color: kBlack87,
+                  style: AppTextStyles.bodyLarge.copyWith(
+                    color: AppColors.textPrimary,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -326,8 +332,75 @@ class _PlansScreenState extends State<PlansScreen> {
       context: context,
       plan: plan,
       platformFee: _platformFee,
-      onPayWithGoogle: () => _subscribeWithGoogle(plan),
+      onPayWithGoogle: (!kIsWeb && Platform.isAndroid)
+          ? () => _subscribeWithGoogle(plan)
+          : null,
+      onPayWithPaystack: () => _subscribeWithPaystack(plan),
+      onPayWithWallet: () => _subscribeWithWallet(plan),
     );
+  }
+
+  Future<void> _subscribeWithPaystack(AgentPlan plan) async {
+    if (_isIapBusy) return;
+    setState(() => _isIapBusy = true);
+    try {
+      final session =
+          await _planService.initializePaystackSubscription(plan.id);
+      if (!mounted) return;
+      final authUrl = session['authorization_url'] ?? '';
+      final reference = session['reference'] ?? '';
+      if (authUrl.isEmpty || reference.isEmpty) {
+        throw Exception('Invalid Paystack checkout URL received.');
+      }
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => PaymentWebViewScreen(
+            authorizationUrl: authUrl,
+            reference: reference,
+          ),
+        ),
+      );
+      if (mounted) {
+        _loadData();
+      }
+    } catch (e) {
+      if (mounted) {
+        SnackbarHelper.showError(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isIapBusy = false);
+    }
+  }
+
+  Future<void> _subscribeWithWallet(AgentPlan plan) async {
+    if (_isIapBusy) return;
+    setState(() => _isIapBusy = true);
+    try {
+      await _planService.subscribeWithWallet(plan.id);
+      if (!mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => const PaymentSuccessScreen(),
+        ),
+      );
+      if (mounted) {
+        _loadData();
+      }
+    } catch (e) {
+      if (mounted) {
+        SnackbarHelper.showError(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isIapBusy = false);
+    }
   }
 
 

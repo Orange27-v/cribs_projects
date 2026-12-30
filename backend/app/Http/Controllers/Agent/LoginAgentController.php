@@ -23,15 +23,33 @@ class LoginAgentController extends Controller
 
             $agent = Agent::where('email', $request->email)->first();
 
-            if (!$agent || !Hash::check($request->password, $agent->password)) {
-                return response()->json(['message' => 'Invalid login details'], 401);
+            if (!$agent) {
+                return response()->json([
+                    'message' => 'No account found with this email address.',
+                    'error_code' => 'account_not_found',
+                ], 404);
+            }
+
+            if (!Hash::check($request->password, $agent->password)) {
+                if ($agent->auth_provider === 'google') {
+                    return response()->json([
+                        'message' => 'This account uses Google Sign-In. Tap Continue with Google.',
+                        'error_code' => 'use_google_signin',
+                    ], 401);
+                }
+
+                return response()->json([
+                    'message' => 'Password did not match. Please try again or reset your password.',
+                    'error_code' => 'incorrect_password',
+                ], 401);
             }
 
             // Check for email verification
             if (is_null($agent->email_verified_at)) {
                 return response()->json([
-                    'message' => 'Email not verified',
-                    'requires_verification' => true
+                    'message' => 'Please verify your email before logging in.',
+                    'email' => $agent->email,
+                    'requires_verification' => true,
                 ], 403);
             }
 
