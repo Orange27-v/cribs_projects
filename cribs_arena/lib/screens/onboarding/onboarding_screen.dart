@@ -119,14 +119,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 const SizedBox(height: 16),
                 Expanded(
                   child: ContentCard(
-                    padding: EdgeInsets.zero,
+                    expandChild: true,
+                    padding: EdgeInsets.all(horizontalPad),
                     backgroundColor: AppColors.surface,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppDimens.radius),
+                    child: Center(
                       child: Image.asset(
                         'assets/images/onboarding_map.png',
-                        fit: BoxFit.cover,
-                        width: double.infinity,
+                        fit: BoxFit.contain,
                       ),
                     ),
                   ),

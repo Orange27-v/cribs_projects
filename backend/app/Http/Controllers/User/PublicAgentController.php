@@ -32,7 +32,7 @@ class PublicAgentController extends Controller
         $lon = (float) $request->lon;
         $radius = (float) $request->radius;
 
-        $cacheKey = "nearby_agents_{$lat}_{$lon}_{$radius}";
+        $cacheKey = "nearby_agents_v2_{$lat}_{$lon}_{$radius}";
         $lockKey = "lock_{$cacheKey}";
 
         // Fast path: try to get from cache first
@@ -54,6 +54,7 @@ class PublicAgentController extends Controller
                             ->having('distance', '<', $radius)
                             ->orderBy('distance')
                             ->with('information')
+                            ->withCount(['activeProperties as properties_count'])
                             ->limit(50)
                             ->get();
 
@@ -78,6 +79,7 @@ class PublicAgentController extends Controller
         // Always query by agent_id since that's the primary key in cribs_agents table
         $agent = Agent::where('agent_id', $agentId)
             ->with(['information', 'reviews'])
+            ->withCount(['activeProperties as properties_count'])
             ->first();
 
         if (!$agent) {
@@ -92,8 +94,10 @@ class PublicAgentController extends Controller
      */
     public function index()
     {
-        $agents = Cache::remember('all_agents', now()->addMinutes(10), function () {
-            return Agent::with('information')->get();
+        $agents = Cache::remember('all_agents_v2', now()->addMinutes(10), function () {
+            return Agent::with('information')
+                ->withCount(['activeProperties as properties_count'])
+                ->get();
         });
 
         return response()->json(['status' => 'success', 'message' => 'All agents retrieved', 'data' => ['count' => count($agents), 'agents' => $agents]]);
@@ -114,6 +118,7 @@ class PublicAgentController extends Controller
 
             $agents = Agent::whereIn('agent_id', $savedAgentIds)
                 ->with(['information', 'reviews'])
+                ->withCount(['activeProperties as properties_count'])
                 ->get();
 
             return response()->json(['status' => 'success', 'message' => 'Saved agents retrieved successfully', 'data' => ['count' => $agents->count(), 'agents' => $agents]]);
@@ -192,6 +197,7 @@ class PublicAgentController extends Controller
 
         try {
             $agents = Agent::with(['information', 'reviews']) // Eager load information and reviews
+                ->withCount(['activeProperties as properties_count'])
                 ->selectRaw('cribs_agents.*, ( 6371 * acos( LEAST(1.0, GREATEST(-1.0, cos( radians(?) ) * cos( radians( CAST(latitude AS DECIMAL(10,8)) ) ) * cos( radians( CAST(longitude AS DECIMAL(10,8)) ) - radians(?) ) + sin( radians(?) ) * sin( radians( CAST(latitude AS DECIMAL(10,8)) ) ) ) ) ) ) AS distance', [$lat, $lon, $lat])
                 ->whereNotNull('latitude')
                 ->whereNotNull('longitude')

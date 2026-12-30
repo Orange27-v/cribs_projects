@@ -84,6 +84,15 @@ class Agent extends Authenticatable // Change to Authenticatable
     }
 
     /**
+     * Active properties listed by this agent.
+     */
+    public function activeProperties()
+    {
+        return $this->hasMany(Property::class, 'agent_id', 'agent_id')
+            ->where('status', 'Active');
+    }
+
+    /**
      * Get the agent's device tokens.
      */
     public function deviceTokens()

@@ -77,6 +77,7 @@ import 'package:cribs_arena/services/socket_service.dart';
 import 'package:cribs_arena/services/update_inspection_services.dart';
 import 'package:cribs_arena/services/user_auth_service.dart';
 import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/map/map_agent_preview_card.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:cribs_arena/widgets/app_network_image.dart';
@@ -1719,10 +1720,125 @@ void main() {
         );
         await tester.pump();
 
+        // Confirm all 4 OTP boxes render as exact 1:1 squares
+        for (int i = 0; i < 4; i++) {
+          final otpSize = tester.getSize(find.byType(TextField).at(i));
+          expect(otpSize.width, closeTo(otpSize.height, 0.5));
+        }
+
         await tester.enterText(find.byType(TextField).first, '4829');
         await tester.pumpAndSettle();
         expect(emailVerifiedDone, isTrue);
         expect(otpProvider.user?['first_name'], 'Ada');
+      },
+    );
+
+    testWidgets(
+      'MapAgentPreviewCard shows agent property count across 320px and 768px without overflow',
+      (tester) async {
+        addTearDown(() => tester.view.resetPhysicalSize());
+        addTearDown(() => tester.view.resetDevicePixelRatio());
+        tester.view.devicePixelRatio = 1.0;
+
+        for (final width in [320.0, 768.0]) {
+          tester.view.physicalSize = Size(width, 800);
+          await tester.pumpWidget(_wrapWithApp(
+            Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: MapAgentPreviewCard(
+                  agent: const Agent(
+                    id: 10,
+                    agentId: '777888',
+                    firstName: 'Adaeze',
+                    lastName: 'Nwachukwu',
+                    area: 'Lekki Phase 1, Lagos',
+                    averageRating: 4.8,
+                    totalReviews: 14,
+                    experienceYears: 5,
+                    bookingFees: 15000,
+                    isLicensed: true,
+                    propertiesCount: 6,
+                  ),
+                  onClose: () {},
+                  onViewProfile: () {},
+                  onChat: () {},
+                ),
+              ),
+            ),
+          ));
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(find.text('6 properties listed'), findsOneWidget);
+          expect(find.byIcon(FeatherIcons.home), findsOneWidget);
+        }
+
+        // Singular property count
+        tester.view.physicalSize = const Size(360, 800);
+        await tester.pumpWidget(_wrapWithApp(
+          Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: MapAgentPreviewCard(
+                agent: const Agent(
+                  id: 11,
+                  agentId: '777889',
+                  firstName: 'Tunde',
+                  lastName: 'Bakare',
+                  propertiesCount: 1,
+                ),
+                onClose: () {},
+                onViewProfile: () {},
+              ),
+            ),
+          ),
+        ));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.text('1 property listed'), findsOneWidget);
+
+        // Zero property count + fallback fetch when propertiesCount is null
+        SharedPreferences.setMockInitialValues({'auth_token': 'tok'});
+        final fallbackService = PropertyService(
+          client: MockClient((request) async {
+            if (request.url.path.contains('/agents/777890/properties')) {
+              return http.Response(
+                jsonEncode({
+                  'status': 'success',
+                  'data': [],
+                  'pagination': {
+                    'current_page': 1,
+                    'last_page': 1,
+                    'total': 0,
+                  },
+                }),
+                200,
+              );
+            }
+            return http.Response('{}', 200);
+          }),
+        );
+        await tester.pumpWidget(_wrapWithApp(
+          Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: MapAgentPreviewCard(
+                agent: const Agent(
+                  id: 12,
+                  agentId: '777890',
+                  firstName: 'Chika',
+                  lastName: 'Nwosu',
+                ),
+                propertyService: fallbackService,
+                onClose: () {},
+                onViewProfile: () {},
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('No properties listed'), findsOneWidget);
       },
     );
   });

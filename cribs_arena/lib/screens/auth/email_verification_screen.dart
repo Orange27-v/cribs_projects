@@ -328,54 +328,78 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       style: AppTextStyles.bodySmall.copyWith(height: 1.45),
                     ),
                     const SizedBox(height: 24),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final boxSize =
-                            ((constraints.maxWidth - 36) / 4).clamp(48.0, 64.0);
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: List.generate(4, (index) {
-                            return SizedBox(
-                              width: boxSize,
-                              height: boxSize,
-                              child: TextField(
-                                controller: _controllers[index],
-                                focusNode: _focusNodes[index],
-                                enabled: !_isLoading,
-                                textAlign: TextAlign.center,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                style: AppTextStyles.h2.copyWith(fontSize: 22),
-                                decoration: InputDecoration(
-                                  counterText: '',
-                                  contentPadding: EdgeInsets.zero,
-                                  filled: true,
-                                  fillColor: AppColors.surfaceSubtle,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(
-                                        AppDimens.radius),
-                                    borderSide: const BorderSide(
-                                      color: AppColors.border,
-                                      width: AppDimens.borderWidth,
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 296),
+                        child: Row(
+                          children: [
+                            for (int index = 0; index < 4; index++) ...[
+                              if (index > 0) const SizedBox(width: 12),
+                              Expanded(
+                                child: AspectRatio(
+                                  aspectRatio: 1.0,
+                                  child: TextField(
+                                    controller: _controllers[index],
+                                    focusNode: _focusNodes[index],
+                                    enabled: !_isLoading,
+                                    expands: true,
+                                    maxLines: null,
+                                    minLines: null,
+                                    textAlign: TextAlign.center,
+                                    textAlignVertical:
+                                        TextAlignVertical.center,
+                                    textInputAction: index < 3
+                                        ? TextInputAction.next
+                                        : TextInputAction.done,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    style: AppTextStyles.h2.copyWith(
+                                      fontSize: 22,
                                     ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(
-                                        AppDimens.radius),
-                                    borderSide: const BorderSide(
-                                      color: AppColors.primary,
-                                      width: 1.6,
+                                    decoration: InputDecoration(
+                                      counterText: '',
+                                      contentPadding: EdgeInsets.zero,
+                                      filled: true,
+                                      fillColor: AppColors.surfaceSubtle,
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppDimens.radius,
+                                        ),
+                                        borderSide: const BorderSide(
+                                          color: AppColors.border,
+                                          width: AppDimens.borderWidthMedium,
+                                        ),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppDimens.radius,
+                                        ),
+                                        borderSide: const BorderSide(
+                                          color: AppColors.border,
+                                          width: AppDimens.borderWidthMedium,
+                                        ),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppDimens.radius,
+                                        ),
+                                        borderSide: const BorderSide(
+                                          color: AppColors.primary,
+                                          width: 1.8,
+                                        ),
+                                      ),
                                     ),
+                                    onChanged: (v) =>
+                                        _handleDigitChanged(index, v),
                                   ),
                                 ),
-                                onChanged: (v) => _handleDigitChanged(index, v),
                               ),
-                            );
-                          }),
-                        );
-                      },
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                     if (_statusError != null) ...[
                       const SizedBox(height: 14),

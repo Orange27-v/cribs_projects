@@ -1,5 +1,6 @@
 import 'package:cribs_arena/core/theme/app_theme.dart';
 import 'package:cribs_arena/core/utils/formatters.dart';
+import 'package:cribs_arena/models/agent.dart';
 import 'package:cribs_arena/features/chat/models/chat_models.dart';
 import 'package:cribs_arena/features/chat/widgets/chat_input_bar.dart';
 import 'package:cribs_arena/features/chat/widgets/chat_list_tile.dart';
@@ -242,6 +243,36 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byIcon(FeatherIcons.home), findsOneWidget);
       expect(find.text('2 Bedroom Flat'), findsOneWidget);
+    });
+
+    test('Agent.fromJson parses properties_count and fallback listing counts',
+        () {
+      final fromCount = Agent.fromJson({
+        'id': 12,
+        'agent_id': '990100',
+        'first_name': 'Chidi',
+        'last_name': 'Okafor',
+        'properties_count': 7,
+      });
+      expect(fromCount.propertiesCount, 7);
+      expect(fromCount.toJson()['properties_count'], 7);
+
+      final fromZero = Agent.fromJson({
+        'id': 13,
+        'agent_id': '990101',
+        'properties_count': '0',
+      });
+      expect(fromZero.propertiesCount, 0);
+
+      final fromList = Agent.fromJson({
+        'id': 14,
+        'agent_id': '990102',
+        'properties': [
+          {'id': 1},
+          {'id': 2},
+        ],
+      });
+      expect(fromList.propertiesCount, 2);
     });
   });
 }

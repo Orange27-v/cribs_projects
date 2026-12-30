@@ -28,6 +28,7 @@ class SavedAgentController extends Controller
             // Fetch the full agent models based on the retrieved IDs
             $agents = Agent::whereIn('agent_id', $savedAgentIds)
                 ->with('information')
+                ->withCount(['activeProperties as properties_count'])
                 ->paginate($perPage);
 
             return response()->json([

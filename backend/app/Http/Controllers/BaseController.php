@@ -66,6 +66,9 @@ class BaseController extends Controller
                         'agent:id,agent_id,first_name,last_name,email,phone,latitude,longitude',
                         'agent.information'
                     ]);
+            } else {
+                $query->with('information')
+                    ->withCount(['activeProperties as properties_count']);
             }
 
             $items = $query->get();

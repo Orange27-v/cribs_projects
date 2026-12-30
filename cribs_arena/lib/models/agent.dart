@@ -24,6 +24,7 @@ class Agent {
   final double? bookingFees;
   final bool? isLicensed;
   final int? experienceYears;
+  final int? propertiesCount;
 
   const Agent({
     required this.id,
@@ -48,6 +49,7 @@ class Agent {
     this.bookingFees,
     this.isLicensed,
     this.experienceYears,
+    this.propertiesCount,
   });
 
   factory Agent.fromJson(Map<String, dynamic> json) {
@@ -108,6 +110,16 @@ class Agent {
     }
 
     final information = json['information'] as Map<String, dynamic>?;
+    final rawPropertiesCount = json['properties_count'] ??
+        json['propertiesCount'] ??
+        json['listed_properties_count'] ??
+        json['total_properties'] ??
+        information?['properties_count'];
+    final parsedPropertiesCount = rawPropertiesCount != null
+        ? toInt(rawPropertiesCount)
+        : (json['properties'] is List
+            ? (json['properties'] as List).length
+            : null);
 
     return Agent(
       id: toInt(json['id']),
@@ -133,6 +145,7 @@ class Agent {
           toDouble(information?['booking_fees'] ?? json['booking_fees']),
       isLicensed: toBool(information?['is_licensed']),
       experienceYears: toInt(information?['experience_years']),
+      propertiesCount: parsedPropertiesCount,
     );
   }
 
@@ -159,6 +172,7 @@ class Agent {
         'booking_fees': bookingFees,
         'is_licensed': isLicensed,
         'experience_years': experienceYears,
+        'properties_count': propertiesCount,
       };
 
   String get fullName => '${firstName ?? ''} ${lastName ?? ''}'.trim();
