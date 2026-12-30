@@ -10,15 +10,27 @@ import 'package:http/http.dart' as http;
 
 /// Builds and caches crisp circular [BitmapDescriptor] pins for clients on [GoogleMap].
 ///
-/// Renders immediately with high-contrast initials so pins appear instantaneously,
-/// then upgrades to the client's profile photo once fetched over HTTP.
+/// Shares initials descriptors across users without custom avatars, throttles
+/// concurrent HTTP avatar downloads, and disposes native [ui.Image] objects
+/// immediately after PNG serialization to avoid GPU/HWUI exhaustion.
 class UserMarkerBitmapCache {
-  final Map<String, BitmapDescriptor> _cache = {};
+  static const int _maxConcurrentFetches = 4;
+
+  final Map<String, BitmapDescriptor> _initialsCache = {};
+  final Map<String, BitmapDescriptor> _photoCache = {};
   final Map<String, ui.Image> _decodedAvatars = {};
   final Set<String> _inFlight = {};
+  int _activeFetches = 0;
 
-  String _key(String userId, bool isSelected, bool isOnline, bool hasPhoto) =>
-      '${userId}_${isSelected ? 'sel' : 'norm'}_${isOnline ? 'on' : 'off'}_${hasPhoto ? 'img' : 'init'}';
+  void dispose() {
+    for (final img in _decodedAvatars.values) {
+      img.dispose();
+    }
+    _decodedAvatars.clear();
+    _initialsCache.clear();
+    _photoCache.clear();
+    _inFlight.clear();
+  }
 
   Future<BitmapDescriptor> getOrBuild(
     Map<String, dynamic> user, {
@@ -27,30 +39,49 @@ class UserMarkerBitmapCache {
   }) async {
     final userId = user['id']?.toString() ?? '';
     final isOnline = user['isOnline'] == true;
-    final hasPhoto = _decodedAvatars.containsKey(userId);
-    final cacheKey = _key(userId, isSelected, isOnline, hasPhoto);
-    final existing = _cache[cacheKey];
-    if (existing != null) return existing;
+    final initials = _initialsFor(user['name']?.toString() ?? '');
+    final avatar = _decodedAvatars[userId];
+
+    if (avatar != null) {
+      final photoKey =
+          '${userId}_${isSelected ? 'sel' : 'norm'}_${isOnline ? 'on' : 'off'}';
+      final cachedPhoto = _photoCache[photoKey];
+      if (cachedPhoto != null) return cachedPhoto;
+
+      final descriptor = await _paintMarker(
+        initials: initials,
+        isSelected: isSelected,
+        isOnline: isOnline,
+        avatar: avatar,
+      );
+      _photoCache[photoKey] = descriptor;
+      return descriptor;
+    }
 
     final rawImage = user['image']?.toString() ?? '';
     final photoUrl = AppFormatters.resolveStorageUrl(rawImage);
     final isDefaultPlaceholder =
         rawImage.trim().isEmpty || rawImage.contains('default_profile');
 
-    if (!hasPhoto &&
-        !isDefaultPlaceholder &&
+    if (!isDefaultPlaceholder &&
         photoUrl.startsWith('http') &&
-        !_inFlight.contains(userId)) {
+        !_inFlight.contains(userId) &&
+        _activeFetches < _maxConcurrentFetches) {
       _prefetchAvatar(userId, photoUrl, onAvatarLoaded);
     }
 
+    final initKey =
+        '${initials}_${isSelected ? 'sel' : 'norm'}_${isOnline ? 'on' : 'off'}';
+    final cachedInitials = _initialsCache[initKey];
+    if (cachedInitials != null) return cachedInitials;
+
     final descriptor = await _paintMarker(
-      initials: _initialsFor(user['name']?.toString() ?? ''),
+      initials: initials,
       isSelected: isSelected,
       isOnline: isOnline,
-      avatar: _decodedAvatars[userId],
+      avatar: null,
     );
-    _cache[cacheKey] = descriptor;
+    _initialsCache[initKey] = descriptor;
     return descriptor;
   }
 
@@ -61,22 +92,28 @@ class UserMarkerBitmapCache {
   ) async {
     if (userId.isEmpty) return;
     _inFlight.add(userId);
+    _activeFetches++;
     try {
       final response =
           await http.get(Uri.parse(url)).timeout(const Duration(seconds: 6));
       if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
         final codec = await ui.instantiateImageCodec(
           response.bodyBytes,
-          targetWidth: 112,
-          targetHeight: 112,
+          targetWidth: 96,
+          targetHeight: 96,
         );
-        final frame = await codec.getNextFrame();
-        _decodedAvatars[userId] = frame.image;
-        onLoaded?.call();
+        try {
+          final frame = await codec.getNextFrame();
+          _decodedAvatars[userId] = frame.image;
+          onLoaded?.call();
+        } finally {
+          codec.dispose();
+        }
       }
     } catch (_) {
       // Keep crisp initials marker on failed/slow image loads.
     } finally {
+      _activeFetches = (_activeFetches - 1).clamp(0, _maxConcurrentFetches);
       _inFlight.remove(userId);
     }
   }
@@ -105,7 +142,6 @@ class UserMarkerBitmapCache {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
 
-    // Soft drop shadow for contrast over bright map tiles.
     final shadowPaint = Paint()
       ..color = Colors.black.withValues(alpha: isSelected ? 0.3 : 0.2)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
@@ -113,7 +149,6 @@ class UserMarkerBitmapCache {
 
     final ringColor = isSelected ? AppColors.primary : Colors.white;
 
-    // Pointer tail at bottom of pin.
     final tailPath = Path()
       ..moveTo(center.dx - 11, center.dy + radius - 6)
       ..lineTo(center.dx, center.dy + radius + 13)
@@ -121,10 +156,8 @@ class UserMarkerBitmapCache {
       ..close();
     canvas.drawPath(tailPath, Paint()..color = ringColor);
 
-    // Outer halo ring.
     canvas.drawCircle(center, radius, Paint()..color = ringColor);
 
-    // Subtle colored hairline border around unselected white pins for crisp separation.
     if (!isSelected) {
       canvas.drawCircle(
         center,
@@ -186,8 +219,13 @@ class UserMarkerBitmapCache {
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(size.toInt(), size.toInt());
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    final Uint8List pngBytes = byteData!.buffer.asUint8List();
-    return BitmapDescriptor.bytes(pngBytes);
+    try {
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      final Uint8List pngBytes = byteData!.buffer.asUint8List();
+      return BitmapDescriptor.bytes(pngBytes);
+    } finally {
+      image.dispose();
+      picture.dispose();
+    }
   }
 }

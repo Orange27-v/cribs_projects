@@ -58,6 +58,8 @@ class _MapScreenState extends State<MapScreen> {
   Set<Marker> _markers = {};
   bool _markersVisible = true;
   bool _hasFitInitialBounds = false;
+  int _rebuildGeneration = 0;
+  Timer? _avatarRebuildTimer;
   Timer? _notifyDebounceTimer;
   LatLng? _lastNotifiedCenter;
   CameraPosition? _latestCameraPosition;
@@ -96,13 +98,24 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
+    _avatarRebuildTimer?.cancel();
     _notifyDebounceTimer?.cancel();
+    _bitmapCache.dispose();
     widget.controller?._detach();
     _mapController?.dispose();
     super.dispose();
   }
 
+  void _scheduleAvatarRebuild() {
+    _avatarRebuildTimer?.cancel();
+    _avatarRebuildTimer = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) _rebuildMarkers();
+    });
+  }
+
   Future<void> _rebuildMarkers() async {
+    final generation = ++_rebuildGeneration;
+
     if (!_markersVisible) {
       if (mounted && _markers.isNotEmpty) {
         setState(() => _markers = {});
@@ -112,6 +125,8 @@ class _MapScreenState extends State<MapScreen> {
 
     final built = <Marker>{};
     for (final user in widget.users) {
+      if (!mounted || generation != _rebuildGeneration) return;
+
       final point = _parseLatLng(user);
       if (point == null) continue;
 
@@ -124,10 +139,10 @@ class _MapScreenState extends State<MapScreen> {
       final icon = await _bitmapCache.getOrBuild(
         user,
         isSelected: isSelected,
-        onAvatarLoaded: () {
-          if (mounted) _rebuildMarkers();
-        },
+        onAvatarLoaded: _scheduleAvatarRebuild,
       );
+
+      if (!mounted || generation != _rebuildGeneration) return;
 
       built.add(
         Marker(
@@ -144,7 +159,7 @@ class _MapScreenState extends State<MapScreen> {
       );
     }
 
-    if (mounted) {
+    if (mounted && generation == _rebuildGeneration) {
       setState(() => _markers = built);
     }
   }
