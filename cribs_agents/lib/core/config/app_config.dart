@@ -18,7 +18,7 @@ class AppConfig {
 
   /// Google Cloud OAuth 2.0 iOS Client ID (matches Info.plist GIDClientID).
   static const String googleIOSClientId =
-      '718795415484-ri325otdgu4j7ndkmeu9djevfc26a3cs.apps.googleusercontent.com';
+      '718795415484-lltb25mufelge3rceub334cqn7ec0vgg.apps.googleusercontent.com';
 
   static String _safeEnv(String key) {
     try {

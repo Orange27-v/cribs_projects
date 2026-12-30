@@ -25,7 +25,7 @@
 	<key>GoogleMapsApiKey</key>
 	<string>AIzaSyCcsuLn_O7wPn7pNlcc8S-PtizGjNHajR4</string>
 	<key>GIDClientID</key>
-	<string>718795415484-ri325otdgu4j7ndkmeu9djevfc26a3cs.apps.googleusercontent.com</string>
+	<string>718795415484-lltb25mufelge3rceub334cqn7ec0vgg.apps.googleusercontent.com</string>
 	<key>GIDServerClientID</key>
 	<string>718795415484-0m9pq5uslau0gspetu9k8pe595ip0jsk.apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>
@@ -35,7 +35,7 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.googleusercontent.apps.718795415484-ri325otdgu4j7ndkmeu9djevfc26a3cs</string>
+				<string>com.googleusercontent.apps.718795415484-lltb25mufelge3rceub334cqn7ec0vgg</string>
 			</array>
 		</dict>
 	</array>
