@@ -448,31 +448,23 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               ),
             ),
 
-          // Bottom primary CTA (uses button's own horizontal padding without double inset)
-          Positioned(
-            bottom: 16,
-            left: 0,
-            right: 0,
-            child: AnimatedFloatingActionButton(
-              onPressed: _findNearbyClients,
-              isLoading: _isSearching,
-              customText: 'Find Nearby Clients',
-              customIcon: FeatherIcons.users,
-            ),
-          ),
-
-          // Client popup when marker is tapped
-          if (_selectedClient != null && !_isSearching)
-            AgentInfoPopup(
-              selectedAgent: _selectedClient!,
-              onDismiss: _dismissClientPopup,
-              popupAnimationController: _popupAnimationController,
-              closeButtonAnimationController: _closeButtonAnimationController,
+          // Bottom primary CTA (hidden while client preview card is docked below)
+          if (_selectedClient == null)
+            Positioned(
+              bottom: 16,
+              left: 0,
+              right: 0,
+              child: AnimatedFloatingActionButton(
+                onPressed: _findNearbyClients,
+                isLoading: _isSearching,
+                customText: 'Find Nearby Clients',
+                customIcon: FeatherIcons.users,
+              ),
             ),
 
-          // Map fit, GPS center, and zoom controls matched to Cribs Arena
+          // Map fit, GPS center, and zoom controls sit cleanly above bottom card
           Positioned(
-            bottom: _selectedClient != null ? 185 : 88,
+            bottom: _selectedClient != null ? 210 : 88,
             right: 14,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -496,6 +488,20 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               ],
             ),
           ),
+
+          // Cribs Arena-styled bottom client preview card when marker is tapped
+          if (_selectedClient != null && !_isSearching)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: AgentInfoPopup(
+                selectedAgent: _selectedClient!,
+                onDismiss: _dismissClientPopup,
+                popupAnimationController: _popupAnimationController,
+                closeButtonAnimationController: _closeButtonAnimationController,
+              ),
+            ),
         ],
       ),
     );

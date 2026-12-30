@@ -549,9 +549,9 @@ class _AgentProfileDetailsScreenState extends State<AgentProfileDetailsScreen> {
                                       ? [
                                           BoxShadow(
                                             color: kPrimaryColor.withValues(
-                                                alpha: 0.1),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 2),
+                                                alpha: 0.04),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 1),
                                           ),
                                         ]
                                       : null,
@@ -604,9 +604,9 @@ class _AgentProfileDetailsScreenState extends State<AgentProfileDetailsScreen> {
                                       ? [
                                           BoxShadow(
                                             color: kPrimaryColor.withValues(
-                                                alpha: 0.1),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 2),
+                                                alpha: 0.04),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 1),
                                           ),
                                         ]
                                       : null,

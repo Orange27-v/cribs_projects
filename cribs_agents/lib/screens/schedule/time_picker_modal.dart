@@ -68,6 +68,7 @@ class _TimePickerModalState extends State<TimePickerModal> {
             ),
             const Divider(height: 20),
             GridView.builder(
+              padding: EdgeInsets.zero,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

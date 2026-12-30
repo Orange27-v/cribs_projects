@@ -18,8 +18,8 @@ import 'package:cribs_agents/utils/error_handler.dart';
 import 'package:cribs_agents/utils/snackbar_helper.dart';
 import 'package:cribs_agents/widgets/app_header_bar.dart';
 import 'package:cribs_agents/widgets/app_network_image.dart';
-import 'package:cribs_agents/widgets/content_card.dart';
 import 'package:cribs_agents/widgets/settings_kit.dart';
+import 'package:cribs_agents/widgets/shimmer_box.dart';
 import 'package:cribs_agents/widgets/state_views.dart';
 import 'package:cribs_agents/widgets/status_badge.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
@@ -31,35 +31,46 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants.dart';
-
-/// Sendalli-styled Agent Profile & Settings workspace using real provider roles,
-/// [FeatherIcons], [SettingsGroup], and [SettingsRow].
+/// Unified Sendalli-styled Agent Profile & Settings workspace.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final AuthService? authService;
+  final bool skipInitialFetch;
+
+  const ProfileScreen({
+    super.key,
+    this.authService,
+    this.skipInitialFetch = false,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final AuthService _authService = AuthService();
+  late final AuthService _authService;
   bool _isUploadingAvatar = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AgentProvider>().fetchAgentProfile();
-    });
+    _authService = widget.authService ?? AuthService();
+    if (!widget.skipInitialFetch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<AgentProvider>().fetchAgentProfile();
+        }
+      });
+    }
     _retrieveLostData();
   }
 
   Future<void> _retrieveLostData() async {
-    final response = await ImagePicker().retrieveLostData();
-    if (!response.isEmpty && response.file != null) {
-      _cropImage(File(response.file!.path));
-    }
+    try {
+      final response = await ImagePicker().retrieveLostData();
+      if (!response.isEmpty && response.file != null) {
+        _cropImage(File(response.file!.path));
+      }
+    } catch (_) {}
   }
 
   void _showImagePickerOptions() {
@@ -114,8 +125,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       uiSettings: [
         AndroidUiSettings(
           toolbarTitle: 'Crop Profile Photo',
-          toolbarColor: kPrimaryColor,
-          toolbarWidgetColor: Colors.white,
+          toolbarColor: AppColors.primary,
+          toolbarWidgetColor: AppColors.textInverse,
           initAspectRatio: CropAspectRatioPreset.square,
           lockAspectRatio: true,
         ),
@@ -210,7 +221,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: (context, agentProvider, _) {
           if (_isUploadingAvatar ||
               (agentProvider.isLoading && agentProvider.agent == null)) {
-            return const LoadingIndicatorView();
+            return ListView.separated(
+              padding: EdgeInsets.all(hPad),
+              itemCount: 4,
+              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              itemBuilder: (_, __) => CardContainer(
+                padding: const EdgeInsets.all(14),
+                borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+                child: const SkeletonListRow(),
+              ),
+            );
           }
 
           if (agentProvider.error != null && agentProvider.agent == null) {
@@ -232,94 +252,133 @@ class _ProfileScreenState extends State<ProfileScreen> {
           return CustomRefreshIndicator(
             onRefresh: agentProvider.refreshProfile,
             child: ListView(
-              padding: EdgeInsets.all(hPad),
+              padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 24),
               children: [
-                ContentCard(
+                CardContainer(
                   padding: const EdgeInsets.all(16),
-                  child: Row(
+                  borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Stack(
+                      Row(
                         children: [
-                          Container(
-                            width: 64,
-                            height: 64,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppColors.border,
-                                width: AppDimens.borderWidth,
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: AppNetworkImage.avatar(
-                              imagePath: agent?.profilePictureUrl,
-                              width: 64,
-                              height: 64,
-                            ),
-                          ),
-                          Positioned(
-                            right: 0,
-                            bottom: 0,
-                            child: GestureDetector(
-                              onTap: _showImagePickerOptions,
-                              child: Container(
-                                padding: const EdgeInsets.all(5),
+                          Stack(
+                            children: [
+                              Container(
+                                width: 66,
+                                height: 66,
                                 decoration: BoxDecoration(
-                                  color: AppColors.primary,
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: AppColors.surface,
-                                    width: 1.5,
+                                    color: AppColors.border,
+                                    width: AppDimens.borderWidthMedium,
                                   ),
                                 ),
-                                child: const Icon(
-                                  FeatherIcons.camera,
-                                  size: 12,
-                                  color: AppColors.textInverse,
+                                clipBehavior: Clip.antiAlias,
+                                child: AppNetworkImage.avatar(
+                                  imagePath: agent?.profilePictureUrl,
+                                  width: 66,
+                                  height: 66,
                                 ),
                               ),
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: GestureDetector(
+                                  onTap: _showImagePickerOptions,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: AppColors.surface,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      FeatherIcons.camera,
+                                      size: 12,
+                                      color: AppColors.textInverse,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  agent?.fullName ?? 'Agent',
+                                  style: AppTextStyles.h3.copyWith(fontSize: 17),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if ((agent?.email ?? '').isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    agent!.email,
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    StatusBadge(
+                                      text: roleLabel,
+                                      color: AppColors.primary,
+                                      icon: FeatherIcons.briefcase,
+                                    ),
+                                    StatusBadge(
+                                      text: agentProvider.isVerified
+                                          ? 'Verified'
+                                          : 'Pending KYC',
+                                      color: agentProvider.isVerified
+                                          ? AppColors.success
+                                          : AppColors.warning,
+                                      icon: agentProvider.isVerified
+                                          ? FeatherIcons.checkCircle
+                                          : FeatherIcons.clock,
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              agent?.fullName ?? 'Agent',
-                              style: AppTextStyles.h3.copyWith(fontSize: 16.5),
+                      const SizedBox(height: 12),
+                      const Divider(height: 1, color: AppColors.border),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const Icon(
+                            FeatherIcons.calendar,
+                            size: 13,
+                            color: AppColors.textMuted,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Member since $memberSince'
+                              '${(agent?.area ?? '').isNotEmpty ? ' • ${agent!.area}' : ''}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 5),
-                            Row(
-                              children: [
-                                StatusBadge(
-                                  text: roleLabel,
-                                  color: AppColors.primary,
-                                  icon: FeatherIcons.briefcase,
-                                ),
-                                if (agentProvider.isVerified) ...[
-                                  const SizedBox(width: 6),
-                                  const StatusBadge(
-                                    text: 'Verified',
-                                    color: AppColors.success,
-                                    icon: FeatherIcons.checkCircle,
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              'Member since $memberSince',
-                              style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.textMuted,
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.textSecondary,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -348,7 +407,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     SettingsRow(
                       icon: FeatherIcons.user,
                       title: 'Update Account Details',
-                      subtitle: agent?.area ?? 'Edit name, phone, and area',
+                      subtitle: agent?.area ?? 'Edit phone and operating area',
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -358,7 +417,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     SettingsRow(
                       icon: FeatherIcons.lock,
-                      accent: const Color(0xFF6366F1),
+                      accent: AppColors.primaryDark,
                       title: 'Change Password',
                       onTap: () => Navigator.push(
                         context,
@@ -386,7 +445,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   children: [
                     SettingsRow(
                       icon: FeatherIcons.bell,
-                      accent: const Color(0xFF0EA5E9),
+                      accent: AppColors.primaryAccent,
                       title: 'Notification Settings',
                       onTap: () => Navigator.push(
                         context,
@@ -447,7 +506,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
               ],
             ),
           );

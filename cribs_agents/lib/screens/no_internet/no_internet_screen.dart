@@ -1,165 +1,172 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/utils/snackbar_helper.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import '../../constants.dart';
-import '../../widgets/widgets.dart';
 
-/// A dedicated screen shown when there's no internet connection
-/// This screen is shown forcefully when connectivity is lost
-class NoInternetScreen extends StatelessWidget {
-  const NoInternetScreen({super.key});
+/// Clean minimal offline screen displayed when network connectivity is lost.
+class NoInternetScreen extends StatefulWidget {
+  final Future<bool> Function()? checkConnection;
+
+  const NoInternetScreen({super.key, this.checkConnection});
+
+  @override
+  State<NoInternetScreen> createState() => _NoInternetScreenState();
+}
+
+class _NoInternetScreenState extends State<NoInternetScreen> {
+  bool _isChecking = false;
+
+  Future<bool> _defaultCheckConnection() async {
+    final results = await Connectivity().checkConnectivity();
+    return results.any(
+      (result) =>
+          result == ConnectivityResult.mobile ||
+          result == ConnectivityResult.wifi ||
+          result == ConnectivityResult.ethernet ||
+          result == ConnectivityResult.vpn ||
+          result == ConnectivityResult.other,
+    );
+  }
+
+  Future<void> _handleRetry() async {
+    if (_isChecking) return;
+    setState(() => _isChecking = true);
+
+    try {
+      final isOnline =
+          await (widget.checkConnection ?? _defaultCheckConnection)();
+      if (!mounted) return;
+      if (isOnline) {
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      } else {
+        SnackbarHelper.showInfo(
+          context,
+          'Still offline. Checking automatically in the background.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        SnackbarHelper.showError(
+          context,
+          'Unable to verify network connection right now.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isChecking = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final hPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kGrey100,
+      backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: kPaddingAll24,
-              child: CardContainer(
-                padding: kPaddingAll24,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Animated Icon Container
-                    Container(
-                      decoration: BoxDecoration(
-                        color: kCircleBg.withValues(alpha: 0.8),
-                        shape: BoxShape.circle,
-                        boxShadow: kCircleBoxShadow,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 48).clamp(0.0, 2000.0),
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 84,
+                        height: 84,
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.16),
+                            width: AppDimens.borderWidthMedium,
+                          ),
+                        ),
+                        child: const Icon(
+                          FeatherIcons.wifiOff,
+                          size: 34,
+                          color: AppColors.primary,
+                        ),
                       ),
-                      padding: const EdgeInsets.all(24),
-                      child: Icon(
-                        Icons.wifi_off_rounded,
-                        size: 64, // Literal to avoid undefined constant
-                        color: kPrimaryColor.withValues(alpha: 0.8),
+                      const SizedBox(height: 22),
+                      Text(
+                        'No Internet Connection',
+                        style: AppTextStyles.h2.copyWith(fontSize: 22),
+                        textAlign: TextAlign.center,
                       ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Title
-                    Text(
-                      'No Internet Connection',
-                      style: TextStyle(
-                        fontSize: kFontSize20,
-                        fontWeight: FontWeight.bold,
-                        color: kDarkTextColor,
+                      const SizedBox(height: 8),
+                      Text(
+                        'Check your Wi-Fi or mobile data. We will reconnect automatically as soon as you are back online.',
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                        textAlign: TextAlign.center,
                       ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Description
-                    Text(
-                      'It looks like you\'re offline. Please check your internet connection and try again.',
-                      style: TextStyle(
-                        fontSize: kFontSize14,
-                        color: kGrey600,
-                        height: 1.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Troubleshooting Tips
-                    CardContainer(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Troubleshooting Tips:',
-                            style: TextStyle(
-                              fontSize: kFontSize14,
-                              fontWeight: FontWeight.w500,
-                              color: kDarkTextColor,
+                      const SizedBox(height: 20),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius:
+                              BorderRadius.circular(AppDimens.radiusPill),
+                          border: Border.all(
+                            color: AppColors.border,
+                            width: AppDimens.borderWidth,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              FeatherIcons.radio,
+                              size: 14,
+                              color: AppColors.warning,
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          _buildTipItem(
-                            icon: Icons.wifi,
-                            text: 'Check if Wi-Fi or mobile data is turned on',
-                          ),
-                          const SizedBox(height: 8),
-                          _buildTipItem(
-                            icon: Icons.airplanemode_active,
-                            text: 'Make sure Airplane mode is off',
-                          ),
-                          const SizedBox(height: 8),
-                          _buildTipItem(
-                            icon: Icons.router,
-                            text: 'Try restarting your router',
-                          ),
-                          const SizedBox(height: 8),
-                          _buildTipItem(
-                            icon: Icons.refresh,
-                            text: 'Move to an area with better signal',
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Info text
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: kPrimaryColor.withValues(alpha: 0.1),
-                        borderRadius: kRadius8,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            color: kPrimaryColor,
-                            size: kIconSize16,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'The app will automatically reconnect when your internet is restored.',
-                              style: TextStyle(
-                                fontSize: kFontSize12,
-                                color: kPrimaryColor,
-                                height: 1.4,
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Waiting for network connection',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.caption.copyWith(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 26),
+                      PrimaryButton(
+                        text: 'Try Again',
+                        icon: const Icon(FeatherIcons.rotateCw),
+                        isLoading: _isChecking,
+                        onPressed: _isChecking ? null : _handleRetry,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildTipItem({required IconData icon, required String text}) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          icon,
-          size: kIconSize16,
-          color: kPrimaryColor,
-        ),
-        SizedBox(width: kSizedBoxW12),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: kFontSize12,
-              color: kGrey600,
-              height: 1.4,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

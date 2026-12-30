@@ -520,7 +520,7 @@ const BoxDecoration kPhoneFieldDropdownDecoration = BoxDecoration(
 
 // Box Shadows
 const kCircleBoxShadow = [
-  BoxShadow(color: Color(0x09050404), blurRadius: 30, offset: Offset(20, 22)),
+  BoxShadow(color: Color(0x06000000), blurRadius: 8, offset: Offset(0, 2)),
 ];
 
 // --- ASSET PATHS ---

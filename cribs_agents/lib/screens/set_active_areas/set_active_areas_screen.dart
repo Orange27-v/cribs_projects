@@ -601,8 +601,7 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  elevation: 2,
-                  shadowColor: kPrimaryColor.withValues(alpha: 0.3),
+                  elevation: 0,
                 ),
                 child: const Icon(Icons.add_rounded, color: kWhite, size: 26),
               ),
@@ -616,20 +615,10 @@ class _SetActiveAreasScreenState extends State<SetActiveAreasScreen> {
   Widget _buildSuggestionsDropdown() {
     if (_suggestions.isEmpty && !_isSearching) {
       if (_areaController.text.trim().length >= 2) {
-        return Container(
+        return CardContainer(
           margin: const EdgeInsets.only(top: 4),
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: kWhite,
-            borderRadius: BorderRadius.circular(8),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
+          borderRadius: BorderRadius.circular(AppDimens.radius),
           child: Row(
             children: [
               const Icon(Icons.info_outline, color: kGrey400, size: 20),

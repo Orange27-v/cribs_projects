@@ -1,4 +1,5 @@
 import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
 import 'package:cribs_agents/widgets/app_header_bar.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
@@ -212,23 +213,15 @@ class _ClientsScreenState extends State<ClientsScreen> {
   }
 
   Widget _buildClientCard(Client client) {
-    return Container(
+    return CardContainer(
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+      padding: EdgeInsets.zero,
+      borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+      clipBehavior: Clip.antiAlias,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
           onTap: () => _navigateToChat(client),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -249,9 +242,9 @@ class _ClientsScreenState extends State<ClientsScreen> {
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: kPrimaryColor.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
+                        color: kPrimaryColor.withValues(alpha: 0.12),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
                       ),
                     ],
                   ),

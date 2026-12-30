@@ -41,6 +41,7 @@ class PropertyDetailsScreen extends StatefulWidget {
   final String? propertyId;
   final bool isOwner;
   final SavedPropertyService? savedPropertyService;
+  final PropertyTrackingService? trackingService;
 
   const PropertyDetailsScreen({
     super.key,
@@ -48,6 +49,7 @@ class PropertyDetailsScreen extends StatefulWidget {
     this.propertyId,
     this.isOwner = false,
     this.savedPropertyService,
+    this.trackingService,
   }) : assert(property != null || propertyId != null,
             'Either property or propertyId must be provided');
 
@@ -61,17 +63,19 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
   final PropertyService _propertyService = PropertyService();
   late final SavedPropertyService _savedPropertyService;
   final AuthService _authService = AuthService();
-  final PropertyTrackingService _trackingService = PropertyTrackingService();
+  late final PropertyTrackingService _trackingService;
 
   Property? _property;
   bool _isLoading = false;
   String? _error;
   bool _isDescriptionExpanded = false;
   bool _isSaved = false;
+  bool _hasTrackedView = false;
 
   @override
   void initState() {
     super.initState();
+    _trackingService = widget.trackingService ?? PropertyTrackingService();
     _savedPropertyService =
         widget.savedPropertyService ?? SavedPropertyService();
     if (widget.property != null) {
@@ -107,15 +111,21 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     }
   }
 
-  /// Track property view - increment view count
+  /// Track property view once per visit using the canonical public propertyId.
   Future<void> _trackPropertyView(Property property) async {
+    if (_hasTrackedView) return;
+    _hasTrackedView = true;
+
+    final trackingId = property.propertyId.trim().isNotEmpty
+        ? property.propertyId.trim()
+        : property.id.toString();
+
     try {
-      await _trackingService.incrementViewCount(
-        property.id.toString(),
-      );
-      debugPrint('✅ Property view tracked for ${property.propertyId}');
+      await _trackingService.incrementViewCount(trackingId);
+      debugPrint('✅ Property view tracked for $trackingId');
     } catch (e) {
-      // Silently fail - tracking shouldn't interrupt user experience
+      // Allow retry only if tracking request failed unexpectedly.
+      _hasTrackedView = false;
       debugPrint('⚠️ Failed to track property view: $e');
     }
   }
@@ -123,10 +133,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
   /// Called when the top route has been popped off, and this route shows up.
   @override
   void didPopNext() {
-    // Track view when user returns to this screen from another screen
-    if (_property != null) {
-      _trackPropertyView(_property!);
-    }
+    // Do not re-increment views when returning from full-screen photo preview.
   }
 
   @override

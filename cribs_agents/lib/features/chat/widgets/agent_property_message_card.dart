@@ -5,6 +5,7 @@ import 'package:cribs_agents/core/utils/formatters.dart';
 import 'package:cribs_agents/widgets/app_network_image.dart';
 import 'package:cribs_agents/widgets/full_screen_image_viewer.dart';
 import 'package:cribs_agents/widgets/status_badge.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 
@@ -74,20 +75,15 @@ class _AgentPropertyMessageCardState extends State<AgentPropertyMessageCard> {
       crossAxisAlignment:
           widget.isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
-        Container(
+        ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: MediaQuery.sizeOf(context).width * 0.76,
           ),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
+          child: CardContainer(
+            padding: EdgeInsets.zero,
             borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
-            border: Border.all(
-              color: AppColors.border,
-              width: AppDimens.borderWidth,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AspectRatio(
@@ -303,6 +299,7 @@ class _AgentPropertyMessageCardState extends State<AgentPropertyMessageCard> {
               ),
             ],
           ),
+        ),
         ),
         if (widget.time.isNotEmpty) ...[
           const SizedBox(height: 3),

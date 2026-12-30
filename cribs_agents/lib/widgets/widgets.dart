@@ -857,8 +857,7 @@ class ViewAgentProfileButton extends StatelessWidget {
             shape: const RoundedRectangleBorder(
               borderRadius: kRadius28,
             ),
-            elevation: kElevation8,
-            shadowColor: kPrimaryColorOpacity03,
+            elevation: 0,
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1294,16 +1293,20 @@ class OptionTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: onTap != null ? kWhite : kGrey100,
           borderRadius: kRadius12,
+          border: Border.all(
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
+          ),
           boxShadow: onTap != null
               ? [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    offset: kOffset02,
-                    blurRadius: kBlurRadius6,
-                    spreadRadius: kSizedBoxH0,
+                    color: Colors.black.withValues(alpha: 0.025),
+                    offset: const Offset(0, 1),
+                    blurRadius: 4,
+                    spreadRadius: 0,
                   ),
                 ]
-              : [],
+              : const [],
         ),
         child: Row(
           children: [
@@ -1352,29 +1355,51 @@ class OptionTile extends StatelessWidget {
 
 class CardContainer extends StatelessWidget {
   final Widget child;
-  final EdgeInsets? padding;
+  final EdgeInsetsGeometry? padding;
+  final EdgeInsetsGeometry? margin;
+  final Color? color;
+  final Color? borderColor;
+  final double? borderWidth;
+  final BorderRadius? borderRadius;
+  final List<BoxShadow>? boxShadow;
+  final Clip clipBehavior;
 
   const CardContainer({
     super.key,
     required this.child,
     this.padding = kPaddingAll20,
+    this.margin,
+    this.color,
+    this.borderColor,
+    this.borderWidth,
+    this.borderRadius,
+    this.boxShadow,
+    this.clipBehavior = Clip.none,
   });
 
   @override
   Widget build(BuildContext context) {
+    final radius = borderRadius ?? BorderRadius.circular(AppDimens.radius);
     return Container(
+      margin: margin,
       padding: padding,
+      clipBehavior: clipBehavior,
       decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: kRadius8, // Using 12 to match OptionTile
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            offset: const Offset(0, 4),
-            blurRadius: 12,
-            spreadRadius: 0,
-          ),
-        ],
+        color: color ?? AppColors.surface,
+        borderRadius: radius,
+        border: Border.all(
+          color: borderColor ?? AppColors.border,
+          width: borderWidth ?? AppDimens.borderWidth,
+        ),
+        boxShadow: boxShadow ??
+            [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.025),
+                offset: const Offset(0, 1),
+                blurRadius: 4,
+                spreadRadius: 0,
+              ),
+            ],
       ),
       child: child,
     );
@@ -2104,7 +2129,7 @@ class InfoRow extends StatelessWidget {
   }
 }
 
-// Transaction List Item Widget
+/// Modern flat fintech ledger row for deposits, payouts, and wallet fees.
 class TransactionListItem extends StatelessWidget {
   final dynamic transaction;
   final VoidCallback? onTap;
@@ -2119,107 +2144,137 @@ class TransactionListItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final isIncoming = transaction.type.toString().contains('incoming');
     final status = transaction.status?.toString().toLowerCase() ?? 'success';
+    final statusColor = _getStatusColor(status);
 
-    final Color amountColor = isIncoming
-        ? AppColors.success
-        : AppColors.danger;
+    final Color accentColor = isIncoming ? AppColors.success : AppColors.danger;
+    final Color iconWellColor =
+        isIncoming ? AppColors.successLight : AppColors.surfaceSubtle;
+    final Color iconColor =
+        isIncoming ? AppColors.success : AppColors.textSecondary;
+    final String? reference = _tryReadReference(transaction);
+    final String dateText = transaction.date?.toString() ?? '';
+    final String subtitleText = (reference != null && reference.isNotEmpty)
+        ? '$dateText · #$reference'
+        : dateText;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 19,
-                backgroundColor: amountColor.withValues(alpha: 0.1),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: iconWellColor,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
+                ),
                 child: Icon(
                   isIncoming
                       ? FeatherIcons.arrowDownLeft
                       : FeatherIcons.arrowUpRight,
-                  color: amountColor,
-                  size: 17,
+                  color: iconColor,
+                  size: 16,
                 ),
               ),
-              const SizedBox(width: 12),
-              // Transaction details
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      transaction.title,
+                      transaction.title?.toString() ?? 'Transaction',
                       style: AppTextStyles.bodyMedium.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
                         color: AppColors.textPrimary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (subtitleText.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitleText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                flex: 0,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${isIncoming ? '+' : '-'}${NumberFormat.currency(symbol: nairaSymbol, decimalDigits: 2).format(transaction.amount)}',
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color:
+                              isIncoming ? accentColor : AppColors.textPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _getStatusColor(status),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.1),
+                        borderRadius:
+                            BorderRadius.circular(AppDimens.radiusPill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: statusColor,
+                              shape: BoxShape.circle,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            transaction.date,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption,
+                          const SizedBox(width: 4),
+                          Text(
+                            _getStatusLabel(status),
+                            style: AppTextStyles.caption.copyWith(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: statusColor,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${isIncoming ? '+' : '-'}${NumberFormat.currency(symbol: nairaSymbol, decimalDigits: 2).format(transaction.amount)}',
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: amountColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: _getStatusColor(status).withValues(alpha: 0.12),
-                      borderRadius:
-                          BorderRadius.circular(AppDimens.radiusPill),
-                    ),
-                    child: Text(
-                      _getStatusLabel(status),
-                      style: AppTextStyles.caption.copyWith(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: _getStatusColor(status),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               const Icon(
                 FeatherIcons.chevronRight,
-                size: 15,
+                size: 14,
                 color: AppColors.textMuted,
               ),
             ],
@@ -2229,26 +2284,35 @@ class TransactionListItem extends StatelessWidget {
     );
   }
 
+  String? _tryReadReference(dynamic tx) {
+    try {
+      final ref = tx.reference?.toString().trim();
+      if (ref == null || ref.isEmpty) return null;
+      return ref.length > 10 ? ref.substring(ref.length - 8) : ref;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Color _getStatusColor(String status) {
     switch (status) {
       case 'success':
       case 'completed':
-        return const Color(0xFF10B981);
+        return AppColors.success;
       case 'pending':
       case 'processing':
-        return const Color(0xFFF59E0B);
+        return AppColors.warning;
       case 'failed':
       case 'cancelled':
-        return const Color(0xFFEF4444);
+        return AppColors.danger;
       default:
-        return const Color(0xFF6B7280);
+        return AppColors.textMuted;
     }
   }
 
   String _getStatusLabel(String status) {
     switch (status) {
       case 'success':
-        return 'Completed';
       case 'completed':
         return 'Completed';
       case 'pending':

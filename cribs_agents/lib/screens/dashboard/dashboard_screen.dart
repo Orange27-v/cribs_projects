@@ -137,11 +137,11 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
               const SizedBox(height: 16),
               _buildActionButtons(),
-              const SizedBox(height: 22),
+              const SizedBox(height: 16),
               _buildQuickSettings(),
-              const SizedBox(height: 22),
+              const SizedBox(height: 16),
               _buildStatsGrid(),
-              const SizedBox(height: 22),
+              const SizedBox(height: 16),
               _buildRecentTransactions(),
               const SizedBox(height: 24),
             ],
@@ -155,14 +155,12 @@ class _DashboardScreenState extends State<DashboardScreen>
     return Row(
       children: [
         Expanded(
-          child: PrimaryButton(
-            text: 'Add Funds',
-            icon: const Icon(
-              FeatherIcons.plus,
-              color: AppColors.textInverse,
-              size: 18,
-            ),
-            onPressed: () async {
+          child: _WalletActionTile(
+            title: 'Add Funds',
+            subtitle: 'Instant top-up',
+            icon: FeatherIcons.plus,
+            isPrimary: true,
+            onTap: () async {
               await Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -173,29 +171,23 @@ class _DashboardScreenState extends State<DashboardScreen>
             },
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppDimens.buttonHeight),
-            child: OutlinedActionButton(
-              text: 'Withdraw',
-              icon: FeatherIcons.arrowUpRight,
-              backgroundColor: AppColors.surface,
-              borderColor: AppColors.borderMedium,
-              borderWidth: AppDimens.borderWidthMedium,
-              borderRadius: AppDimens.radiusPill,
-              textColor: AppColors.textPrimary,
-              onPressed: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        WithdrawScreen(walletService: _walletService),
-                  ),
-                );
-                if (mounted) _refreshDashboard();
-              },
-            ),
+          child: _WalletActionTile(
+            title: 'Withdraw',
+            subtitle: 'To bank account',
+            icon: FeatherIcons.arrowUpRight,
+            isPrimary: false,
+            onTap: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      WithdrawScreen(walletService: _walletService),
+                ),
+              );
+              if (mounted) _refreshDashboard();
+            },
           ),
         ),
       ],
@@ -324,6 +316,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
           return GridView.count(
             crossAxisCount: crossAxisCount,
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             crossAxisSpacing: spacing,
@@ -521,6 +514,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         MaterialPageRoute(builder: (_) => const TransactionsScreen()),
       ),
       child: ListView.separated(
+        padding: EdgeInsets.zero,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: _transactions.length > 6 ? 6 : _transactions.length,
@@ -549,6 +543,106 @@ class _DashboardScreenState extends State<DashboardScreen>
             },
           );
         },
+      ),
+    );
+  }
+}
+
+/// Bespoke fintech wallet action tile pairing a rounded icon badge with a
+/// concise primary label and single-line micro-hint.
+class _WalletActionTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool isPrimary;
+  final VoidCallback onTap;
+
+  const _WalletActionTile({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.isPrimary,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = isPrimary ? AppColors.primary : AppColors.surface;
+    final borderColor = isPrimary ? AppColors.primary : AppColors.border;
+    final iconBg = isPrimary
+        ? AppColors.textInverse.withValues(alpha: 0.18)
+        : AppColors.primaryLight;
+    final iconFg = isPrimary ? AppColors.textInverse : AppColors.primary;
+    final titleColor =
+        isPrimary ? AppColors.textInverse : AppColors.textPrimary;
+    final subtitleColor = isPrimary
+        ? AppColors.textInverse.withValues(alpha: 0.82)
+        : AppColors.textSecondary;
+
+    return CardContainer(
+      padding: EdgeInsets.zero,
+      color: bgColor,
+      borderColor: borderColor,
+      clipBehavior: Clip.antiAlias,
+      boxShadow: isPrimary
+          ? const []
+          : [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.02),
+                offset: const Offset(0, 1),
+                blurRadius: 3,
+              ),
+            ],
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, size: 16, color: iconFg),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.button.copyWith(
+                          color: titleColor,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption.copyWith(
+                          color: subtitleColor,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

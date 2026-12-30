@@ -249,15 +249,8 @@ class PropertyPickerCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppDimens.radius),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(AppDimens.radius),
-            border: Border.all(
-              color: AppColors.border,
-              width: AppDimens.borderWidth,
-            ),
-          ),
+        child: CardContainer(
+          padding: EdgeInsets.zero,
           child: Row(
             children: [
               // Property image

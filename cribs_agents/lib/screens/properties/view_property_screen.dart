@@ -33,17 +33,37 @@ class ViewPropertyScreen extends StatefulWidget {
 class _ViewPropertyScreenState extends State<ViewPropertyScreen> {
   final PageController _pageController = PageController();
   late final PropertyService _propertyService;
+  late Property _property;
 
   int _currentPage = 0;
   bool _isDescriptionExpanded = false;
   bool _isDeleting = false;
 
-  List<String> get _propertyImages => widget.property.images ?? const [];
+  List<String> get _propertyImages => _property.images ?? const [];
 
   @override
   void initState() {
     super.initState();
+    _property = widget.property;
     _propertyService = widget.propertyService ?? PropertyService();
+    _refreshLiveProperty();
+  }
+
+  /// Pull fresh tracking counters (views, inspections, leads) from the backend
+  /// without blocking initial render.
+  Future<void> _refreshLiveProperty() async {
+    try {
+      final result = await _propertyService.getProperty(
+        _property.propertyId.toString(),
+      );
+      if (!mounted) return;
+      final refreshed = result['property'];
+      if (result['success'] == true && refreshed is Property) {
+        setState(() => _property = refreshed);
+      }
+    } catch (_) {
+      // Keep passed-in property snapshot on offline/test paths.
+    }
   }
 
   @override
@@ -57,7 +77,7 @@ class _ViewPropertyScreenState extends State<ViewPropertyScreen> {
       context,
       images: _propertyImages,
       initialIndex: _currentPage,
-      propertyTitle: widget.property.title,
+      propertyTitle: _property.title,
     );
   }
 
@@ -65,7 +85,7 @@ class _ViewPropertyScreenState extends State<ViewPropertyScreen> {
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => EditPropertyScreen(property: widget.property),
+        builder: (_) => EditPropertyScreen(property: _property),
       ),
     );
     if (!mounted) return;
@@ -93,7 +113,7 @@ class _ViewPropertyScreenState extends State<ViewPropertyScreen> {
             style: AppTextStyles.h3.copyWith(fontSize: 18),
           ),
           content: Text(
-            'Are you sure you want to delete "${widget.property.title}"? This action cannot be undone.',
+            'Are you sure you want to delete "${_property.title}"? This action cannot be undone.',
             style: AppTextStyles.bodyMedium,
           ),
           actions: [
@@ -122,7 +142,7 @@ class _ViewPropertyScreenState extends State<ViewPropertyScreen> {
 
     try {
       final result = await _propertyService.deleteProperty(
-        widget.property.propertyId.toString(),
+        _property.propertyId.toString(),
       );
       if (!mounted) return;
       setState(() => _isDeleting = false);
@@ -159,7 +179,7 @@ class _ViewPropertyScreenState extends State<ViewPropertyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.property;
+    final p = _property;
     final hPad = AppDimens.horizontalPadding(context);
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 600;

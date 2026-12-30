@@ -203,6 +203,7 @@ class NeloPresetGrid extends StatelessWidget {
     if (options.isEmpty) return const SizedBox.shrink();
 
     return GridView.count(
+      padding: EdgeInsets.zero,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       crossAxisCount: 3,

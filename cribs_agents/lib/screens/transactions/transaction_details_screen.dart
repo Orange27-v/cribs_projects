@@ -1,22 +1,28 @@
 import 'package:cribs_agents/core/constants/app_colors.dart';
+import 'package:cribs_agents/core/constants/app_dimens.dart';
 import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/services/wallet_service.dart';
+import 'package:cribs_agents/utils/snackbar_helper.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
+import 'package:cribs_agents/widgets/shimmer_box.dart';
+import 'package:cribs_agents/widgets/state_views.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:cribs_agents/constants.dart';
-import 'package:cribs_agents/services/wallet_service.dart';
-import 'package:cribs_agents/widgets/app_header_bar.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
 
+/// Displays fintech receipt details and balance impact for a wallet transaction.
 class TransactionDetailsScreen extends StatefulWidget {
   final int transactionId;
   final String? transactionTitle;
+  final WalletService? walletService;
 
   const TransactionDetailsScreen({
     super.key,
     required this.transactionId,
     this.transactionTitle,
+    this.walletService,
   });
 
   @override
@@ -25,7 +31,7 @@ class TransactionDetailsScreen extends StatefulWidget {
 }
 
 class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
-  final WalletService _walletService = WalletService();
+  late final WalletService _walletService;
 
   bool _isLoading = true;
   String? _errorMessage;
@@ -34,6 +40,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
   @override
   void initState() {
     super.initState();
+    _walletService = widget.walletService ?? WalletService();
     _loadTransactionDetails();
   }
 
@@ -43,55 +50,71 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
       _errorMessage = null;
     });
 
-    debugPrint(
-        '🔍 Fetching transaction details for ID: ${widget.transactionId}');
     final result =
         await _walletService.getTransactionDetails(widget.transactionId);
 
-    debugPrint('📦 Transaction details result: $result');
-
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-        if (result['success']) {
-          _transaction = result['data'];
-          debugPrint('✅ Transaction data loaded: $_transaction');
-        } else {
-          _errorMessage = result['message'];
-          debugPrint('❌ Error: $_errorMessage');
-        }
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      if (result['success'] == true && result['data'] is Map) {
+        _transaction = Map<String, dynamic>.from(result['data'] as Map);
+      } else {
+        _errorMessage =
+            result['message']?.toString() ?? 'Failed to load details';
+      }
+    });
   }
 
   void _copyToClipboard(String text) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Copied to clipboard'),
-        duration: Duration(seconds: 2),
-      ),
-    );
+    SnackbarHelper.showSuccess(context, 'Copied to clipboard');
+  }
+
+  double _toDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '0') ?? 0.0;
   }
 
   String _formatCurrency(double? amount) {
     if (amount == null) return '₦0.00';
-    return NumberFormat.currency(locale: 'en_NG', symbol: '₦', decimalDigits: 2)
-        .format(amount);
+    return NumberFormat.currency(
+      locale: 'en_NG',
+      symbol: '₦',
+      decimalDigits: 2,
+    ).format(amount);
   }
 
-  String _formatDate(String? dateStr) {
+  String _formatDate(dynamic dateStr) {
     if (dateStr == null) return '-';
-    try {
-      final date = DateTime.parse(dateStr);
-      return DateFormat('MMM d, yyyy • h:mm a').format(date);
-    } catch (e) {
-      return dateStr;
-    }
+    final parsed = DateTime.tryParse(dateStr.toString());
+    if (parsed == null) return dateStr.toString();
+    return DateFormat('MMM d, yyyy • h:mm a').format(parsed.toLocal());
   }
 
-  String _getTransactionTypeLabel(String? type) {
-    switch (type) {
+  String _resolveHeaderTitle() {
+    final type = (_transaction?['type'] ?? _transaction?['transaction_type'])
+            ?.toString()
+            .toLowerCase() ??
+        '';
+    final rawTitle = (widget.transactionTitle ?? '').toLowerCase();
+
+    if (type == 'withdrawal' || rawTitle.contains('withdrawal')) {
+      return 'Withdrawal Details';
+    }
+    if (type == 'deposit' || rawTitle.contains('deposit')) {
+      return 'Deposit Details';
+    }
+    if (type == 'refund') return 'Refund Details';
+    if (type == 'escrow_release' || type == 'escrow_hold') {
+      return 'Escrow Details';
+    }
+    if (type == 'platform_fee') return 'Fee Details';
+    if (type == 'subscription') return 'Subscription Details';
+    return 'Transaction Details';
+  }
+
+  String _getTransactionTypeLabel(String type) {
+    switch (type.toLowerCase()) {
       case 'deposit':
         return 'Deposit';
       case 'withdrawal':
@@ -104,23 +127,27 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
         return 'Escrow Hold';
       case 'platform_fee':
         return 'Platform Fee';
+      case 'subscription':
+        return 'Subscription';
       default:
         return 'Transaction';
     }
   }
 
-  Color _getStatusColor(String? status) {
-    switch (status?.toLowerCase()) {
+  ({Color fg, Color bg}) _statusColors(String status) {
+    switch (status.toLowerCase()) {
       case 'success':
-        return kGreen;
+      case 'completed':
+        return (fg: AppColors.success, bg: AppColors.successLight);
       case 'pending':
-        return kOrange;
+        return (fg: AppColors.warning, bg: AppColors.warningLight);
       case 'processing':
-        return kBlue;
+        return (fg: AppColors.info, bg: AppColors.infoLight);
       case 'failed':
-        return kRed;
+      case 'cancelled':
+        return (fg: AppColors.danger, bg: AppColors.dangerLight);
       default:
-        return kGrey;
+        return (fg: AppColors.textSecondary, bg: AppColors.surfaceSubtle);
     }
   }
 
@@ -129,130 +156,94 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppHeaderBar(
-        title: widget.transactionTitle ?? 'Transaction Details',
+        title: _resolveHeaderTitle(),
       ),
-      body: _buildBody(),
+      body: _buildBody(context),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(BuildContext context) {
+    final hPad = AppDimens.horizontalPadding(context);
+
     if (_isLoading) {
-      return const Center(
-        child: CustomLoadingIndicator(color: kPrimaryColor),
+      return ListView(
+        padding: EdgeInsets.all(hPad),
+        children: [
+          CardContainer(
+            padding: const EdgeInsets.all(20),
+            borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+            child: const SkeletonListRow(),
+          ),
+          const SizedBox(height: 14),
+          CardContainer(
+            padding: const EdgeInsets.all(16),
+            borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+            child: const SkeletonListRow(),
+          ),
+        ],
       );
     }
 
     if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: kPaddingAll24,
-          child: NetworkErrorWidget(
-            errorMessage: _errorMessage,
-            onRefresh: _loadTransactionDetails,
-            title: 'Error Loading Details',
+      return CustomRefreshIndicator(
+        onRefresh: _loadTransactionDetails,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: ErrorStateView(
+                title: 'Error Loading Details',
+                message: _errorMessage!,
+                onRetry: _loadTransactionDetails,
+              ),
+            ),
           ),
         ),
       );
     }
 
     if (_transaction == null) {
-      return const Center(
-        child: Text('Transaction not found'),
+      return const EmptyStateView(
+        icon: FeatherIcons.fileText,
+        title: 'Transaction not found',
+        subtitle: 'Details for this transaction could not be located.',
       );
     }
 
     final tx = _transaction!;
-    final isCredit = tx['is_credit'] == true;
-    final type = tx['type']?.toString() ?? '';
-    final status = tx['status']?.toString() ?? '';
-    final amount = (tx['amount'] ?? 0).toDouble();
-    final fee = (tx['fee'] ?? 0).toDouble();
-    final netAmount = (tx['net_amount'] ?? 0).toDouble();
-    final balanceBefore = (tx['balance_before'] ?? 0).toDouble();
-    final balanceAfter = (tx['balance_after'] ?? 0).toDouble();
+    final bool isCredit = tx['is_credit'] == true;
+    final String type =
+        (tx['type'] ?? tx['transaction_type'])?.toString() ?? '';
+    final String status = tx['status']?.toString() ?? '';
+    final double amount = _toDouble(tx['amount']);
+    final double fee = _toDouble(tx['fee']);
+    final double netAmount = _toDouble(tx['net_amount']);
+    final double balanceBefore = _toDouble(tx['balance_before']);
+    final double balanceAfter = _toDouble(tx['balance_after']);
+    final statusPalette = _statusColors(status);
+    final String? description = tx['description']?.toString();
+    final String? reference = tx['reference']?.toString();
 
     return CustomRefreshIndicator(
       onRefresh: _loadTransactionDetails,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: kPaddingAll20,
+        padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 24),
         child: Column(
           children: [
-            // Amount Card
-            Container(
-              width: double.infinity,
-              padding: kPaddingAll24,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: isCredit
-                      ? [kGreen600, kGreen.shade300]
-                      : [kRed600, kRed.shade300],
-                ),
-                borderRadius: kRadius12,
-                boxShadow: [
-                  BoxShadow(
-                    color:
-                        (isCredit ? kGreen600 : kRed600).withValues(alpha: 0.3),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  // Type Icon
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: kWhite.withValues(alpha: 0.2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      isCredit
-                          ? Icons.south_west_rounded
-                          : Icons.north_east_rounded,
-                      color: kWhite,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  // Amount
-                  Text(
-                    '${isCredit ? '+' : '-'} ${_formatCurrency(amount)}',
-                    style: AppTextStyles.h1.copyWith(
-                      fontSize: 30,
-                      color: AppColors.textInverse,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  // Type Label
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: kWhite.withValues(alpha: 0.2),
-                      borderRadius: kRadius12,
-                    ),
-                    child: Text(
-                      _getTransactionTypeLabel(type),
-                      style: AppTextStyles.bodySmall.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textInverse,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            _buildHeroSummaryCard(
+              isCredit: isCredit,
+              typeLabel: _getTransactionTypeLabel(type),
+              status: status,
+              statusPalette: statusPalette,
+              amount: amount,
+              formattedDate: _formatDate(tx['created_at']),
             ),
-
-            const SizedBox(height: 20),
-
-            // Details Card
-            SectionCard(
-              padding: kPaddingAll20,
+            const SizedBox(height: 16),
+            CardContainer(
+              padding: const EdgeInsets.all(16),
+              borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -260,70 +251,55 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                     'Transaction Details',
                     style: AppTextStyles.h3.copyWith(fontSize: 16),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Status
+                  const SizedBox(height: 10),
                   _buildDetailRow(
                     'Status',
-                    status.toUpperCase(),
-                    valueColor: _getStatusColor(status),
+                    status.isEmpty ? 'UNKNOWN' : status.toUpperCase(),
+                    valueColor: statusPalette.fg,
                     isBold: true,
                   ),
-                  const Divider(height: 1),
-
-                  // Date
+                  const Divider(height: 1, color: AppColors.border),
                   _buildDetailRow(
                     'Date',
                     _formatDate(tx['created_at']),
                   ),
-                  const Divider(height: 1),
-
-                  // Reference
-                  if (tx['reference'] != null) ...[
+                  if (reference != null && reference.isNotEmpty) ...[
+                    const Divider(height: 1, color: AppColors.border),
                     _buildDetailRow(
                       'Reference',
-                      tx['reference'],
-                      onCopy: () => _copyToClipboard(tx['reference']),
+                      reference,
+                      onCopy: () => _copyToClipboard(reference),
                     ),
-                    const Divider(height: 1),
                   ],
-
-                  // Description
-                  if (tx['description'] != null &&
-                      tx['description'].toString().isNotEmpty) ...[
+                  if (description != null && description.trim().isNotEmpty) ...[
+                    const Divider(height: 1, color: AppColors.border),
                     _buildDetailRow(
                       'Description',
-                      tx['description'],
+                      description.trim(),
                     ),
-                    const Divider(height: 1),
                   ],
-
-                  // Fee
                   if (fee > 0) ...[
+                    const Divider(height: 1, color: AppColors.border),
                     _buildDetailRow(
                       'Fee',
                       _formatCurrency(fee),
-                      valueColor: kRed,
+                      valueColor: AppColors.danger,
                     ),
-                    const Divider(height: 1),
                   ],
-
-                  // Net Amount
+                  const Divider(height: 1, color: AppColors.border),
                   _buildDetailRow(
                     'Net Amount',
                     _formatCurrency(netAmount),
-                    valueColor: isCredit ? kGreen : kRed,
+                    valueColor: isCredit ? AppColors.success : AppColors.danger,
                     isBold: true,
                   ),
                 ],
               ),
             ),
-
-            const SizedBox(height: 20),
-
-            // Balance Card
-            SectionCard(
-              padding: kPaddingAll20,
+            const SizedBox(height: 16),
+            CardContainer(
+              padding: const EdgeInsets.all(16),
+              borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -331,16 +307,16 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                     'Balance Impact',
                     style: AppTextStyles.h3.copyWith(fontSize: 16),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
                   _buildDetailRow(
                     'Before',
                     _formatCurrency(balanceBefore),
                   ),
-                  const Divider(height: 1),
+                  const Divider(height: 1, color: AppColors.border),
                   _buildDetailRow(
                     'After',
                     _formatCurrency(balanceAfter),
-                    valueColor: kPrimaryColor,
+                    valueColor: AppColors.primary,
                     isBold: true,
                   ),
                 ],
@@ -348,6 +324,108 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildHeroSummaryCard({
+    required bool isCredit,
+    required String typeLabel,
+    required String status,
+    required ({Color fg, Color bg}) statusPalette,
+    required double amount,
+    required String formattedDate,
+  }) {
+    final Color iconBg =
+        isCredit ? AppColors.successLight : AppColors.dangerLight;
+    final Color iconFg = isCredit ? AppColors.success : AppColors.danger;
+
+    return CardContainer(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+      child: Column(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: iconBg,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isCredit
+                  ? FeatherIcons.arrowDownLeft
+                  : FeatherIcons.arrowUpRight,
+              color: iconFg,
+              size: 22,
+            ),
+          ),
+          const SizedBox(height: 12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${isCredit ? '+' : '-'} ${_formatCurrency(amount)}',
+              style: AppTextStyles.displayLarge.copyWith(
+                fontSize: 30,
+                color: AppColors.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.center,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
+                ),
+                child: Text(
+                  typeLabel,
+                  style: AppTextStyles.caption.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (status.isNotEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: statusPalette.bg,
+                    borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  ),
+                  child: Text(
+                    status.toUpperCase(),
+                    style: AppTextStyles.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: statusPalette.fg,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            formattedDate,
+            style: AppTextStyles.bodySmall.copyWith(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -380,6 +458,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                     style: AppTextStyles.bodyMedium.copyWith(
                       fontWeight: isBold ? FontWeight.w700 : FontWeight.w600,
                       color: valueColor ?? AppColors.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                     textAlign: TextAlign.right,
                     overflow: TextOverflow.ellipsis,

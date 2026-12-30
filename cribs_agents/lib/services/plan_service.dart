@@ -1,16 +1,45 @@
-import 'dart:convert';
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:cribs_agents/constants.dart';
 import 'package:cribs_agents/models/agent_plan.dart';
-import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum _VerificationOutcome {
+  verified,
+  rejected,
+  transientError,
+}
+
+class _VerificationResponse {
+  final _VerificationOutcome outcome;
+  final String? message;
+  final int? statusCode;
+
+  const _VerificationResponse({
+    required this.outcome,
+    this.message,
+    this.statusCode,
+  });
+}
+
 class PlanService {
-  // Static stream controller for subscription updates across the app
+  static const Duration _requestTimeout = Duration(seconds: 20);
+  static const Set<String> _productIds = {
+    'cribs_agent_basic',
+    'cribs_agent_standard',
+    'cribs_agent_premium',
+  };
+
+  // Static broadcast streams for subscription & purchase state across screens.
   static final StreamController<Map<String, dynamic>?> _subscriptionController =
       StreamController<Map<String, dynamic>?>.broadcast();
+  static final StreamController<PurchaseResult> _purchaseResultController =
+      StreamController<PurchaseResult>.broadcast();
 
   static Timer? _monitorTimer;
   static Map<String, dynamic>? _cachedSubscription;
@@ -18,64 +47,55 @@ class PlanService {
   static List<ProductDetails> _products = [];
   static StreamSubscription<List<PurchaseDetails>>? _purchaseSubscription;
 
-  // Static stream controller for specific purchase results (navigation triggers)
-  static final StreamController<PurchaseResult> _purchaseResultController =
-      StreamController<PurchaseResult>.broadcast();
-
   static bool verboseLogging = true;
 
   static Timer? _heartbeatTimer;
   static int _heartbeatCount = 0;
 
-  // New: Synchronization for IAP initialization
-  static final Completer<void> _initCompleter = Completer<void>();
-  static bool _initializationCalled = false;
+  // Retryable initialization state: resets on error/unavailable store so later retries recover.
+  static Future<void>? _initializingFuture;
   static bool _isStoreAvailable = false;
+  static final Set<String> _inFlightPurchaseKeys = <String>{};
 
-  /// Map Google Product IDs to internal Plan Names
+  /// Map Google Product IDs to internal Plan Names.
   static const Map<String, String> productMappings = {
     'cribs_agent_basic': 'Starter',
     'cribs_agent_standard': 'Standard',
     'cribs_agent_premium': 'Premium',
   };
 
-  /// Internal logging helper for PlanService
   static void _log(String message, {bool isVerbose = false, Object? error}) {
     if (isVerbose && !verboseLogging) return;
-    final timestamp = DateTime.now().toIso8601String().split('T').last.substring(0, 12);
+    final timestamp =
+        DateTime.now().toIso8601String().split('T').last.substring(0, 12);
     debugPrint('[$timestamp] PlanService: $message');
     if (error != null) {
-      debugPrint('[$timestamp] PlanService: 🚩 ERROR DETAILS: $error');
+      debugPrint('[$timestamp] PlanService: ERROR DETAILS: $error');
     }
   }
 
-  /// Stream of subscription updates for real-time UI updates
   static Stream<Map<String, dynamic>?> get subscriptionStream =>
       _subscriptionController.stream;
 
-  /// Stream of specific purchase results for UI feedback
   static Stream<PurchaseResult> get purchaseResultStream =>
       _purchaseResultController.stream;
 
-  /// Notify all listeners of subscription change and update cache
   static void notifySubscriptionChange(Map<String, dynamic>? subscription) {
     _cachedSubscription = subscription;
-    _subscriptionController.add(subscription);
+    if (!_subscriptionController.isClosed) {
+      _subscriptionController.add(subscription);
+    }
     _checkAndStartMonitoring();
   }
 
-  /// Start monitoring if we have an active subscription
   static void _checkAndStartMonitoring() {
     _monitorTimer?.cancel();
 
-    if (_cachedSubscription != null &&
-        _cachedSubscription!['status'] == 'Active') {
-      debugPrint('PlanService: Starting subscription monitor');
-      _monitorTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
+    final status = _cachedSubscription?['status']?.toString().toLowerCase();
+    if (_cachedSubscription != null && status == 'active') {
+      _monitorTimer = Timer.periodic(const Duration(minutes: 1), (_) {
         _validateSubscription();
       });
-    } else {
-      debugPrint('PlanService: Stopping subscription monitor (No active sub)');
     }
   }
 
@@ -85,221 +105,272 @@ class PlanService {
       return;
     }
 
-    final endDateStr = _cachedSubscription!['end_date'];
-    if (endDateStr != null) {
-      try {
-        final endDate = DateTime.parse(endDateStr);
-        if (DateTime.now().isAfter(endDate)) {
-          debugPrint('PlanService: Subscription expired during monitoring');
-          // Update local status
-          final updatedSub = Map<String, dynamic>.from(_cachedSubscription!);
-          updatedSub['status'] = 'Expired'; 
+    final endDateStr = _cachedSubscription!['end_date']?.toString();
+    if (endDateStr == null || endDateStr.isEmpty) return;
 
-          notifySubscriptionChange(null); 
-          _subscriptionController.add(_cachedSubscription); 
-        }
-      } catch (e) {
-        debugPrint('PlanService: Error parsing date in monitor: $e');
+    try {
+      final endDate = DateTime.parse(endDateStr);
+      if (DateTime.now().isAfter(endDate)) {
+        _log('Subscription expired during local monitoring');
+        notifySubscriptionChange(null);
       }
+    } catch (e) {
+      _log('Error parsing date in monitor', error: e);
     }
   }
 
-  /// Dispose timer when app functionality might not need it
+  /// Cancels active timers and stream listeners without breaking static singletons.
   static void dispose() {
+    stopHeartbeat();
     _monitorTimer?.cancel();
+    _monitorTimer = null;
     _purchaseSubscription?.cancel();
-    _subscriptionController.close();
+    _purchaseSubscription = null;
+    _initializingFuture = null;
+    _isStoreAvailable = false;
+    _inFlightPurchaseKeys.clear();
   }
 
-  /// Restore past purchases from Google Play
+  /// Resolves Google Play product ID case-insensitively from plan name.
+  static String? resolveProductId(String planName) {
+    final normalized = planName.trim().toLowerCase();
+    if (normalized == 'basic' || normalized == 'starter') {
+      return 'cribs_agent_basic';
+    }
+    for (final entry in productMappings.entries) {
+      if (entry.value.toLowerCase() == normalized) {
+        return entry.key;
+      }
+    }
+    return null;
+  }
+
+  String _purchaseKey(PurchaseDetails details) {
+    final purchaseId = details.purchaseID ?? '';
+    if (purchaseId.isNotEmpty) return '${details.productID}:$purchaseId';
+    return '${details.productID}:${details.verificationData.serverVerificationData}';
+  }
+
+  /// Restore past purchases from Google Play.
   Future<void> restorePurchases() async {
     _log('Initiating Restore Purchases...');
+    if (kIsWeb || !Platform.isAndroid) {
+      throw Exception(
+        'Google Play subscription restore is only available on Android devices.',
+      );
+    }
+
     try {
+      await initializeInAppPurchase();
+      if (!_isStoreAvailable) {
+        throw Exception(
+          'Google Play Store is unavailable on this device. Please ensure you are signed in with your Google account.',
+        );
+      }
       await _inAppPurchase.restorePurchases();
-      _log('Restore Purchases request sent to Google');
+      _log('Restore Purchases request sent to Google Play');
     } catch (e) {
       _log('Restore Purchases failed', error: e);
       rethrow;
     }
   }
 
-  /// Initialize In-App Purchases and load products
-  Future<void> initializeInAppPurchase() async {
-    if (_initializationCalled) return _initCompleter.future;
-    _initializationCalled = true;
+  /// Initialize In-App Purchases and load products (safe to retry if earlier attempt failed).
+  Future<void> initializeInAppPurchase() {
+    if (_isStoreAvailable &&
+        _products.isNotEmpty &&
+        _purchaseSubscription != null) {
+      return Future.value();
+    }
+    _initializingFuture ??= _performInitialize().catchError((Object error) {
+      _initializingFuture = null;
+      throw error;
+    });
+    return _initializingFuture!;
+  }
 
-    debugPrint('PlanService: Initializing In-App Purchase...');
+  Future<void> _performInitialize() async {
+    _log('Initializing In-App Purchase...');
 
     try {
       final bool available = await _inAppPurchase.isAvailable();
       if (!available) {
-        debugPrint('PlanService: Google Play Store NOT available on this device');
+        _log('Google Play Store NOT available on this device');
         _isStoreAvailable = false;
-        if (!_initCompleter.isCompleted) _initCompleter.complete();
+        _initializingFuture = null;
         return;
       }
 
       _isStoreAvailable = true;
-      debugPrint('PlanService: Google Play Store is available');
 
-      // Listen to purchase updates
-      await _purchaseSubscription?.cancel();
-      _purchaseSubscription = _inAppPurchase.purchaseStream.listen(
+      _purchaseSubscription ??= _inAppPurchase.purchaseStream.listen(
         (List<PurchaseDetails> purchaseDetailsList) {
-          _log('Received purchase updates: ${purchaseDetailsList.length} items', isVerbose: true);
+          _log(
+            'Received purchase updates: ${purchaseDetailsList.length} items',
+            isVerbose: true,
+          );
           _handlePurchaseUpdates(purchaseDetailsList);
         },
-        onDone: () => _log('Purchase stream closed'),
-        onError: (error) => _log('Purchase stream error', error: error),
+        onDone: () {
+          _log('Purchase stream closed');
+          _purchaseSubscription = null;
+        },
+        onError: (Object error) => _log('Purchase stream error', error: error),
       );
 
-      // Load products
-      const Set<String> kIds = {
-        'cribs_agent_basic',
-        'cribs_agent_standard',
-        'cribs_agent_premium'
-      };
-
       final ProductDetailsResponse response =
-          await _inAppPurchase.queryProductDetails(kIds);
+          await _inAppPurchase.queryProductDetails(_productIds);
+
+      if (response.error != null) {
+        _log('Query product details error', error: response.error);
+      }
+      if (response.notFoundIDs.isNotEmpty) {
+        _log('Unrecognized Play product IDs: ${response.notFoundIDs}');
+      }
 
       _products = response.productDetails;
-      debugPrint('PlanService: Successfully loaded ${_products.length} products');
-    } catch (e) {
-      debugPrint('PlanService: Critical error during IAP initialization: $e');
-    } finally {
-      if (!_initCompleter.isCompleted) {
-        _initCompleter.complete();
+      _log('Successfully loaded ${_products.length} products');
+      if (_products.isEmpty) {
+        // Allow retry on subsequent buy/restore calls if Play returned empty list transiently.
+        _initializingFuture = null;
       }
+    } catch (e) {
+      _isStoreAvailable = false;
+      _initializingFuture = null;
+      _log('Critical error during IAP initialization', error: e);
     }
   }
 
-  /// Initiate a Google Play purchase
+  /// Initiate a Google Play purchase.
   Future<void> buySubscription(AgentPlan plan) async {
-    if (!_initializationCalled) {
-      initializeInAppPurchase();
-    }
-    await _initCompleter.future;
+    await initializeInAppPurchase();
 
     if (!_isStoreAvailable) {
       throw Exception('Google Play Store is not available on this device.');
     }
 
-    final productId = productMappings.entries
-        .firstWhere((entry) => entry.value == plan.name,
-            orElse: () => const MapEntry('', ''))
-        .key;
-
-    if (productId.isEmpty) {
+    final productId = resolveProductId(plan.name);
+    if (productId == null || productId.isEmpty) {
       throw Exception('Product ID not found for plan: ${plan.name}');
+    }
+
+    if (_products.isEmpty) {
+      final refreshed = await _inAppPurchase.queryProductDetails(_productIds);
+      _products = refreshed.productDetails;
     }
 
     final product = _products.firstWhere(
       (p) => p.id == productId,
-      orElse: () => throw Exception('Product details for "$productId" not found.'),
+      orElse: () => throw Exception(
+        'Subscription product "$productId" is not configured in Google Play Console.',
+      ),
     );
 
     final PurchaseParam purchaseParam = PurchaseParam(productDetails: product);
     await _inAppPurchase.buyNonConsumable(purchaseParam: purchaseParam);
   }
 
-  void _handlePurchaseUpdates(List<PurchaseDetails> purchaseDetailsList) async {
-    for (var purchaseDetails in purchaseDetailsList) {
-      debugPrint('PlanService: 🔄 Processing Purchase Update for: ${purchaseDetails.productID}');
-      debugPrint('PlanService: Current Status: ${purchaseDetails.status}');
-      debugPrint('PlanService: Purchase ID: ${purchaseDetails.purchaseID}');
-      
-      // PENDING: Show pending status
+  Future<void> _handlePurchaseUpdates(
+    List<PurchaseDetails> purchaseDetailsList,
+  ) async {
+    for (final purchaseDetails in purchaseDetailsList) {
+      _log(
+        'Processing update for ${purchaseDetails.productID} '
+        '(status=${purchaseDetails.status}, id=${purchaseDetails.purchaseID})',
+        isVerbose: true,
+      );
+
       if (purchaseDetails.status == PurchaseStatus.pending) {
-        debugPrint('PlanService: ⏳ Purchase is PENDING...');
         _purchaseResultController.add(PurchaseResult(
           status: PurchaseStatus.pending,
           details: purchaseDetails,
-          message: 'Payment is being processed by Google...',
+          message: 'Payment is being processed by Google Play...',
         ));
-        // Don't complete the purchase yet - wait for Google to confirm
         continue;
       }
-      
-      // PURCHASED or RESTORED: Verify with backend IMMEDIATELY
+
       if (purchaseDetails.status == PurchaseStatus.purchased ||
           purchaseDetails.status == PurchaseStatus.restored) {
-        
-        debugPrint('PlanService: ✅ Purchase/Restore detected. Verifying with backend...');
-        
-        // Emit "Awaiting Confirmation" status
-        _purchaseResultController.add(PurchaseResult(
-          status: purchaseDetails.status,
-          details: purchaseDetails,
-          isAcknowledged: false,
-          message: 'Verifying with server...',
-        ));
-        
-        // CRITICAL: Verify with backend BEFORE completing
-        bool verified = await _verifyPurchaseWithBackend(purchaseDetails);
-        
-        if (verified) {
-          debugPrint('PlanService: 🎉 Backend verification SUCCESS');
-          
-          // CRITICAL: Complete the purchase on Google's side
-          // This prevents duplicate purchase attempts
-          if (purchaseDetails.pendingCompletePurchase) {
-            debugPrint('PlanService: Completing purchase transaction...');
-            await _inAppPurchase.completePurchase(purchaseDetails);
-          }
-          
-          // Emit success result
-          _purchaseResultController.add(PurchaseResult(
-            status: purchaseDetails.status,
-            details: purchaseDetails,
-            isAcknowledged: true,
-            message: 'Subscription activated successfully!',
-          ));
-          
-          // Refresh subscription data
-          await getCurrentSubscription();
-          
-        } else {
-          debugPrint('PlanService: ❌ Backend verification FAILED. Starting retry...');
-          
-          // Start heartbeat retry mechanism
-          startVerificationRetry(purchaseDetails);
-          
-          // Keep showing "Awaiting Confirmation" status
+        final key = _purchaseKey(purchaseDetails);
+        if (_inFlightPurchaseKeys.contains(key)) {
+          _log('Skipping duplicate in-flight verification for $key');
+          continue;
+        }
+        _inFlightPurchaseKeys.add(key);
+
+        try {
           _purchaseResultController.add(PurchaseResult(
             status: purchaseDetails.status,
             details: purchaseDetails,
             isAcknowledged: false,
-            message: 'Server verification in progress...',
+            message: 'Verifying with server...',
           ));
+
+          final verification = await _verifyPurchaseWithBackend(purchaseDetails);
+
+          if (verification.outcome == _VerificationOutcome.verified) {
+            stopHeartbeat();
+            if (purchaseDetails.pendingCompletePurchase) {
+              await _inAppPurchase.completePurchase(purchaseDetails);
+            }
+
+            _purchaseResultController.add(PurchaseResult(
+              status: purchaseDetails.status,
+              details: purchaseDetails,
+              isAcknowledged: true,
+              message: purchaseDetails.status == PurchaseStatus.restored
+                  ? 'Subscription restored successfully!'
+                  : 'Subscription activated successfully!',
+            ));
+
+            await getCurrentSubscription();
+          } else if (verification.outcome == _VerificationOutcome.rejected) {
+            stopHeartbeat();
+            // Acknowledge/consume permanently invalid or expired Play tokens so they stop replaying.
+            final code = verification.statusCode ?? 400;
+            if (purchaseDetails.pendingCompletePurchase &&
+                (code == 400 || code == 404 || code == 422)) {
+              await _inAppPurchase.completePurchase(purchaseDetails);
+            }
+
+            _purchaseResultController.add(PurchaseResult(
+              status: PurchaseStatus.error,
+              details: purchaseDetails,
+              isAcknowledged: false,
+              message: verification.message ??
+                  'Could not verify this Google Play subscription.',
+            ));
+          } else {
+            startVerificationRetry(purchaseDetails);
+            _purchaseResultController.add(PurchaseResult(
+              status: purchaseDetails.status,
+              details: purchaseDetails,
+              isAcknowledged: false,
+              message: 'Server verification in progress...',
+            ));
+          }
+        } finally {
+          _inFlightPurchaseKeys.remove(key);
         }
-      }
-      
-      // ERROR: Show error immediately
-      else if (purchaseDetails.status == PurchaseStatus.error) {
-        debugPrint('PlanService: ❌ Purchase ERROR: ${purchaseDetails.error}');
+      } else if (purchaseDetails.status == PurchaseStatus.error) {
+        stopHeartbeat();
         _purchaseResultController.add(PurchaseResult(
           status: PurchaseStatus.error,
           details: purchaseDetails,
           message: purchaseDetails.error?.message ?? 'Purchase failed',
         ));
-        
-        // Complete to clear the transaction
+
         if (purchaseDetails.pendingCompletePurchase) {
           await _inAppPurchase.completePurchase(purchaseDetails);
         }
-      }
-      
-      // CANCELED: Handle cancellation
-      else if (purchaseDetails.status == PurchaseStatus.canceled) {
-        debugPrint('PlanService: ⚠️ Purchase CANCELED by user');
+      } else if (purchaseDetails.status == PurchaseStatus.canceled) {
+        stopHeartbeat();
         _purchaseResultController.add(PurchaseResult(
           status: PurchaseStatus.canceled,
           details: purchaseDetails,
           message: 'Purchase was cancelled',
         ));
-        
-        // Complete to clear the transaction
+
         if (purchaseDetails.pendingCompletePurchase) {
           await _inAppPurchase.completePurchase(purchaseDetails);
         }
@@ -307,115 +378,160 @@ class PlanService {
     }
   }
 
-  /// Start a heartbeat that retries verification every 10 seconds
+  /// Retries transient backend verification failures every 10 seconds up to 6 times.
   static void startVerificationRetry(PurchaseDetails purchaseDetails) {
-    stopHeartbeat(); // Clear any existing timer
+    stopHeartbeat();
     _heartbeatCount = 0;
-    
-    debugPrint('PlanService: 🫀 Starting verification retry heartbeat...');
-    
+
+    _log('Starting verification retry heartbeat...');
+
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 10), (timer) async {
       _heartbeatCount++;
-      debugPrint('PlanService: 🫀 Heartbeat #$_heartbeatCount - Retrying verification...');
-      
-      // Stop after 6 attempts (1 minute total)
+      _log('Heartbeat #$_heartbeatCount - Retrying verification...');
+
       if (_heartbeatCount > 6) {
-        debugPrint('PlanService: 🫀 Heartbeat timeout - stopping retries');
+        _log('Heartbeat timeout - stopping retries');
         stopHeartbeat();
-        // Emit error state so the UI stops spinning
         _purchaseResultController.add(PurchaseResult(
           status: PurchaseStatus.error,
           details: purchaseDetails,
-          message: 'Server verification is taking longer than expected. Please check your internet or try again later.',
+          message:
+              'Server verification timed out. Please check your connection or use Restore Past Subscription.',
         ));
         return;
       }
-      
-      // Retry verification with backend
+
       try {
-        bool verified = await PlanService()._verifyPurchaseWithBackend(purchaseDetails);
-        
-        if (verified) {
-          debugPrint('PlanService: 🫀 Heartbeat SUCCESS - Verification completed!');
-          
+        final service = PlanService();
+        final verification =
+            await service._verifyPurchaseWithBackend(purchaseDetails);
+
+        if (verification.outcome == _VerificationOutcome.verified) {
+          stopHeartbeat();
           if (purchaseDetails.pendingCompletePurchase) {
-            debugPrint('PlanService: Completing purchase transaction after retry...');
             await _inAppPurchase.completePurchase(purchaseDetails);
           }
-          
-          // Emit the success update
+
           _purchaseResultController.add(PurchaseResult(
             status: purchaseDetails.status,
             details: purchaseDetails,
             isAcknowledged: true,
-            message: 'Subscription activated successfully!',
+            message: purchaseDetails.status == PurchaseStatus.restored
+                ? 'Subscription restored successfully!'
+                : 'Subscription activated successfully!',
           ));
-          
-          // Refresh subscription data
-          final subscription = await PlanService().getCurrentSubscription();
-          if (subscription != null) {
-            notifySubscriptionChange(subscription);
-          }
-          
+
+          await service.getCurrentSubscription();
+        } else if (verification.outcome == _VerificationOutcome.rejected) {
           stopHeartbeat();
-        } else {
-          debugPrint('PlanService: 🫀 Heartbeat - Verification failed, will retry...');
+          _purchaseResultController.add(PurchaseResult(
+            status: PurchaseStatus.error,
+            details: purchaseDetails,
+            message: verification.message ??
+                'Could not verify this Google Play subscription.',
+          ));
         }
       } catch (e) {
-        debugPrint('PlanService: 🫀 Heartbeat error: $e');
+        _log('Heartbeat error', error: e);
       }
     });
   }
 
-  /// Stop the heartbeat timer
   static void stopHeartbeat() {
     if (_heartbeatTimer != null) {
       _heartbeatTimer!.cancel();
       _heartbeatTimer = null;
       _heartbeatCount = 0;
-      debugPrint('PlanService: 🫀 Heartbeat stopped');
+      _log('Heartbeat stopped');
     }
   }
 
-  Future<bool> _verifyPurchaseWithBackend(PurchaseDetails purchaseDetails) async {
-    _log('Attempting server verification for: ${purchaseDetails.purchaseID}', isVerbose: true);
+  Future<_VerificationResponse> _verifyPurchaseWithBackend(
+    PurchaseDetails purchaseDetails,
+  ) async {
+    _log(
+      'Attempting server verification for: ${purchaseDetails.purchaseID}',
+      isVerbose: true,
+    );
 
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token');
+    if (token == null || token.isEmpty) {
+      return const _VerificationResponse(
+        outcome: _VerificationOutcome.rejected,
+        statusCode: 401,
+        message: 'Session expired. Please sign in again and tap Restore.',
+      );
+    }
 
     try {
-      final response = await http.post(
-        Uri.parse('$kAgentBaseUrl/subscription/verify-google'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'purchaseToken': purchaseDetails.verificationData.serverVerificationData,
-          'productId': purchaseDetails.productID,
-        }),
-      ).timeout(const Duration(seconds: 15));
+      final response = await http
+          .post(
+            Uri.parse('$kAgentBaseUrl/subscription/verify-google'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'purchaseToken':
+                  purchaseDetails.verificationData.serverVerificationData,
+              'productId': purchaseDetails.productID,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
 
-      if (verboseLogging) {
-        _log('Verification Status: ${response.statusCode}', isVerbose: true);
-        _log('Verification Body: ${response.body}', isVerbose: true);
+      _log('Verification Status: ${response.statusCode}', isVerbose: true);
+
+      Map<String, dynamic> data = {};
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          data = decoded;
+        }
+      } catch (_) {}
+
+      final message = data['message']?.toString();
+
+      if (response.statusCode == 200 && data['success'] == true) {
+        return _VerificationResponse(
+          outcome: _VerificationOutcome.verified,
+          message: message,
+          statusCode: response.statusCode,
+        );
       }
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['success'] == true;
+      // Treat 4xx rejections (expired, wrong account, invalid product, 409 linked elsewhere)
+      // as immediate rejections rather than looping in heartbeat retries, except 402 pending.
+      if (response.statusCode >= 400 &&
+          response.statusCode < 500 &&
+          response.statusCode != 402 &&
+          response.statusCode != 408 &&
+          response.statusCode != 429) {
+        return _VerificationResponse(
+          outcome: _VerificationOutcome.rejected,
+          message: message,
+          statusCode: response.statusCode,
+        );
       }
-      return false;
+
+      return _VerificationResponse(
+        outcome: _VerificationOutcome.transientError,
+        message: message,
+        statusCode: response.statusCode,
+      );
     } catch (e) {
       _log('Network verification error', error: e);
-      return false;
+      return const _VerificationResponse(
+        outcome: _VerificationOutcome.transientError,
+      );
     }
   }
 
   Future<Map<String, dynamic>?> getCurrentSubscription() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token');
+    if (token == null || token.isEmpty) return null;
 
     try {
       final response = await http.get(
@@ -424,16 +540,18 @@ class PlanService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (data['success'] == true) {
-          final subData = data['data'];
-          _cachedSubscription = subData as Map<String, dynamic>?;
-          _checkAndStartMonitoring();
-          notifySubscriptionChange(subData);
-          return subData;
+        if (data is Map<String, dynamic>) {
+          if (data['success'] == true && data['data'] is Map<String, dynamic>) {
+            final subData = Map<String, dynamic>.from(data['data'] as Map);
+            notifySubscriptionChange(subData);
+            return subData;
+          }
+          notifySubscriptionChange(null);
+          return null;
         }
       }
       return null;
@@ -452,13 +570,15 @@ class PlanService {
         'Authorization': 'Bearer $token',
         'Accept': 'application/json',
       },
-    );
+    ).timeout(_requestTimeout);
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
-      if (data['success'] == true) {
-        final List<dynamic> plansJson = data['data'];
-        return plansJson.map((json) => AgentPlan.fromJson(json)).toList();
+      if (data is Map<String, dynamic> && data['success'] == true) {
+        final List<dynamic> plansJson = data['data'] as List<dynamic>;
+        return plansJson
+            .map((json) => AgentPlan.fromJson(json as Map<String, dynamic>))
+            .toList();
       }
     }
     throw Exception('Failed to load plans');
@@ -475,12 +595,12 @@ class PlanService {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-      );
+      ).timeout(_requestTimeout);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (data['success'] == true) {
-          return List<Map<String, dynamic>>.from(data['data']);
+        if (data is Map<String, dynamic> && data['success'] == true) {
+          return List<Map<String, dynamic>>.from(data['data'] as List);
         }
       }
       return [];
@@ -494,27 +614,30 @@ class PlanService {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token');
 
-    final response = await http.post(
-      Uri.parse('$kAgentBaseUrl/subscription/verify'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: jsonEncode({'reference': reference}),
-    );
+    final response = await http
+        .post(
+          Uri.parse('$kAgentBaseUrl/subscription/verify'),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'reference': reference}),
+        )
+        .timeout(_requestTimeout);
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
-      if (data['success'] == true) {
+      if (data is Map<String, dynamic> && data['success'] == true) {
         await getCurrentSubscription();
         return;
-      } else {
-        throw Exception(data['message']);
       }
-    } else {
-      throw Exception('Verification failed: ${response.body}');
+      throw Exception(
+        (data is Map<String, dynamic> ? data['message'] : null)?.toString() ??
+            'Verification failed.',
+      );
     }
+    throw Exception('Verification failed (${response.statusCode}).');
   }
 
   /// Initializes a Paystack subscription payment session for iOS & cross-platform fallback.
@@ -522,15 +645,17 @@ class PlanService {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token');
 
-    final response = await http.post(
-      Uri.parse('$kAgentBaseUrl/subscription/initialize'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: jsonEncode({'plan_id': planId}),
-    );
+    final response = await http
+        .post(
+          Uri.parse('$kAgentBaseUrl/subscription/initialize'),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'plan_id': planId}),
+        )
+        .timeout(_requestTimeout);
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode >= 200 &&
@@ -552,15 +677,17 @@ class PlanService {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token');
 
-    final response = await http.post(
-      Uri.parse('$kAgentBaseUrl/subscription/wallet-pay'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: jsonEncode({'plan_id': planId}),
-    );
+    final response = await http
+        .post(
+          Uri.parse('$kAgentBaseUrl/subscription/wallet-pay'),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'plan_id': planId}),
+        )
+        .timeout(_requestTimeout);
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode >= 200 &&
@@ -579,18 +706,18 @@ class PlanService {
       final response = await http.get(
         Uri.parse('$kBaseUrl/general/platform-fee'),
         headers: {'Accept': 'application/json'},
-      );
+      ).timeout(_requestTimeout);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (data['success'] == true) {
+        if (data is Map<String, dynamic> && data['success'] == true) {
           return (data['data']['platform_fee'] as num).toDouble();
         }
       }
-      return 300.0; // Default fallback
+      return 300.0;
     } catch (e) {
       debugPrint('Error fetching platform fee: $e');
-      return 300.0; // Default fallback
+      return 300.0;
     }
   }
 }

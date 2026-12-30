@@ -206,7 +206,10 @@ class PropertyController extends Controller
     {
         try {
             $property = Property::with(['agent.information'])
-                ->where('id', $propertyId)
+                ->where(function ($query) use ($propertyId) {
+                    $query->where('id', $propertyId)
+                        ->orWhere('property_id', $propertyId);
+                })
                 ->firstOrFail();
 
             return response()->json([

@@ -1,33 +1,47 @@
 import 'package:cribs_agents/core/constants/app_colors.dart';
 import 'package:cribs_agents/core/constants/app_dimens.dart';
+import 'package:cribs_agents/models/follower.dart';
+import 'package:cribs_agents/models/lead.dart';
+import 'package:cribs_agents/models/property.dart';
+import 'package:cribs_agents/screens/agents/user_widgets/searchbar.dart';
+import 'package:cribs_agents/screens/chat/conversation.dart';
+import 'package:cribs_agents/screens/leads/components/follower_card.dart';
+import 'package:cribs_agents/screens/leads/components/lead_card.dart';
+import 'package:cribs_agents/screens/properties/view_property_screen.dart';
+import 'package:cribs_agents/services/agent_profile_service.dart';
+import 'package:cribs_agents/services/chat_service.dart';
+import 'package:cribs_agents/services/leads_service.dart';
+import 'package:cribs_agents/services/property_service.dart';
 import 'package:cribs_agents/widgets/app_header_bar.dart';
 import 'package:cribs_agents/widgets/segmented_pill_bar.dart';
 import 'package:cribs_agents/widgets/shimmer_box.dart';
 import 'package:cribs_agents/widgets/state_views.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:cribs_agents/screens/agents/user_widgets/searchbar.dart';
-import 'package:cribs_agents/models/lead.dart';
-import 'package:cribs_agents/models/follower.dart';
-import 'package:cribs_agents/screens/leads/components/lead_card.dart';
-import 'package:cribs_agents/screens/leads/components/follower_card.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
-import 'package:cribs_agents/services/leads_service.dart';
-import 'package:cribs_agents/services/chat_service.dart';
-import 'package:cribs_agents/services/agent_profile_service.dart';
-import 'package:cribs_agents/screens/chat/conversation.dart';
 
 class LeadsScreen extends StatefulWidget {
-  const LeadsScreen({super.key});
+  final LeadsService? leadsService;
+  final ChatService? chatService;
+  final AgentProfileService? agentProfileService;
+  final PropertyService? propertyService;
+
+  const LeadsScreen({
+    super.key,
+    this.leadsService,
+    this.chatService,
+    this.agentProfileService,
+    this.propertyService,
+  });
 
   @override
   State<LeadsScreen> createState() => _LeadsScreenState();
 }
 
 class _LeadsScreenState extends State<LeadsScreen> {
-  final LeadsService _leadsService = LeadsService();
-  final ChatService _chatService = ChatService();
-  final AgentProfileService _agentProfileService = AgentProfileService();
+  late final LeadsService _leadsService;
+  late final ChatService _chatService;
+  late final AgentProfileService _agentProfileService;
 
   // Tab & search state
   int _selectedTabIndex = 0;
@@ -47,6 +61,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
   @override
   void initState() {
     super.initState();
+    _leadsService = widget.leadsService ?? LeadsService();
+    _chatService = widget.chatService ?? ChatService();
+    _agentProfileService = widget.agentProfileService ?? AgentProfileService();
     _fetchData();
   }
 
@@ -90,45 +107,89 @@ class _LeadsScreenState extends State<LeadsScreen> {
   Future<void> _fetchLeads() async {
     setState(() => _isLoadingLeads = true);
     final result = await _leadsService.fetchLeads();
-    if (mounted) {
-      if (result['success']) {
-        final List<dynamic> data = result['data'];
-        setState(() {
-          _activeLeads = data.map((json) => Lead.fromJson(json)).toList();
-          _isLoadingLeads = false;
-        });
-      } else {
-        setState(() => _isLoadingLeads = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result['message'] ?? 'Failed to fetch leads')),
-        );
-      }
+    if (!mounted) return;
+    if (result['success'] == true) {
+      final List<dynamic> data = (result['data'] as List?) ?? const [];
+      setState(() {
+        _activeLeads = data.map((json) => Lead.fromJson(json)).toList();
+        _isLoadingLeads = false;
+      });
+    } else {
+      setState(() => _isLoadingLeads = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result['message'] ?? 'Failed to fetch leads')),
+      );
     }
   }
 
   Future<void> _fetchFollowers() async {
     setState(() => _isLoadingFollowers = true);
     final result = await _leadsService.fetchFollowers();
-    if (mounted) {
-      if (result['success']) {
-        final List<dynamic> data = result['data'] ?? [];
-        setState(() {
-          _followers = data.map((json) => Follower.fromJson(json)).toList();
-          _isLoadingFollowers = false;
-        });
-      } else {
-        setState(() => _isLoadingFollowers = false);
-      }
+    if (!mounted) return;
+    if (result['success'] == true) {
+      final List<dynamic> data = (result['data'] as List?) ?? const [];
+      setState(() {
+        _followers = data.map((json) => Follower.fromJson(json)).toList();
+        _isLoadingFollowers = false;
+      });
+    } else {
+      setState(() => _isLoadingFollowers = false);
     }
   }
 
   Future<void> _fetchAgentProfile() async {
     final result = await _agentProfileService.getAgentProfile();
-    if (mounted && result['success']) {
+    if (mounted && result['success'] == true) {
       setState(() {
         _agentProfile = result['data'];
       });
     }
+  }
+
+  void _openPropertyDetails(Lead lead) {
+    final leadProp = lead.property;
+    if (leadProp == null) return;
+
+    final int numericAgentId = int.tryParse(
+          _agentProfile?['data']?['agent']?['agent_id']?.toString() ?? '',
+        ) ??
+        0;
+    final String propertyPublicId = leadProp.id != 0
+        ? leadProp.id.toString()
+        : lead.propertyId.toString();
+    final double parsedPrice =
+        double.tryParse(leadProp.price.replaceAll(',', '')) ?? 0.0;
+    final String? coverUrl = leadProp.mainImageUrl;
+
+    final propertySnapshot = Property(
+      id: leadProp.id,
+      propertyId: propertyPublicId,
+      agentId: numericAgentId,
+      title: leadProp.title,
+      type: 'Property',
+      location: leadProp.address,
+      listingType: 'For Sale',
+      price: parsedPrice,
+      beds: 0,
+      baths: 0,
+      address: leadProp.address,
+      images: coverUrl != null && coverUrl.isNotEmpty ? [coverUrl] : const [],
+      status: 'Active',
+      isFeatured: false,
+      isVerified: false,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ViewPropertyScreen(
+          property: propertySnapshot,
+          propertyService: widget.propertyService,
+        ),
+      ),
+    );
   }
 
   void _handleChatWithLead(Lead lead) async {
@@ -195,10 +256,6 @@ class _LeadsScreenState extends State<LeadsScreen> {
         throw Exception('Agent or agent information is missing');
       }
 
-      debugPrint('💬 Starting chat from leads screen');
-      debugPrint('   User ID: user_$userId');
-      debugPrint('   Agent ID: agent_${agentData['agent_id']}');
-
       final conversationId = await _chatService.findOrCreateConversation(
         userId: 'user_$userId',
         agentId: 'agent_${agentData['agent_id']}',
@@ -207,8 +264,6 @@ class _LeadsScreenState extends State<LeadsScreen> {
         agentName: '${agentData['first_name']} ${agentData['last_name']}',
         agentAvatar: agentInfo['profile_picture_url'] ?? '',
       );
-
-      debugPrint('✅ Conversation created/found: $conversationId');
 
       if (mounted) {
         Navigator.push(
@@ -224,7 +279,6 @@ class _LeadsScreenState extends State<LeadsScreen> {
         );
       }
     } catch (e) {
-      debugPrint('❌ Failed to start chat: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to start chat: $e')),
@@ -253,6 +307,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
               children: [
                 SearchBarWidget(
                   controller: _searchController,
+                  debounceDuration: Duration.zero,
                   hintText: _selectedTabIndex == 0
                       ? 'Search lead by name or property'
                       : 'Search followers by name',
@@ -298,41 +353,24 @@ class _LeadsScreenState extends State<LeadsScreen> {
     return CustomRefreshIndicator(
       onRefresh: _fetchLeads,
       child: _isLoadingLeads
-          ? ListView.separated(
-              padding: EdgeInsets.all(AppDimens.horizontalPadding(context)),
-              itemCount: 5,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, __) => const SkeletonListRow(),
-            )
+          ? _buildTwoColumnSkeletonGrid()
           : leads.isEmpty
-              ? SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 48),
-                    child: EmptyStateView(
-                      icon: FeatherIcons.home,
-                      title: _searchQuery.isNotEmpty
-                          ? 'No matching leads'
-                          : 'No Saved Properties Yet',
-                      subtitle: _searchQuery.isNotEmpty
-                          ? 'Try a different name or property title.'
-                          : 'When clients save your listings, they appear here ready to message.',
-                    ),
-                  ),
+              ? _buildEmptyState(
+                  icon: FeatherIcons.home,
+                  title: _searchQuery.isNotEmpty
+                      ? 'No matching leads'
+                      : 'No Saved Properties Yet',
+                  subtitle: _searchQuery.isNotEmpty
+                      ? 'Try a different name or property title.'
+                      : 'When clients save your listings, they appear here ready to message.',
                 )
-              : ListView.builder(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: AppDimens.horizontalPadding(context),
-                    vertical: 10,
+              : _buildTwoColumnGrid<Lead>(
+                  items: leads,
+                  itemBuilder: (lead) => LeadCard(
+                    lead: lead,
+                    onChatPressed: () => _handleChatWithLead(lead),
+                    onPropertyTap: () => _openPropertyDetails(lead),
                   ),
-                  itemCount: leads.length,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemBuilder: (context, index) {
-                    return LeadCard(
-                      lead: leads[index],
-                      onChatPressed: () => _handleChatWithLead(leads[index]),
-                    );
-                  },
                 ),
     );
   }
@@ -342,43 +380,118 @@ class _LeadsScreenState extends State<LeadsScreen> {
     return CustomRefreshIndicator(
       onRefresh: _fetchFollowers,
       child: _isLoadingFollowers
-          ? ListView.separated(
-              padding: EdgeInsets.all(AppDimens.horizontalPadding(context)),
-              itemCount: 5,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, __) => const SkeletonListRow(),
-            )
+          ? _buildTwoColumnSkeletonGrid()
           : followers.isEmpty
-              ? SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 48),
-                    child: EmptyStateView(
-                      icon: FeatherIcons.users,
-                      title: _searchQuery.isNotEmpty
-                          ? 'No matching followers'
-                          : 'No Followers Yet',
-                      subtitle: _searchQuery.isNotEmpty
-                          ? 'Try searching for a different client name.'
-                          : 'Clients who favorite your agent profile appear here.',
-                    ),
-                  ),
+              ? _buildEmptyState(
+                  icon: FeatherIcons.users,
+                  title: _searchQuery.isNotEmpty
+                      ? 'No matching followers'
+                      : 'No Followers Yet',
+                  subtitle: _searchQuery.isNotEmpty
+                      ? 'Try searching for a different client name.'
+                      : 'Clients who favorite your agent profile appear here.',
                 )
-              : ListView.builder(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: AppDimens.horizontalPadding(context),
-                    vertical: 10,
+              : _buildTwoColumnGrid<Follower>(
+                  items: followers,
+                  itemBuilder: (follower) => FollowerCard(
+                    follower: follower,
+                    onChatPressed: () => _handleChatWithFollower(follower),
                   ),
-                  itemCount: followers.length,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemBuilder: (context, index) {
-                    return FollowerCard(
-                      follower: followers[index],
-                      onChatPressed: () =>
-                          _handleChatWithFollower(followers[index]),
-                    );
-                  },
                 ),
+    );
+  }
+
+  Widget _buildEmptyState({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 48),
+        child: EmptyStateView(
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTwoColumnSkeletonGrid() {
+    final hPad = AppDimens.horizontalPadding(context);
+    return ListView.builder(
+      padding: EdgeInsets.all(hPad),
+      itemCount: 3,
+      itemBuilder: (_, __) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(
+          children: [
+            for (int i = 0; i < 2; i++) ...[
+              if (i > 0) const SizedBox(width: 12),
+              Expanded(
+                child: CardContainer(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ShimmerBox(
+                        height: 84,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      const SizedBox(height: 10),
+                      const ShimmerBox(height: 14, width: 96),
+                      const SizedBox(height: 6),
+                      const ShimmerBox(height: 12, width: 64),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Pairs cards cleanly in 2-column rows aligned to each card's natural content height.
+  Widget _buildTwoColumnGrid<T>({
+    required List<T> items,
+    required Widget Function(T item) itemBuilder,
+  }) {
+    const int cols = 2;
+    const double spacing = 12;
+    final double hPad = AppDimens.horizontalPadding(context);
+    final int rowCount = (items.length / cols).ceil();
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 12),
+      itemCount: rowCount,
+      itemBuilder: (context, rowIndex) {
+        final int start = rowIndex * cols;
+        final int end = (start + cols).clamp(0, items.length);
+
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: rowIndex == rowCount - 1 ? 0 : spacing,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (int i = 0; i < cols; i++) ...[
+                if (i > 0) const SizedBox(width: spacing),
+                Expanded(
+                  child: start + i < end
+                      ? itemBuilder(items[start + i])
+                      : const SizedBox(),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

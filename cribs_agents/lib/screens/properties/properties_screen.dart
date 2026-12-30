@@ -32,7 +32,8 @@ class PropertiesScreen extends StatefulWidget {
   State<PropertiesScreen> createState() => _PropertiesScreenState();
 }
 
-class _PropertiesScreenState extends State<PropertiesScreen> {
+class _PropertiesScreenState extends State<PropertiesScreen>
+    with WidgetsBindingObserver {
   late final PropertyService _propertyService;
   late final PlanService _planService;
   List<Property> _properties = [];
@@ -51,6 +52,7 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _propertyService = widget.propertyService ?? PropertyService();
     _planService = widget.planService ?? PlanService();
     _loadProperties();
@@ -59,9 +61,17 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _subscriptionStream?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_isLoading && mounted) {
+      _loadProperties(silent: true);
+    }
   }
 
   void _setupSubscriptionStream() {
@@ -99,11 +109,13 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
     });
   }
 
-  Future<void> _loadProperties() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+  Future<void> _loadProperties({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
 
     try {
       final results = await Future.wait([
@@ -151,7 +163,7 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
             _applyFilters();
             _isLoading = false;
           });
-        } else {
+        } else if (!silent) {
           setState(() {
             _errorMessage = propertyResult['message']?.toString() ??
                 'Failed to load properties';
@@ -161,7 +173,7 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
         }
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() {
           _errorMessage = 'Error loading properties: ${e.toString()}';
           _isLoading = false;
@@ -337,6 +349,27 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButton: FloatingActionButton(
+        heroTag: 'properties_add_fab',
+        tooltip: 'Add Property',
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.textInverse,
+        elevation: 2,
+        shape: const CircleBorder(),
+        onPressed: () async {
+          final result = await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const AddPropertyScreen(),
+            ),
+          );
+          if (result == true) {
+            _refreshProperties();
+          }
+        },
+        child: const Icon(FeatherIcons.plus, size: 22),
+      ),
       body: SafeArea(
         top: false,
         child: Column(
@@ -357,23 +390,6 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
                     );
                     if (result == true || result == null) {
                       _loadProperties();
-                    }
-                  },
-                ),
-                const SizedBox(width: 6),
-                HeaderCircleAction(
-                  icon: FeatherIcons.plus,
-                  filled: true,
-                  tooltip: 'Add Property',
-                  onPressed: () async {
-                    final result = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const AddPropertyScreen(),
-                      ),
-                    );
-                    if (result == true) {
-                      _refreshProperties();
                     }
                   },
                 ),
@@ -446,11 +462,26 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
             const Divider(height: 0.5, thickness: 0.5),
             Expanded(
               child: _isLoading
-                  ? ListView.separated(
-                      padding: EdgeInsets.all(hPad),
-                      itemCount: 3,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (_, __) => const SkeletonPropertyCard(),
+                  ? LayoutBuilder(
+                      builder: (context, constraints) {
+                        final cols = AppDimens.columnsForWidth(
+                          constraints.maxWidth - (hPad * 2),
+                          minTileWidth: 165,
+                        );
+                        return ListView.separated(
+                          padding: EdgeInsets.all(hPad),
+                          itemCount: 3,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (_, __) => _buildResponsiveRow(
+                            cols: cols,
+                            children: List.generate(
+                              cols,
+                              (_) => const SkeletonPropertyCard(),
+                            ),
+                          ),
+                        );
+                      },
                     )
                   : _errorMessage != null
                       ? ErrorStateView(
@@ -583,7 +614,7 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
 
     if (propertyList.isEmpty) {
       return ListView(
-        padding: EdgeInsets.all(hPad),
+        padding: EdgeInsets.fromLTRB(hPad, hPad, hPad, 92),
         children: [
           if (showPlan) _buildPlanBanner(hPad),
           if (showSummary) ...[
@@ -606,27 +637,85 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
       );
     }
 
-    return ListView.builder(
-      padding: EdgeInsets.all(hPad),
-      itemCount: propertyList.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (showPlan) _buildPlanBanner(hPad),
-              if (showSummary) ...[
-                _buildPortfolioSummaryStrip(),
-                const SizedBox(height: 12),
-              ],
-            ],
-          );
-        }
-        return PropertyCard(
-          property: propertyList[index - 1],
-          onDelete: _refreshProperties,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = AppDimens.columnsForWidth(
+          constraints.maxWidth - (hPad * 2),
+          minTileWidth: 165,
+        );
+        final rowCount = (propertyList.length / cols).ceil();
+
+        return CustomScrollView(
+          slivers: [
+            if (showPlan || showSummary)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (showPlan) _buildPlanBanner(hPad),
+                      if (showSummary) ...[
+                        _buildPortfolioSummaryStrip(),
+                        const SizedBox(height: 12),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                hPad,
+                (showPlan || showSummary) ? 0 : 12,
+                hPad,
+                92,
+              ),
+              sliver: SliverList.builder(
+                itemCount: rowCount,
+                itemBuilder: (context, rowIndex) {
+                  final start = rowIndex * cols;
+                  final end = (start + cols).clamp(0, propertyList.length);
+                  final rowCards = [
+                    for (int i = start; i < end; i++)
+                      PropertyCard(
+                        property: propertyList[i],
+                        onDelete: _refreshProperties,
+                      ),
+                  ];
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      bottom: rowIndex == rowCount - 1 ? 0 : 12,
+                    ),
+                    child: _buildResponsiveRow(cols: cols, children: rowCards),
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
+    );
+  }
+
+  /// Pairs grid cards into equal-height intrinsic rows so cards wrap their
+  /// natural content cleanly on every device width with zero bottom stretch.
+  Widget _buildResponsiveRow({
+    required int cols,
+    required List<Widget> children,
+  }) {
+    const double spacing = 12;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (int i = 0; i < cols; i++) ...[
+            if (i > 0) const SizedBox(width: spacing),
+            Expanded(
+              child: i < children.length ? children[i] : const SizedBox(),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

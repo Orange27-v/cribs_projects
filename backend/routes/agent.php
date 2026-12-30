@@ -123,6 +123,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Agent Reviews & Client Reports
     Route::get('/reviews', [AgentReviewController::class, 'getMyReviews']);
+    Route::get('/reports', [AgentReportController::class, 'index']);
     Route::post('/reports', [AgentReportController::class, 'store']);
 
     // Agent Clients

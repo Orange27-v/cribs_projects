@@ -9,6 +9,7 @@ import 'package:cribs_agents/services/chat_service.dart';
 import 'package:cribs_agents/utils/snackbar_helper.dart';
 import 'package:cribs_agents/widgets/app_network_image.dart';
 import 'package:cribs_agents/widgets/status_badge.dart';
+import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -25,6 +26,12 @@ class ScheduleCard extends StatefulWidget {
 }
 
 class ScheduleCardState extends State<ScheduleCard> {
+  bool get _isInspectionCompleted {
+    final status =
+        (widget.inspection['status'] ?? '').toString().trim().toLowerCase();
+    return status == 'completed';
+  }
+
   Future<void> _startChat() async {
     final user = widget.inspection['user'];
     if (user == null) {
@@ -178,17 +185,19 @@ class ScheduleCardState extends State<ScheduleCard> {
                         label: const Text('Update Slot'),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetCtx);
-                          _startChat();
-                        },
-                        icon: const Icon(FeatherIcons.messageCircle, size: 16),
-                        label: const Text('Message'),
+                    if (_isInspectionCompleted) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            _startChat();
+                          },
+                          icon: const Icon(FeatherIcons.messageCircle, size: 16),
+                          label: const Text('Message'),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ],
@@ -251,16 +260,9 @@ class ScheduleCardState extends State<ScheduleCard> {
     final amount =
         num.tryParse(widget.inspection['amount']?.toString() ?? '0') ?? 0;
 
-    return Container(
+    return CardContainer(
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppDimens.radius),
-        border: Border.all(
-          color: AppColors.border,
-          width: AppDimens.borderWidth,
-        ),
-      ),
+      padding: EdgeInsets.zero,
       child: InkWell(
         borderRadius: BorderRadius.circular(AppDimens.radius),
         onTap: _showInspectionDetailsSheet,
@@ -382,13 +384,15 @@ class ScheduleCardState extends State<ScheduleCard> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    _ActionCapsule(
-                      icon: FeatherIcons.messageCircle,
-                      label: 'Message Client',
-                      isPrimary: true,
-                      onTap: _startChat,
-                    ),
-                    const SizedBox(width: 8),
+                    if (_isInspectionCompleted) ...[
+                      _ActionCapsule(
+                        icon: FeatherIcons.messageCircle,
+                        label: 'Message Client',
+                        isPrimary: true,
+                        onTap: _startChat,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     _ActionCapsule(
                       icon: FeatherIcons.clock,
                       label: 'Reschedule / Edit',

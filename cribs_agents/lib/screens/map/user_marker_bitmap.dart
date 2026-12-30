@@ -1,35 +1,48 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:ui' as ui;
 
 import 'package:cribs_agents/core/constants/app_colors.dart';
 import 'package:cribs_agents/core/utils/formatters.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
 /// Builds and caches crisp circular [BitmapDescriptor] pins for clients on [GoogleMap].
 ///
-/// Shares initials descriptors across users without custom avatars, throttles
-/// concurrent HTTP avatar downloads, and disposes native [ui.Image] objects
-/// immediately after PNG serialization to avoid GPU/HWUI exhaustion.
+/// Always renders a real user avatar (fetched profile photo when available, or
+/// shared [assets/images/default_profile.jpg] when unset), queues concurrent
+/// HTTP downloads reliably without starving users past index 4, and disposes
+/// native image/picture handles cleanly.
 class UserMarkerBitmapCache {
-  static const int _maxConcurrentFetches = 4;
+  static const int _maxConcurrentFetches = 6;
+  static const String _placeholderAsset = 'assets/images/default_profile.jpg';
 
-  final Map<String, BitmapDescriptor> _initialsCache = {};
+  final Map<String, BitmapDescriptor> _placeholderCache = {};
   final Map<String, BitmapDescriptor> _photoCache = {};
   final Map<String, ui.Image> _decodedAvatars = {};
-  final Set<String> _inFlight = {};
+  final Queue<({String userId, String url})> _pendingQueue = Queue();
+  final Set<String> _queuedOrAttempted = {};
   int _activeFetches = 0;
 
+  ui.Image? _placeholderAvatar;
+  Future<ui.Image?>? _placeholderFuture;
+  bool _disposed = false;
+
   void dispose() {
+    _disposed = true;
     for (final img in _decodedAvatars.values) {
       img.dispose();
     }
     _decodedAvatars.clear();
-    _initialsCache.clear();
+    _placeholderAvatar?.dispose();
+    _placeholderAvatar = null;
+    _placeholderFuture = null;
+    _placeholderCache.clear();
     _photoCache.clear();
-    _inFlight.clear();
+    _pendingQueue.clear();
+    _queuedOrAttempted.clear();
   }
 
   Future<BitmapDescriptor> getOrBuild(
@@ -40,8 +53,8 @@ class UserMarkerBitmapCache {
     final userId = user['id']?.toString() ?? '';
     final isOnline = user['isOnline'] == true;
     final initials = _initialsFor(user['name']?.toString() ?? '');
-    final avatar = _decodedAvatars[userId];
 
+    final avatar = _decodedAvatars[userId];
     if (avatar != null) {
       final photoKey =
           '${userId}_${isSelected ? 'sel' : 'norm'}_${isOnline ? 'on' : 'off'}';
@@ -58,21 +71,43 @@ class UserMarkerBitmapCache {
       return descriptor;
     }
 
-    final rawImage = user['image']?.toString() ?? '';
+    final rawImage = _extractRawImage(user);
     final photoUrl = AppFormatters.resolveStorageUrl(rawImage);
     final isDefaultPlaceholder =
-        rawImage.trim().isEmpty || rawImage.contains('default_profile');
+        rawImage.isEmpty || rawImage.contains('default_profile');
 
+    // Queue every non-default HTTP avatar through the bounded worker pool.
     if (!isDefaultPlaceholder &&
         photoUrl.startsWith('http') &&
-        !_inFlight.contains(userId) &&
-        _activeFetches < _maxConcurrentFetches) {
-      _prefetchAvatar(userId, photoUrl, onAvatarLoaded);
+        userId.isNotEmpty &&
+        !_queuedOrAttempted.contains(userId)) {
+      _queuedOrAttempted.add(userId);
+      _pendingQueue.add((userId: userId, url: photoUrl));
+      _drainQueue(onAvatarLoaded);
     }
 
+    // Decode bundled user avatar before first paint so pins never flash letters.
+    final placeholder = _placeholderAvatar ?? await _ensurePlaceholderLoaded();
+    if (placeholder != null) {
+      final sharedKey =
+          'ph_${isSelected ? 'sel' : 'norm'}_${isOnline ? 'on' : 'off'}';
+      final cached = _placeholderCache[sharedKey];
+      if (cached != null) return cached;
+
+      final descriptor = await _paintMarker(
+        initials: initials,
+        isSelected: isSelected,
+        isOnline: isOnline,
+        avatar: placeholder,
+      );
+      _placeholderCache[sharedKey] = descriptor;
+      return descriptor;
+    }
+
+    // Last-resort fallback only if asset bundle could not be decoded.
     final initKey =
         '${initials}_${isSelected ? 'sel' : 'norm'}_${isOnline ? 'on' : 'off'}';
-    final cachedInitials = _initialsCache[initKey];
+    final cachedInitials = _placeholderCache[initKey];
     if (cachedInitials != null) return cachedInitials;
 
     final descriptor = await _paintMarker(
@@ -81,8 +116,65 @@ class UserMarkerBitmapCache {
       isOnline: isOnline,
       avatar: null,
     );
-    _initialsCache[initKey] = descriptor;
+    _placeholderCache[initKey] = descriptor;
     return descriptor;
+  }
+
+  String _extractRawImage(Map<String, dynamic> user) {
+    for (final key in const [
+      'image',
+      'profile_picture_url',
+      'profile_image',
+      'avatar',
+      'photo_url',
+    ]) {
+      final value = user[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty && value != 'null') {
+        return value;
+      }
+    }
+    return '';
+  }
+
+  Future<ui.Image?> _ensurePlaceholderLoaded() {
+    if (_placeholderAvatar != null) {
+      return Future.value(_placeholderAvatar);
+    }
+    return _placeholderFuture ??= _decodePlaceholderAsset();
+  }
+
+  Future<ui.Image?> _decodePlaceholderAsset() async {
+    try {
+      final data = await rootBundle.load(_placeholderAsset);
+      if (_disposed) return null;
+      final codec = await ui.instantiateImageCodec(
+        data.buffer.asUint8List(),
+        targetWidth: 96,
+        targetHeight: 96,
+      );
+      try {
+        final frame = await codec.getNextFrame();
+        if (_disposed) {
+          frame.image.dispose();
+          return null;
+        }
+        _placeholderAvatar = frame.image;
+        return frame.image;
+      } finally {
+        codec.dispose();
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _drainQueue(VoidCallback? onLoaded) {
+    while (!_disposed &&
+        _activeFetches < _maxConcurrentFetches &&
+        _pendingQueue.isNotEmpty) {
+      final item = _pendingQueue.removeFirst();
+      _prefetchAvatar(item.userId, item.url, onLoaded);
+    }
   }
 
   Future<void> _prefetchAvatar(
@@ -90,12 +182,13 @@ class UserMarkerBitmapCache {
     String url,
     VoidCallback? onLoaded,
   ) async {
-    if (userId.isEmpty) return;
-    _inFlight.add(userId);
     _activeFetches++;
     try {
-      final response =
-          await http.get(Uri.parse(url)).timeout(const Duration(seconds: 6));
+      final response = await http
+          .get(Uri.parse(Uri.encodeFull(url)))
+          .timeout(const Duration(seconds: 6));
+      if (_disposed) return;
+
       if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
         final codec = await ui.instantiateImageCodec(
           response.bodyBytes,
@@ -104,6 +197,10 @@ class UserMarkerBitmapCache {
         );
         try {
           final frame = await codec.getNextFrame();
+          if (_disposed) {
+            frame.image.dispose();
+            return;
+          }
           _decodedAvatars[userId] = frame.image;
           onLoaded?.call();
         } finally {
@@ -111,10 +208,10 @@ class UserMarkerBitmapCache {
         }
       }
     } catch (_) {
-      // Keep crisp initials marker on failed/slow image loads.
+      // Keep crisp shared avatar on failed/slow image loads.
     } finally {
       _activeFetches = (_activeFetches - 1).clamp(0, _maxConcurrentFetches);
-      _inFlight.remove(userId);
+      _drainQueue(onLoaded);
     }
   }
 
@@ -163,18 +260,19 @@ class UserMarkerBitmapCache {
         center,
         radius,
         Paint()
-          ..color = AppColors.primary.withValues(alpha: 0.25)
+          ..color = AppColors.primary.withValues(alpha: 0.22)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
+          ..strokeWidth = 1.5,
       );
     }
 
-    final double innerRadius = radius - (isSelected ? 6.5 : 5.5);
+    final double innerRadius = radius - (isSelected ? 4.5 : 3.5);
     if (avatar != null) {
       canvas.save();
       final clipPath = Path()
         ..addOval(Rect.fromCircle(center: center, radius: innerRadius));
       canvas.clipPath(clipPath);
+      canvas.drawCircle(center, innerRadius, Paint()..color = Colors.white);
       paintImage(
         canvas: canvas,
         rect: Rect.fromCircle(center: center, radius: innerRadius),

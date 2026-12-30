@@ -714,9 +714,7 @@ class _WithdrawScreenState extends State<WithdrawScreen>
         child: Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppHeaderBar(
-            title: _showAddBankFlow
-                ? 'Add Bank Account'
-                : (_currentStep == 0 ? 'Select Account' : 'Enter Amount'),
+            title: 'Withdrawal Details',
             onBack: _handleBack,
           ),
           body: _isLoading

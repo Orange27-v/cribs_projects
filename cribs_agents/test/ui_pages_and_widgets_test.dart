@@ -2,10 +2,22 @@ import 'dart:convert';
 
 import 'package:cribs_agents/core/constants/map_constants.dart';
 import 'package:cribs_agents/core/theme/app_theme.dart';
+import 'package:cribs_agents/models/agent.dart' as card_agent;
+import 'package:cribs_agents/models/agent_plan.dart';
 import 'package:cribs_agents/models/follower.dart';
 import 'package:cribs_agents/models/lead.dart';
 import 'package:cribs_agents/models/property.dart';
 import 'package:cribs_agents/provider/agent_provider.dart';
+import 'package:cribs_agents/screens/account/account_verification.dart';
+import 'package:cribs_agents/screens/account/bvn_verification_screen.dart';
+import 'package:cribs_agents/screens/account/change_password_screen.dart';
+import 'package:cribs_agents/screens/account/edit_profile_screen.dart';
+import 'package:cribs_agents/screens/account/nin_screens/nin_verification_details_screen.dart';
+import 'package:cribs_agents/screens/account/nin_screens/vnin_verification_screen.dart';
+import 'package:cribs_agents/screens/account/privacy_security_screen.dart';
+import 'package:cribs_agents/screens/account/widgets/bvn_status_widget.dart';
+import 'package:cribs_agents/screens/account/widgets/nin_status_widget.dart';
+import 'package:cribs_agents/screens/account/widgets/vnin_status_widget.dart';
 import 'package:cribs_agents/screens/auth/complete_agent_profile_terms_screen.dart';
 import 'package:cribs_agents/screens/auth/forgot_password_screen.dart';
 import 'package:cribs_agents/screens/auth/login_screen.dart';
@@ -13,24 +25,41 @@ import 'package:cribs_agents/screens/auth/new_password_screen.dart';
 import 'package:cribs_agents/screens/auth/signup_screen.dart';
 import 'package:cribs_agents/screens/leads/components/follower_card.dart';
 import 'package:cribs_agents/screens/leads/components/lead_card.dart';
+import 'package:cribs_agents/screens/leads/leads_screen.dart';
+import 'package:cribs_agents/screens/no_internet/no_internet_screen.dart';
 import 'package:cribs_agents/screens/onboarding/onboarding_screen.dart';
+import 'package:cribs_agents/screens/plans/billing_status_screen.dart';
+import 'package:cribs_agents/screens/plans/plans_screen.dart';
+import 'package:cribs_agents/screens/plans/widget/plan_card.dart';
+import 'package:cribs_agents/screens/profile/profile_screen.dart';
 import 'package:cribs_agents/screens/properties/add_property_screen.dart';
 import 'package:cribs_agents/screens/properties/components/property_card.dart';
 import 'package:cribs_agents/screens/properties/components/property_form_sections.dart';
 import 'package:cribs_agents/screens/properties/edit_property_screen.dart';
 import 'package:cribs_agents/screens/properties/properties_screen.dart';
 import 'package:cribs_agents/screens/properties/view_property_screen.dart';
+import 'package:cribs_agents/screens/review/report_screen.dart';
+import 'package:cribs_agents/screens/review/review_screen.dart';
+import 'package:cribs_agents/screens/schedule/schedule_card.dart';
 import 'package:cribs_agents/screens/splash/splash_screen.dart';
 import 'package:cribs_agents/screens/agents/map_home_screen.dart';
+import 'package:cribs_agents/screens/agents/user_widgets/agent_card.dart';
 import 'package:cribs_agents/screens/dashboard/dashboard_screen.dart';
 import 'package:cribs_agents/screens/deposit/deposit_payment_webview.dart';
 import 'package:cribs_agents/screens/deposit/deposit_screen.dart';
 import 'package:cribs_agents/screens/map/map_screen.dart';
+import 'package:cribs_agents/screens/map/user_info_popup.dart';
+import 'package:cribs_agents/screens/map/user_marker_bitmap.dart';
 import 'package:cribs_agents/screens/set_rate/set_rate_screen.dart';
+import 'package:cribs_agents/screens/transactions/transaction_details_screen.dart';
+import 'package:cribs_agents/screens/transactions/transactions_screen.dart';
 import 'package:cribs_agents/screens/withdrawal/withdrawal_screen.dart';
+import 'package:cribs_agents/services/agent_profile_service.dart';
+import 'package:cribs_agents/services/agent_review_service.dart';
 import 'package:cribs_agents/services/agent_stats_service.dart';
 import 'package:cribs_agents/services/auth_service.dart';
 import 'package:cribs_agents/services/google_auth_service.dart';
+import 'package:cribs_agents/services/leads_service.dart';
 import 'package:cribs_agents/services/legal_service.dart';
 import 'package:cribs_agents/services/map_service.dart';
 import 'package:cribs_agents/features/chat/widgets/agent_chat_input_bar.dart';
@@ -54,6 +83,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1089,6 +1119,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
 
+        expect(find.text('Withdrawal Details'), findsOneWidget);
+        expect(find.text('Select Account'), findsNothing);
         expect(find.text('GTBank'), findsOneWidget);
         expect(find.text('Proceed'), findsOneWidget);
 
@@ -1377,21 +1409,51 @@ void main() {
         expect(find.text('No Active Plan'), findsOneWidget);
         expect(find.text('Renew'), findsOneWidget);
         expect(find.text('Luxury 3-Bedroom Apartment'), findsOneWidget);
-        expect(find.text('3 views'), findsOneWidget);
-        expect(find.text('0 inspections'), findsOneWidget);
-        expect(find.text('0 leads'), findsOneWidget);
+        expect(find.text('₦95M'), findsOneWidget);
+        expect(find.text('Apartment'), findsOneWidget);
+        expect(find.text('3 bd'), findsOneWidget);
+        expect(find.text('3 ba'), findsOneWidget);
+        expect(find.byIcon(FeatherIcons.edit2), findsOneWidget);
+        expect(find.byType(FloatingActionButton), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppHeaderBar),
+            matching: find.byIcon(FeatherIcons.plus),
+          ),
+          findsNothing,
+        );
 
-        // Verify stats sit horizontally side-by-side when width accommodates them
-        if (size.width >= 600) {
-          final viewsY = tester.getTopLeft(find.text('3 views')).dy;
-          final inspectionsY = tester.getTopLeft(find.text('0 inspections')).dy;
-          final leadsY = tester.getTopLeft(find.text('0 leads')).dy;
-          expect((viewsY - inspectionsY).abs(), lessThan(2.0));
-          expect((viewsY - leadsY).abs(), lessThan(2.0));
-        }
+        final Scaffold scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+        expect(
+          scaffold.floatingActionButtonLocation,
+          FloatingActionButtonLocation.endFloat,
+        );
 
         expect(tester.takeException(), isNull);
       }
+
+      // Verify tapping edit pen opens EditPropertyScreen and bottom-left FAB opens AddPropertyScreen
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpWidget(
+        _wrapWithApp(
+          PropertiesScreen(
+            propertyService: _FakePropertyService(),
+            planService: _FakePlanService(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.tap(find.byIcon(FeatherIcons.edit2));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Property'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(AddPropertyScreen), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -1881,4 +1943,1272 @@ void main() {
       await tester.binding.setSurfaceSize(null);
     });
   });
+
+  group('Map Marker Avatars & Agent Cards', () {
+    testWidgets(
+        'UserMarkerBitmapCache builds shared avatar pin without letters fallback stall',
+        (tester) async {
+      final cache = UserMarkerBitmapCache();
+      final user = {
+        'id': 42,
+        'name': 'Adekunle Jude',
+        'image':
+            'https://api-n9.cribsarena.com/storage/profile_pictures/default_profile.jpg',
+        'isOnline': true,
+      };
+
+      await tester.runAsync(() async {
+        final defaultDescriptor = await cache.getOrBuild(
+          user,
+          isSelected: false,
+        );
+        expect(defaultDescriptor, isNotNull);
+
+        // Missing image field also resolves immediately to user avatar image.
+        final missingImgDescriptor = await cache.getOrBuild(
+          {'id': 43, 'name': 'No Photo', 'isOnline': false},
+          isSelected: true,
+        );
+        expect(missingImgDescriptor, isNotNull);
+      });
+      cache.dispose();
+    });
+
+    testWidgets(
+        'AgentInfoPopup renders bottom Cribs Arena preview card without overflow across 320px and 768px',
+        (tester) async {
+      final fakeProfileService = _FakeAgentProfileService();
+
+      for (final size in [
+        const Size(320, 640),
+        const Size(390, 844),
+        const Size(768, 1024),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        final popupCtrl = AnimationController(
+          vsync: const TestVSync(),
+          duration: const Duration(milliseconds: 100),
+          value: 1.0,
+        );
+        final closeCtrl = AnimationController(
+          vsync: const TestVSync(),
+          duration: const Duration(milliseconds: 100),
+          value: 0.0,
+        );
+        var dismissed = false;
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            Scaffold(
+              body: Stack(
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: AgentInfoPopup(
+                      key: ValueKey(size),
+                      selectedAgent: const {
+                        'id': 268715,
+                        'name': 'Adekunle Jude',
+                        'location': 'Effurun, Delta State',
+                        'distance': 0.85,
+                        'isOnline': true,
+                        'image':
+                            'https://api-n9.cribsarena.com/storage/profile_pictures/default_profile.jpg',
+                      },
+                      onDismiss: () => dismissed = true,
+                      popupAnimationController: popupCtrl,
+                      closeButtonAnimationController: closeCtrl,
+                      agentProfileService: fakeProfileService,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Adekunle Jude'), findsOneWidget);
+        expect(find.text('Effurun, Delta State'), findsOneWidget);
+        expect(find.text('850 m away'), findsOneWidget);
+        expect(find.text('Online now'), findsOneWidget);
+        expect(find.text('Chat with Client'), findsOneWidget);
+        expect(find.byType(Image), findsAtLeastNWidgets(1));
+
+        await tester.tap(find.byIcon(FeatherIcons.x));
+        await tester.pump();
+        expect(dismissed, isTrue);
+        expect(tester.takeException(), isNull);
+
+        popupCtrl.dispose();
+        closeCtrl.dispose();
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'AgentCard matches Cribs Arena card layout and renders without overflow across 320px and 768px',
+        (tester) async {
+      final sampleAgent = card_agent.Agent(
+        name: 'Chidi Okafor',
+        imageUrl: 'assets/images/default_profile.jpg',
+        rating: 4.8,
+        reviews: 128,
+      );
+
+      for (final size in [
+        const Size(320, 640),
+        const Size(390, 844),
+        const Size(768, 1024),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        var tapped = false;
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            Scaffold(
+              body: Center(
+                child: AgentCard(
+                  key: ValueKey(size),
+                  agent: sampleAgent,
+                  subtitle: 'Lekki Phase 1',
+                  onChatPressed: () => tapped = true,
+                ),
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Chidi Okafor'), findsOneWidget);
+        expect(find.text('Lekki Phase 1'), findsOneWidget);
+        expect(find.text('128 reviews'), findsOneWidget);
+        expect(find.text('Connect'), findsOneWidget);
+
+        await tester.tap(find.text('Connect'));
+        await tester.pump();
+        expect(tapped, isTrue);
+        expect(tester.takeException(), isNull);
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'ViewPropertyScreen refreshes live viewCount from PropertyService on open',
+        (tester) async {
+      final staleProperty = Property(
+        id: 1,
+        propertyId: '609348',
+        agentId: 9001,
+        title: 'Skyline Villa',
+        type: 'Duplex',
+        location: 'Victoria Island, Lagos',
+        listingType: 'For Sale',
+        price: 150000000,
+        beds: 4,
+        baths: 4,
+        description: 'Bright residence with pool.',
+        status: 'Active',
+        isFeatured: false,
+        isVerified: true,
+        viewCount: 3,
+        inspectionBookingCount: 1,
+        leadsCount: 2,
+        createdAt: DateTime(2026, 1, 1),
+        updatedAt: DateTime(2026, 1, 1),
+      );
+      final livePropertyService = _LivePropertyService(
+        updatedViewCount: 11,
+      );
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          ViewPropertyScreen(
+            property: staleProperty,
+            propertyService: livePropertyService,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await tester.scrollUntilVisible(
+        find.text('Listing Performance'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(livePropertyService.fetchedPropertyId, '609348');
+      expect(find.text('11'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'TransactionsScreen renders summary tiles, date groups, filters, and search across 320px and 768px',
+        (tester) async {
+      final walletService = _RichTransactionsWalletService();
+
+      for (final size in [
+        const Size(320, 640),
+        const Size(390, 844),
+        const Size(768, 1024),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _wrapWithApp(
+            MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: const TextScaler.linear(1.2),
+              ),
+              child: TransactionsScreen(
+                key: ValueKey(size),
+                walletService: walletService,
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.text('Transaction History'), findsOneWidget);
+        expect(find.text('Total Money In'), findsOneWidget);
+        expect(find.text('Total Money Out'), findsOneWidget);
+        expect(find.text('Today'), findsOneWidget);
+        expect(find.text('Yesterday'), findsOneWidget);
+        expect(find.text('Escrow Release'), findsOneWidget);
+        expect(find.text('Bank Payout'), findsOneWidget);
+        expect(find.text('Pending Wallet Credit'), findsOneWidget);
+
+        // Segment filters narrow entries cleanly
+        await tester.tap(find.text('Credits'));
+        await tester.pump();
+        expect(find.text('Escrow Release'), findsOneWidget);
+        expect(find.text('Bank Payout'), findsNothing);
+
+        await tester.tap(find.text('Payouts'));
+        await tester.pump();
+        expect(find.text('Bank Payout'), findsOneWidget);
+        expect(find.text('Escrow Release'), findsNothing);
+
+        await tester.tap(find.text('Pending'));
+        await tester.pump();
+        expect(find.text('Pending Wallet Credit'), findsOneWidget);
+
+        // Return to All and verify live search by reference/title
+        await tester.tap(find.text('All'));
+        await tester.pump();
+        await tester.enterText(find.byType(TextField), 'WDR-9988');
+        await tester.pump();
+        expect(find.text('Bank Payout'), findsOneWidget);
+        expect(find.text('Escrow Release'), findsNothing);
+
+        expect(tester.takeException(), isNull);
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'PlansScreen renders horizontal right-to-left sliding cards and bottom restore button across 320px and 768px',
+        (tester) async {
+      final planService = _RichCarouselPlanService();
+
+      for (final size in [
+        const Size(320, 640),
+        const Size(390, 844),
+        const Size(768, 1024),
+      ]) {
+        planService.restoreCalls = 0;
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _wrapWithApp(
+            MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: const TextScaler.linear(1.2),
+              ),
+              child: PlansScreen(
+                key: ValueKey(size),
+                planService: planService,
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.text('Subscription Plans'), findsOneWidget);
+        expect(find.text('Choose Your Plan'), findsOneWidget);
+        expect(find.byType(PageView), findsOneWidget);
+        expect(find.byType(PlanCard), findsWidgets);
+
+        final PageView pageView = tester.widget<PageView>(find.byType(PageView));
+        expect(pageView.scrollDirection, Axis.horizontal);
+
+        // Slide right-to-left onto the second plan card (Standard)
+        await tester.drag(find.byType(PageView), const Offset(-260, 0));
+        await tester.pumpAndSettle();
+        expect(find.text('Choose Standard'), findsOneWidget);
+
+        // Tap Premium tier pill in the selector bar
+        await tester.tap(find.text('Premium').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Choose Premium'), findsOneWidget);
+
+        // Bottom restore banner & button are visible and functional
+        expect(
+          find.textContaining('Ensure you sign in with the same Google account'),
+          findsOneWidget,
+        );
+        final restoreBtn = find.text('Restore Past Subscription');
+        expect(restoreBtn, findsOneWidget);
+        await tester.ensureVisible(restoreBtn);
+        await tester.tap(restoreBtn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(planService.restoreCalls, 1);
+
+        expect(tester.takeException(), isNull);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'Google billing helpers resolve product IDs cleanly and BillingStatusScreen handles restored purchases',
+        (tester) async {
+      expect(PlanService.resolveProductId('starter'), 'cribs_agent_basic');
+      expect(PlanService.resolveProductId('Basic'), 'cribs_agent_basic');
+      expect(PlanService.resolveProductId(' Standard '), 'cribs_agent_standard');
+      expect(PlanService.resolveProductId('PREMIUM'), 'cribs_agent_premium');
+      expect(PlanService.resolveProductId('Unknown'), isNull);
+
+      final restoredUnack = PurchaseResult(
+        status: PurchaseStatus.restored,
+        isAcknowledged: false,
+        message: 'Verifying with server...',
+        details: PurchaseDetails(
+          purchaseID: 'GPA.1234-5678',
+          productID: 'cribs_agent_standard',
+          verificationData: PurchaseVerificationData(
+            localVerificationData: '{}',
+            serverVerificationData: 'tok-abc',
+            source: 'google_play',
+          ),
+          transactionDate: '1700000000000',
+          status: PurchaseStatus.restored,
+        ),
+      );
+
+      await tester.pumpWidget(
+        _wrapWithApp(BillingStatusScreen(result: restoredUnack)),
+      );
+      await tester.pump();
+      expect(find.text('Awaiting Confirmation'), findsOneWidget);
+
+      final acknowledged = PurchaseResult(
+        status: PurchaseStatus.restored,
+        isAcknowledged: true,
+        message: 'Subscription restored successfully!',
+        details: restoredUnack.details,
+      );
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          BillingStatusScreen(
+            key: const ValueKey('acked'),
+            result: acknowledged,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Subscription Restored'), findsOneWidget);
+      expect(find.text('Start Listing'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'LeadsScreen renders Active Leads and Followers in a 2-column grid without overflow across 320px and 768px',
+        (tester) async {
+      final leadsService = _FakeLeadsService();
+      final profileService = _FakeAgentProfileService();
+      final livePropService = _LivePropertyService(updatedViewCount: 7);
+
+      for (final size in [
+        const Size(320, 640),
+        const Size(390, 844),
+        const Size(768, 1024),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _wrapWithApp(
+            MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: const TextScaler.linear(1.2),
+              ),
+              child: LeadsScreen(
+                key: ValueKey(size),
+                leadsService: leadsService,
+                chatService: _FakeChatService(),
+                agentProfileService: profileService,
+                propertyService: livePropService,
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.byType(LeadCard), findsNWidgets(2));
+        expect(find.text('Amaka ...'), findsOneWidget);
+        expect(find.text('Tunde ...'), findsOneWidget);
+        expect(find.text('Amaka Osei'), findsNothing);
+        expect(find.text('Tunde Bakare'), findsNothing);
+        final leadRect1 = tester.getRect(find.byType(LeadCard).at(0));
+        final leadRect2 = tester.getRect(find.byType(LeadCard).at(1));
+        expect(leadRect1.top, leadRect2.top);
+        expect(leadRect2.left, greaterThan(leadRect1.right));
+
+        await tester.tap(find.text('Followers'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.byType(FollowerCard), findsNWidgets(2));
+        final followerRect1 = tester.getRect(find.byType(FollowerCard).at(0));
+        final followerRect2 = tester.getRect(find.byType(FollowerCard).at(1));
+        expect(followerRect1.top, followerRect2.top);
+        expect(followerRect2.left, greaterThan(followerRect1.right));
+
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+
+      // Tapping the property image in LeadCard opens ViewPropertyScreen
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpWidget(
+        _wrapWithApp(
+          LeadsScreen(
+            leadsService: leadsService,
+            chatService: _FakeChatService(),
+            agentProfileService: profileService,
+            propertyService: livePropService,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await tester.tap(find.byType(AspectRatio).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(ViewPropertyScreen), findsOneWidget);
+      expect(livePropService.fetchedPropertyId, '11');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'ReviewScreen renders reviews and reports tabs and ReportScreen submits cleanly across 320px and 768px',
+        (tester) async {
+      final sampleData = AgentReviewData.fromJson({
+        'agent_name': 'Ada Agent',
+        'agent_location': 'Lekki Phase 1, Lagos',
+        'average_rating': '4.8',
+        'total_reviews': 2,
+        'rating_breakdown': {'5': 1, '4': 1, '3': 0, '2': 0, '1': 0},
+        'reviews': [
+          {
+            'id': 1,
+            'reviewer_name': 'Tunde Bakare',
+            'review_text': 'Very responsive and transparent inspection.',
+            'rating': 5,
+            'created_at': '2026-12-20T10:00:00Z',
+          },
+        ],
+        'received_reports': [
+          {
+            'id': 10,
+            'direction': 'received',
+            'counterparty_name': 'Chidi Nwosu',
+            'issue': 'No response or Ghosting',
+            'details': 'Delayed response before inspection reschedule.',
+            'status': 'pending',
+            'created_at': '2026-12-22T12:00:00Z',
+          },
+        ],
+        'submitted_reports': [
+          {
+            'id': 11,
+            'direction': 'submitted',
+            'counterparty_name': 'Amaka Osei',
+            'issue': 'Inflated fees',
+            'details': 'Requested unapproved third-party charges.',
+            'status': 'resolved',
+            'created_at': '2026-12-25T15:00:00Z',
+          },
+        ],
+      });
+
+      for (final size in [
+        const Size(320, 640),
+        const Size(390, 844),
+        const Size(768, 1024),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _wrapWithApp(
+            MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: const TextScaler.linear(1.2),
+              ),
+              child: ReviewScreen(
+                key: ValueKey(size),
+                loadReviews: () async => {
+                  'success': true,
+                  'data': sampleData,
+                },
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.text('Reviews & Reports'), findsOneWidget);
+        expect(find.text('Ada Agent'), findsOneWidget);
+        expect(find.text('4.8'), findsOneWidget);
+        expect(find.text('Tunde Bakare'), findsOneWidget);
+        expect(
+          find.text('Very responsive and transparent inspection.'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Reports'));
+        await tester.pump();
+        expect(find.text('Reports Received'), findsOneWidget);
+        expect(find.text('No response or Ghosting'), findsOneWidget);
+        expect(find.text('Pending'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Reports Submitted by You'),
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.scrollUntilVisible(
+          find.text('Resolved'),
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Reports Submitted by You'), findsOneWidget);
+        expect(find.text('Inflated fees'), findsOneWidget);
+        expect(find.text('Resolved'), findsOneWidget);
+
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+
+      String? submittedIssue;
+      String? submittedDetails;
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpWidget(
+        _wrapWithApp(
+          ReportScreen(
+            reportedUserId: 'user_501',
+            reportedName: 'Sadiq Bello',
+            submitReport: ({
+              String? reportedUserId,
+              required String issue,
+              String? details,
+            }) async {
+              submittedIssue = issue;
+              submittedDetails = details;
+              return 'Report submitted successfully.';
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Inflated fees'));
+      await tester.pump();
+      await tester.enterText(
+        find.byType(TextField),
+        'Asked for unverified surcharge.',
+      );
+      await tester.scrollUntilVisible(
+        find.text('Submit Report'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Submit Report'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(submittedIssue, 'Inflated fees');
+      expect(submittedDetails, 'Asked for unverified surcharge.');
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'ScheduleCard only shows Message actions when inspection is marked completed',
+        (tester) async {
+      final baseInspection = {
+        'id': 1,
+        'status': 'Scheduled',
+        'inspection_date': '2026-12-30',
+        'inspection_time': '10:00 AM',
+        'amount': 5000,
+        'user': {
+          'user_id': 201,
+          'first_name': 'Amaka',
+          'last_name': 'Osei',
+        },
+        'property': {
+          'title': 'Modern Lekki Duplex',
+          'address': 'Lekki Phase 1, Lagos',
+        },
+      };
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  ScheduleCard(inspection: baseInspection),
+                  ScheduleCard(
+                    inspection: {
+                      ...baseInspection,
+                      'id': 2,
+                      'status': 'Completed',
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Only the completed inspection card displays Message Client
+      expect(find.text('Message Client'), findsOneWidget);
+      expect(find.text('Scheduled'), findsOneWidget);
+      expect(find.text('Completed'), findsOneWidget);
+
+      // Details sheet for Scheduled card hides Message button
+      await tester.tap(find.text('Details').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Update Slot'), findsOneWidget);
+      expect(find.text('Message'), findsNothing);
+      Navigator.of(tester.element(find.text('Update Slot'))).pop();
+      await tester.pumpAndSettle();
+
+      // Details sheet for Completed card shows Message button
+      await tester.tap(find.text('Details').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Update Slot'), findsOneWidget);
+      expect(find.text('Message'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'TransactionDetailsScreen shows clean Withdrawal Details header without bank/account text across 320px and 768px',
+        (tester) async {
+      final walletService = _WithdrawalDetailsWalletService();
+
+      for (final size in [
+        const Size(320, 640),
+        const Size(390, 844),
+        const Size(768, 1024),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _wrapWithApp(
+            MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: const TextScaler.linear(1.2),
+              ),
+              child: TransactionDetailsScreen(
+                key: ValueKey(size),
+                transactionId: 77,
+                transactionTitle: 'Withdrawal to Sterling Bank - ******6459',
+                walletService: walletService,
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.text('Withdrawal Details'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppHeaderBar),
+            matching: find.textContaining('Sterling Bank'),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(AppHeaderBar),
+            matching: find.textContaining('6459'),
+          ),
+          findsNothing,
+        );
+        expect(find.text('- ₦1,200.00'), findsOneWidget);
+        expect(find.text('Transaction Details'), findsOneWidget);
+        expect(find.text('Balance Impact'), findsOneWidget);
+
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'NoInternetScreen renders clean offline view and handles retry across 320px and 768px',
+        (tester) async {
+      for (final size in [
+        const Size(320, 640),
+        const Size(390, 844),
+        const Size(768, 1024),
+      ]) {
+        bool online = false;
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _wrapWithApp(
+            MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: const TextScaler.linear(1.2),
+              ),
+              child: NoInternetScreen(
+                key: ValueKey(size),
+                checkConnection: () async => online,
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('No Internet Connection'), findsOneWidget);
+        expect(find.text('Waiting for network connection'), findsOneWidget);
+        expect(find.text('Try Again'), findsOneWidget);
+
+        await tester.tap(find.text('Try Again'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(
+          find.text('Still offline. Checking automatically in the background.'),
+          findsOneWidget,
+        );
+
+        expect(tester.takeException(), isNull);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets(
+        'ProfileScreen and Account screens render cleanly without overflow across 320px and 768px at 1.2x text scale',
+        (tester) async {
+      final agent = Agent(
+        id: 9,
+        agentId: 9001,
+        firstName: 'Ada',
+        lastName: 'Lovelace-Montgomery',
+        email: 'ada@cribsarena.com',
+        phone: '+2348012345678',
+        area: 'Lekki Phase 1, Lagos',
+        role: 'Agent',
+        createdAt: DateTime(2026, 2, 14),
+        isNinVerified: true,
+        isBvnVerified: false,
+      );
+      final agentProvider = _FakeAgentProvider(agent);
+      final fakeAuth = _FakeAuthService();
+
+      for (final size in [
+        const Size(320, 640),
+        const Size(390, 844),
+        const Size(768, 1024),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+
+        // ProfileScreen
+        await tester.pumpWidget(
+          _wrapWithApp(
+            ChangeNotifierProvider<AgentProvider>.value(
+              value: agentProvider,
+              child: MediaQuery(
+                data: MediaQueryData(
+                  size: size,
+                  textScaler: const TextScaler.linear(1.2),
+                ),
+                child: ProfileScreen(
+                  key: ValueKey('profile_$size'),
+                  authService: fakeAuth,
+                  skipInitialFetch: true,
+                ),
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Ada Lovelace-Montgomery'), findsOneWidget);
+        expect(find.text('Pending KYC'), findsOneWidget);
+        expect(find.text('Account Verification'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // EditProfileScreen
+        await tester.pumpWidget(
+          _wrapWithApp(
+            ChangeNotifierProvider<AgentProvider>.value(
+              value: agentProvider,
+              child: MediaQuery(
+                data: MediaQueryData(
+                  size: size,
+                  textScaler: const TextScaler.linear(1.2),
+                ),
+                child: EditProfileScreen(
+                  key: ValueKey('edit_profile_$size'),
+                  authService: fakeAuth,
+                ),
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Update Account Details'), findsOneWidget);
+        expect(find.text('Save Changes'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // AccountVerificationScreen
+        await tester.pumpWidget(
+          _wrapWithApp(
+            ChangeNotifierProvider<AgentProvider>.value(
+              value: agentProvider,
+              child: MediaQuery(
+                data: MediaQueryData(
+                  size: size,
+                  textScaler: const TextScaler.linear(1.2),
+                ),
+                child: AccountVerificationScreen(
+                  key: ValueKey('account_verification_$size'),
+                ),
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('1 of 2 checks verified'), findsOneWidget);
+        expect(find.text('NIN Verification'), findsOneWidget);
+        expect(find.text('BVN Verification'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // PrivacySecurityScreen & ChangePasswordScreen
+        await tester.pumpWidget(
+          _wrapWithApp(
+            MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: const TextScaler.linear(1.2),
+              ),
+              child: PrivacySecurityScreen(
+                key: ValueKey('privacy_$size'),
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Privacy & Security'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: const TextScaler.linear(1.2),
+              ),
+              child: ChangePasswordScreen(
+                key: ValueKey('change_pw_$size'),
+                authService: fakeAuth,
+              ),
+            ),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Change Password'), findsNWidgets(2));
+        expect(find.text('Current Password'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // BVN, NIN, and vNIN verification form screens
+        for (final screen in [
+          BvnVerificationScreen(key: ValueKey('bvn_form_$size')),
+          NinVerificationDetailsScreen(key: ValueKey('nin_form_$size')),
+          VninVerificationScreen(key: ValueKey('vnin_form_$size')),
+        ]) {
+          await tester.pumpWidget(
+            _wrapWithApp(
+              MediaQuery(
+                data: MediaQueryData(
+                  size: size,
+                  textScaler: const TextScaler.linear(1.2),
+                ),
+                child: screen,
+              ),
+              size: size,
+            ),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+        }
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+
+      // Status result cards (including null-safe VninStatusWidget payload)
+      await tester.pumpWidget(
+        _wrapWithApp(
+          ListView(
+            children: [
+              BvnStatusWidget(
+                responsePayload: const {
+                  'status': 'verified',
+                  'message': 'BVN matched your profile.',
+                },
+                onRetry: () {},
+              ),
+              NinStatusWidget(
+                responsePayload: const {
+                  'status': 'failed',
+                  'message': 'NIN did not match.',
+                },
+                onRetry: () {},
+              ),
+              VninStatusWidget(
+                responsePayload: const {'summary': {}},
+                onRetry: () {},
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('BVN Verification'), findsOneWidget);
+      expect(find.text('NIN Verification'), findsOneWidget);
+      expect(find.text('vNIN Verification'), findsOneWidget);
+      expect(find.text('Verified'), findsOneWidget);
+      expect(find.text('Failed'), findsNWidgets(2));
+      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Retry Verification'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.binding.setSurfaceSize(null);
+    });
+  });
+}
+
+class _WithdrawalDetailsWalletService extends _FakeWalletService {
+  @override
+  Future<Map<String, dynamic>> getTransactionDetails(int id) async {
+    return {
+      'success': true,
+      'data': {
+        'id': id,
+        'type': 'withdrawal',
+        'is_credit': false,
+        'status': 'pending',
+        'amount': 1200,
+        'fee': 100,
+        'net_amount': 1100,
+        'balance_before': 23871,
+        'balance_after': 22671,
+        'reference': 'WDR_6a1a73365044c_1780118326',
+        'description': 'Withdrawal to Sterling Bank - ******6459',
+        'created_at': '2026-05-30T05:18:00Z',
+      },
+    };
+  }
+}
+
+class _FakeLeadsService extends LeadsService {
+  @override
+  Future<Map<String, dynamic>> fetchLeads() async {
+    return {
+      'success': true,
+      'data': [
+        {
+          'id': 1,
+          'user_id': 201,
+          'property_id': 11,
+          'user': {
+            'id': 1,
+            'user_id': 201,
+            'first_name': 'Amaka',
+            'last_name': 'Osei',
+          },
+          'property': {
+            'id': 11,
+            'title': 'Modern Lekki Duplex',
+            'address': 'Lekki Phase 1, Lagos',
+            'price': '85000000',
+          },
+        },
+        {
+          'id': 2,
+          'user_id': 202,
+          'property_id': 12,
+          'user': {
+            'id': 2,
+            'user_id': 202,
+            'first_name': 'Tunde',
+            'last_name': 'Bakare',
+          },
+          'property': {
+            'id': 12,
+            'title': 'VI Studio Apartment',
+            'address': 'Victoria Island, Lagos',
+            'price': '45000000',
+          },
+        },
+      ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> fetchFollowers() async {
+    final recent = DateTime.now().subtract(const Duration(hours: 3)).toIso8601String();
+    return {
+      'success': true,
+      'data': [
+        {
+          'id': 1,
+          'user_id': 301,
+          'created_at': recent,
+          'user': {
+            'id': 1,
+            'user_id': 301,
+            'first_name': 'Chidi',
+            'last_name': 'Nwosu',
+          },
+        },
+        {
+          'id': 2,
+          'user_id': 302,
+          'created_at': recent,
+          'user': {
+            'id': 2,
+            'user_id': 302,
+            'first_name': 'Sadiq',
+            'last_name': 'Bello',
+          },
+        },
+      ],
+    };
+  }
+}
+
+class _RichCarouselPlanService extends _FakePlanService {
+  int restoreCalls = 0;
+
+  @override
+  Future<List<AgentPlan>> fetchPlans() async {
+    return [
+      AgentPlan(
+        id: 1,
+        name: 'Starter',
+        propertyLimit: 5,
+        price: 5000,
+        description: 'Essential tools for independent agents.',
+        features: const [
+          'Up to 5 active property listings',
+          'Standard map visibility',
+          'Direct client messaging',
+        ],
+      ),
+      AgentPlan(
+        id: 2,
+        name: 'Standard',
+        propertyLimit: 20,
+        price: 12000,
+        description: 'Built for active agents growing their portfolio.',
+        features: const [
+          'Up to 20 active property listings',
+          'Priority lead notifications',
+          'Featured map badge placement',
+        ],
+      ),
+      AgentPlan(
+        id: 3,
+        name: 'Premium',
+        propertyLimit: 100,
+        price: 25000,
+        description: 'Maximum exposure and unlimited workflow speed.',
+        features: const [
+          'Up to 100 active property listings',
+          'Top search & map placement',
+          'Dedicated agent support',
+        ],
+      ),
+    ];
+  }
+
+  @override
+  Future<double> fetchPlatformFee() async => 300.0;
+
+  @override
+  Future<void> restorePurchases() async {
+    restoreCalls += 1;
+  }
+}
+
+class _RichTransactionsWalletService extends _FakeWalletService {
+  @override
+  Future<Map<String, dynamic>> getTransactions({
+    int page = 1,
+    int perPage = 20,
+    String? type,
+  }) async {
+    final now = DateTime.now().toIso8601String();
+    final yesterday =
+        DateTime.now().subtract(const Duration(days: 1)).toIso8601String();
+    return {
+      'success': true,
+      'transactions': [
+        {
+          'id': 1,
+          'transaction_type': 'escrow_release',
+          'description': 'Escrow Release',
+          'amount': 50000,
+          'is_credit': true,
+          'status': 'success',
+          'reference': 'TX-ESC-1122',
+          'created_at': now,
+        },
+        {
+          'id': 2,
+          'transaction_type': 'withdrawal',
+          'description': 'Bank Payout',
+          'amount': 20000,
+          'is_credit': false,
+          'status': 'success',
+          'reference': 'TX-WDR-9988',
+          'created_at': now,
+        },
+        {
+          'id': 3,
+          'transaction_type': 'deposit',
+          'description': 'Pending Wallet Credit',
+          'amount': 15000,
+          'is_credit': true,
+          'status': 'pending',
+          'reference': 'TX-DEP-3344',
+          'created_at': yesterday,
+        },
+      ],
+      'pagination': {'current_page': 1, 'last_page': 1},
+    };
+  }
+}
+
+class _LivePropertyService extends PropertyService {
+  final int updatedViewCount;
+  String? fetchedPropertyId;
+
+  _LivePropertyService({required this.updatedViewCount});
+
+  @override
+  Future<Map<String, dynamic>> getProperty(String propertyId) async {
+    fetchedPropertyId = propertyId;
+    return {
+      'success': true,
+      'property': Property(
+        id: 1,
+        propertyId: propertyId,
+        agentId: 9001,
+        title: 'Skyline Villa',
+        type: 'Duplex',
+        location: 'Victoria Island, Lagos',
+        listingType: 'For Sale',
+        price: 150000000,
+        beds: 4,
+        baths: 4,
+        description: 'Bright residence with pool.',
+        status: 'Active',
+        isFeatured: false,
+        isVerified: true,
+        viewCount: updatedViewCount,
+        inspectionBookingCount: 1,
+        leadsCount: 2,
+        createdAt: DateTime(2026, 1, 1),
+        updatedAt: DateTime(2026, 1, 1),
+      ),
+    };
+  }
+}
+
+class _FakeAgentProfileService extends AgentProfileService {
+  @override
+  Future<Map<String, dynamic>> getAgentProfile() async {
+    return {
+      'success': true,
+      'data': {
+        'data': {
+          'agent': {'agent_id': 900001, 'first_name': 'Jane', 'last_name': 'Doe'},
+          'agent_information': {'profile_picture_url': ''},
+        },
+      },
+    };
+  }
 }

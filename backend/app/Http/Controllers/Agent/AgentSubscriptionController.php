@@ -40,10 +40,18 @@ class AgentSubscriptionController extends Controller
 
             Log::info('Checking subscription for agent_id: ' . $agentId . ' (id: ' . $agent->id . ')');
 
+            // Expire any stale rows before querying the active subscription.
+            DB::table('paid_subscribers')
+                ->where('agent_id', $agentId)
+                ->where('status', 'Active')
+                ->where('end_date', '<=', now())
+                ->update(['status' => 'Expired', 'updated_at' => now()]);
+
             $currentSubscription = DB::table('paid_subscribers')
                 ->join('agent_plans', 'paid_subscribers.plan_id', '=', 'agent_plans.plan_id')
                 ->where('paid_subscribers.agent_id', $agentId)
                 ->where('paid_subscribers.status', 'Active')
+                ->where('paid_subscribers.end_date', '>', now())
                 ->select(
                     'paid_subscribers.*',
                     'agent_plans.name as plan_name',
@@ -198,46 +206,55 @@ class AgentSubscriptionController extends Controller
 
             $plan = AgentPlan::findOrFail($planId);
 
-            // 2. Check if already processed
-            $existing = DB::table('paid_subscribers')
-                ->where('paystack_reference', $reference)
-                ->first();
+            // 2. Check and apply idempotently inside a transaction.
+            $alreadyActive = DB::transaction(function () use ($agentId, $planId, $plan, $platformFee, $reference) {
+                $existing = DB::table('paid_subscribers')
+                    ->where('paystack_reference', $reference)
+                    ->lockForUpdate()
+                    ->first();
 
-            if ($existing) {
-                return response()->json(['success' => true, 'message' => 'Subscription already active']);
-            }
+                if ($existing) {
+                    return true;
+                }
 
-            // 3. Mark previous subscriptions as Expired
-            DB::table('paid_subscribers')
-                ->where('agent_id', $agentId)
-                ->where('status', 'Active')
-                ->update(['status' => 'Expired']);
+                // 3. Mark previous subscriptions as Expired
+                DB::table('paid_subscribers')
+                    ->where('agent_id', $agentId)
+                    ->where('status', 'Active')
+                    ->update(['status' => 'Expired', 'updated_at' => now()]);
 
-            // 4. Create new subscription
-            DB::table('paid_subscribers')->insert([
-                'agent_id' => $agentId,
-                'plan_id' => $planId,
-                'start_date' => now(),
-                'end_date' => now()->addDays(30), // Monthly sub
-                'upload_count' => 0,
-                'amount_paid' => $plan->price, // Storing plan price, platform fee tracked separately
-                'payment_method' => 'Paystack',
-                'paystack_reference' => $reference,
-                'status' => 'Active',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-
-            // 5. Log Platform Fee
-            if ($platformFee > 0) {
-                DB::table('platform_fee_logs')->insert([
-                    'transaction_reference' => $reference,
-                    'source_app' => 'agent_app',
-                    'user_id' => $agentId,
-                    'amount' => $platformFee,
-                    'description' => "Platform fee for Agent Subscription (Plan: {$plan->name})",
+                // 4. Create new subscription
+                DB::table('paid_subscribers')->insert([
+                    'agent_id' => $agentId,
+                    'plan_id' => $planId,
+                    'start_date' => now(),
+                    'end_date' => now()->addDays(30), // Monthly sub
+                    'upload_count' => 0,
+                    'amount_paid' => $plan->price, // Storing plan price, platform fee tracked separately
+                    'payment_method' => 'Paystack',
+                    'paystack_reference' => $reference,
+                    'status' => 'Active',
                     'created_at' => now(),
+                    'updated_at' => now(),
                 ]);
+
+                // 5. Log Platform Fee
+                if ($platformFee > 0) {
+                    DB::table('platform_fee_logs')->insert([
+                        'transaction_reference' => $reference,
+                        'source_app' => 'agent_app',
+                        'user_id' => $agentId,
+                        'amount' => $platformFee,
+                        'description' => "Platform fee for Agent Subscription (Plan: {$plan->name})",
+                        'created_at' => now(),
+                    ]);
+                }
+
+                return false;
+            });
+
+            if ($alreadyActive) {
+                return response()->json(['success' => true, 'message' => 'Subscription already active']);
             }
 
             // 6. Send Email and Notification

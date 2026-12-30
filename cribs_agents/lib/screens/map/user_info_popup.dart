@@ -1,9 +1,9 @@
 import 'package:cribs_agents/core/constants/app_colors.dart';
 import 'package:cribs_agents/core/constants/app_dimens.dart';
 import 'package:cribs_agents/core/constants/app_text_styles.dart';
+import 'package:cribs_agents/core/utils/formatters.dart';
 import 'package:cribs_agents/screens/chat/conversation.dart';
-import 'package:cribs_agents/widgets/app_network_image.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:cribs_agents/widgets/status_badge.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -11,11 +11,15 @@ import 'package:flutter/material.dart';
 import '../../services/agent_profile_service.dart';
 import '../../services/chat_service.dart';
 
+/// Compact flat Cribs Arena-styled bottom preview card displayed on the agent
+/// discovery map when a client marker is tapped.
 class AgentInfoPopup extends StatefulWidget {
   final Map<String, dynamic> selectedAgent;
   final VoidCallback onDismiss;
   final AnimationController popupAnimationController;
   final AnimationController closeButtonAnimationController;
+  final ChatService? chatService;
+  final AgentProfileService? agentProfileService;
 
   const AgentInfoPopup({
     super.key,
@@ -23,96 +27,110 @@ class AgentInfoPopup extends StatefulWidget {
     required this.onDismiss,
     required this.popupAnimationController,
     required this.closeButtonAnimationController,
+    this.chatService,
+    this.agentProfileService,
   });
 
   @override
   State<AgentInfoPopup> createState() => _AgentInfoPopupState();
 }
 
-class _AgentInfoPopupState extends State<AgentInfoPopup>
-    with TickerProviderStateMixin {
-  late Animation<double> _popupScaleAnimation;
-  late Animation<double> _popupOpacityAnimation;
-  late Animation<double> _closeButtonScaleAnimation;
+class _AgentInfoPopupState extends State<AgentInfoPopup> {
+  static const String _placeholderAsset = 'assets/images/default_profile.jpg';
+
+  late Animation<Offset> _slideAnimation;
+  late Animation<double> _opacityAnimation;
+  late Animation<double> _closeScaleAnimation;
+
   bool _isDismissing = false;
   bool _isNavigating = false;
 
-  late AnimationController _glowController;
-  late Animation<double> _glowAnimation;
-
-  final ChatService _chatService = ChatService();
-  final AgentProfileService _agentProfileService = AgentProfileService();
+  late final ChatService _chatService;
+  late final AgentProfileService _agentProfileService;
   Map<String, dynamic>? _agentProfile;
 
   @override
   void initState() {
     super.initState();
+    _chatService = widget.chatService ?? ChatService();
+    _agentProfileService = widget.agentProfileService ?? AgentProfileService();
 
-    _popupScaleAnimation = Tween<double>(begin: 0.7, end: 1.0).animate(
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.18),
+      end: Offset.zero,
+    ).animate(
       CurvedAnimation(
         parent: widget.popupAnimationController,
-        curve: Curves.elasticOut,
+        curve: Curves.easeOutCubic,
       ),
     );
 
-    _popupOpacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: widget.popupAnimationController,
         curve: Curves.easeOut,
       ),
     );
 
-    _closeButtonScaleAnimation = Tween<double>(begin: 1.0, end: 0.9).animate(
+    _closeScaleAnimation = Tween<double>(begin: 1.0, end: 0.9).animate(
       CurvedAnimation(
         parent: widget.closeButtonAnimationController,
         curve: Curves.easeInOut,
       ),
     );
 
-    // Initialize glow animation for online indicator
-    _glowController = AnimationController(
-      duration: const Duration(milliseconds: 1500),
-      vsync: this,
-    );
-
-    _glowAnimation = Tween<double>(begin: 0.3, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _glowController,
-        curve: Curves.easeInOut,
-      ),
-    );
-
-    _glowController.repeat(reverse: true);
-
     _fetchAgentProfile();
   }
 
   Future<void> _fetchAgentProfile() async {
-    final result = await _agentProfileService.getAgentProfile();
-    if (mounted && result['success']) {
-      setState(() {
-        _agentProfile = result['data'];
-      });
+    try {
+      final result = await _agentProfileService.getAgentProfile();
+      if (mounted && result['success'] == true) {
+        setState(() {
+          _agentProfile = result['data'] as Map<String, dynamic>?;
+        });
+      }
+    } catch (_) {
+      // Handled gracefully when user taps chat before profile resolves.
     }
-  }
-
-  @override
-  void dispose() {
-    _glowController.dispose();
-    super.dispose();
   }
 
   void _onCloseButtonPressed() {
     if (_isDismissing || _isNavigating) return;
-
-    setState(() {
-      _isDismissing = true;
-    });
-
+    setState(() => _isDismissing = true);
     widget.onDismiss();
   }
 
-  void _handleChatButtonPressed() async {
+  String _extractRawAvatar(Map<String, dynamic> user) {
+    for (final key in const [
+      'image',
+      'profile_picture_url',
+      'profile_image',
+      'avatar',
+      'photo_url',
+    ]) {
+      final value = user[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty && value != 'null') {
+        return value;
+      }
+    }
+    return '';
+  }
+
+  String _formatDistanceBadge(dynamic rawDistance) {
+    final numeric = (rawDistance is num)
+        ? rawDistance.toDouble()
+        : double.tryParse(rawDistance?.toString() ?? '');
+    if (numeric == null || numeric <= 0) {
+      return '< 1 km away';
+    }
+    if (numeric < 1) {
+      return '${(numeric * 1000).round()} m away';
+    }
+    return '${numeric.toStringAsFixed(1)} km away';
+  }
+
+  Future<void> _handleChatButtonPressed() async {
     if (_isDismissing || _isNavigating) return;
 
     if (_agentProfile == null) {
@@ -125,17 +143,14 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
     final user = widget.selectedAgent;
     if (user['id'] == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('User information missing')),
+        const SnackBar(content: Text('Client information missing')),
       );
       return;
     }
 
-    setState(() {
-      _isNavigating = true;
-    });
+    setState(() => _isNavigating = true);
 
     try {
-      // Access the data structure correctly
       final data = _agentProfile!['data'];
       if (data == null) {
         throw Exception('Agent profile data is null');
@@ -143,56 +158,41 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
 
       final agentData = data['agent'];
       final agentInfo = data['agent_information'];
-
       if (agentData == null || agentInfo == null) {
         throw Exception('Agent or agent information is missing');
       }
 
-      if (kDebugMode) {
-        debugPrint('💬 Starting chat from user info popup');
-        debugPrint('   User ID: user_${user['id']}');
-        debugPrint('   Agent ID: agent_${agentData['agent_id']}');
-      }
-
+      final rawAvatar = _extractRawAvatar(user);
       final conversationId = await _chatService.findOrCreateConversation(
-        userId: 'user_${user['id']}', // ✅ Add 'user_' prefix
-        agentId: 'agent_${agentData['agent_id']}', // ✅ Add 'agent_' prefix
+        userId: 'user_${user['id']}',
+        agentId: 'agent_${agentData['agent_id']}',
         userName: user['name'] as String? ?? 'User',
-        userAvatar: user['image'] as String? ?? '',
+        userAvatar: rawAvatar,
         agentName: '${agentData['first_name']} ${agentData['last_name']}',
         agentAvatar: agentInfo['profile_picture_url'] ?? '',
       );
 
-      if (kDebugMode) {
-        debugPrint('✅ Conversation created/found: $conversationId');
-      }
-
-      if (mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ConversationScreen(
-              conversationId: conversationId,
-              otherParticipantId: 'user_${user['id']}', // ✅ Add 'user_' prefix
-              participantName: user['name'] as String? ?? 'User',
-              participantImageUrl: user['image'] as String? ?? '',
-            ),
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ConversationScreen(
+            conversationId: conversationId,
+            otherParticipantId: 'user_${user['id']}',
+            participantName: user['name'] as String? ?? 'User',
+            participantImageUrl: rawAvatar,
           ),
-        ).then((_) {
-          // After navigation completes, dismiss the popup
-          if (mounted) {
-            widget.onDismiss();
-          }
-        });
+        ),
+      );
+      if (mounted) {
+        widget.onDismiss();
       }
     } catch (e) {
       if (kDebugMode) {
         debugPrint('❌ Failed to start chat: $e');
       }
       if (mounted) {
-        setState(() {
-          _isNavigating = false;
-        });
+        setState(() => _isNavigating = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to start chat: $e')),
         );
@@ -200,248 +200,237 @@ class _AgentInfoPopupState extends State<AgentInfoPopup>
     }
   }
 
+  Widget _buildClientAvatar(String rawAvatar, bool isOnline) {
+    final resolvedUrl = AppFormatters.resolveStorageUrl(rawAvatar);
+    final hasCustomPhoto = resolvedUrl.startsWith('http') &&
+        !rawAvatar.contains('default_profile');
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.primaryLight,
+            border: Border.all(
+              color: AppColors.border,
+              width: AppDimens.borderWidth,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: hasCustomPhoto
+              ? Image.network(
+                  resolvedUrl,
+                  width: 54,
+                  height: 54,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Image.asset(
+                    _placeholderAsset,
+                    width: 54,
+                    height: 54,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              : Image.asset(
+                  _placeholderAsset,
+                  width: 54,
+                  height: 54,
+                  fit: BoxFit.cover,
+                ),
+        ),
+        Positioned(
+          bottom: 1,
+          right: 1,
+          child: Container(
+            width: 13,
+            height: 13,
+            decoration: BoxDecoration(
+              color: isOnline ? AppColors.success : AppColors.textMuted,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.surface, width: 2),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final screenSize = MediaQuery.sizeOf(context);
-    final isOnline = widget.selectedAgent['isOnline'] == true;
+    final user = widget.selectedAgent;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final horizontalMargin = (screenWidth * 0.036).clamp(10.0, 18.0);
+    final cardPad = (screenWidth * 0.04).clamp(12.0, AppDimens.cardPadding);
 
-    return Positioned.fill(
-      child: Material(
-        color: Colors.transparent,
-        child: GestureDetector(
-          onTap: (_isDismissing || _isNavigating) ? null : widget.onDismiss,
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            width: screenSize.width,
-            height: screenSize.height,
-            color: AppColors.overlay,
-            child: Center(
-              child: GestureDetector(
-                onTap: () {},
-                child: AnimatedBuilder(
-                  animation: widget.popupAnimationController,
-                  builder: (context, child) {
-                    final scale = _popupScaleAnimation.value.clamp(0.1, 1.0);
-                    final opacity = _popupOpacityAnimation.value.clamp(
-                      0.0,
-                      1.0,
-                    );
+    final isOnline = user['isOnline'] == true;
+    final clientName = (user['name']?.toString().trim().isNotEmpty ?? false)
+        ? user['name'].toString().trim()
+        : 'Nearby Client';
+    final locationText =
+        (user['location']?.toString().trim().isNotEmpty ?? false)
+            ? user['location'].toString().trim()
+            : 'Location nearby';
+    final rawAvatar = _extractRawAvatar(user);
+    final distanceLabel = _formatDistanceBadge(user['distance']);
 
-                    return Transform.scale(
-                      scale: scale,
-                      child: Opacity(
-                        opacity: opacity,
-                        child: Container(
-                          width: screenSize.width * 0.9,
-                          constraints: BoxConstraints(
-                            minWidth: 200,
-                            maxWidth: 380,
-                            maxHeight: screenSize.height * 0.7,
-                          ),
-                          child: Material(
-                            elevation: 0,
-                            borderRadius:
-                                BorderRadius.circular(AppDimens.radiusLarge),
-                            color: AppColors.surface,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(18),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(
-                                      AppDimens.radiusLarge,
-                                    ),
-                                    border: Border.all(
-                                      color: AppColors.border,
-                                      width: AppDimens.borderWidth,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
-                                        children: [
-                                          Container(
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: AppColors.primary,
-                                                width: 2.5,
-                                              ),
-                                            ),
-                                            clipBehavior: Clip.antiAlias,
-                                            child: AppNetworkImage.avatar(
-                                              imagePath: widget
-                                                  .selectedAgent['image']
-                                                  ?.toString(),
-                                              width: 60,
-                                              height: 60,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 14),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  widget.selectedAgent['name']
-                                                          ?.toString() ??
-                                                      'Client',
-                                                  style: AppTextStyles.h3
-                                                      .copyWith(fontSize: 17),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                                const SizedBox(height: 5),
-                                                Row(
-                                                  children: [
-                                                    const Icon(
-                                                      FeatherIcons.mapPin,
-                                                      color:
-                                                          AppColors.textMuted,
-                                                      size: 14,
-                                                    ),
-                                                    const SizedBox(width: 4),
-                                                    Expanded(
-                                                      child: Text(
-                                                        widget.selectedAgent[
-                                                                    'location']
-                                                                ?.toString() ??
-                                                            'Location not available',
-                                                        style: AppTextStyles
-                                                            .bodySmall,
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 18),
-                                      PrimaryButton(
-                                        text: 'Chat',
-                                        isLoading: _isNavigating,
-                                        icon: const Icon(
-                                          FeatherIcons.messageCircle,
-                                          size: 17,
-                                        ),
-                                        onPressed:
-                                            (_isDismissing || _isNavigating)
-                                                ? null
-                                                : _handleChatButtonPressed,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          AnimatedBuilder(
-                                            animation: _glowController,
-                                            builder: (context, child) {
-                                              return Container(
-                                                width: 8,
-                                                height: 8,
-                                                decoration: BoxDecoration(
-                                                  color: isOnline
-                                                      ? AppColors.success
-                                                      : AppColors.textMuted,
-                                                  shape: BoxShape.circle,
-                                                  boxShadow: isOnline
-                                                      ? [
-                                                          BoxShadow(
-                                                            color: AppColors
-                                                                .success
-                                                                .withValues(
-                                                              alpha: 0.35 *
-                                                                  _glowAnimation
-                                                                      .value,
-                                                            ),
-                                                            blurRadius: 6 *
-                                                                _glowAnimation
-                                                                    .value,
-                                                          ),
-                                                        ]
-                                                      : null,
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            'Close to you',
-                                            style: AppTextStyles.bodySmall,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 3,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.primaryLight,
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                AppDimens.radiusPill,
-                                              ),
-                                            ),
-                                            child: Text(
-                                              '${widget.selectedAgent['distance'] ?? '< 1'} km',
-                                              style: AppTextStyles.caption
-                                                  .copyWith(
-                                                color: AppColors.primary,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (!_isNavigating)
-                                  Positioned(
-                                    top: -10,
-                                    right: -10,
-                                    child: AnimatedBuilder(
-                                      animation:
-                                          widget.closeButtonAnimationController,
-                                      builder: (context, child) {
-                                        return Transform.scale(
-                                          scale:
-                                              _closeButtonScaleAnimation.value,
-                                          child: CircularIconButton(
-                                            icon: FeatherIcons.x,
-                                            iconColor: AppColors.textPrimary,
-                                            iconSize: 16,
-                                            padding: 6,
-                                            onPressed: _onCloseButtonPressed,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                              ],
+    return FadeTransition(
+      opacity: _opacityAnimation,
+      child: SlideTransition(
+        position: _slideAnimation,
+        child: Container(
+          margin: EdgeInsets.fromLTRB(horizontalMargin, 0, horizontalMargin, 14),
+          padding: EdgeInsets.all(cardPad),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
+            border: Border.all(
+              color: AppColors.border,
+              width: AppDimens.borderWidthMedium,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.035),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _buildClientAvatar(rawAvatar, isOnline),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                clientName,
+                                style: AppTextStyles.h3.copyWith(fontSize: 16),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
+                            if (isOnline) ...[
+                              const SizedBox(width: 6),
+                              const Icon(
+                                FeatherIcons.checkCircle,
+                                size: 15,
+                                color: AppColors.primary,
+                              ),
+                            ],
+                          ],
                         ),
+                        const SizedBox(height: 3),
+                        Row(
+                          children: [
+                            const Icon(
+                              FeatherIcons.mapPin,
+                              size: 13,
+                              color: AppColors.textMuted,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                locationText,
+                                style: AppTextStyles.bodySmall,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  ScaleTransition(
+                    scale: _closeScaleAnimation,
+                    child: IconButton(
+                      onPressed:
+                          (_isDismissing || _isNavigating)
+                              ? null
+                              : _onCloseButtonPressed,
+                      icon: const Icon(
+                        FeatherIcons.x,
+                        size: 19,
+                        color: AppColors.textMuted,
                       ),
-                    );
-                  },
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Dismiss',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  StatusBadge(
+                    icon: FeatherIcons.navigation,
+                    text: distanceLabel,
+                    color: AppColors.primaryDark,
+                    backgroundColor: AppColors.primaryLight,
+                  ),
+                  StatusBadge(
+                    icon: isOnline ? FeatherIcons.radio : FeatherIcons.clock,
+                    text: isOnline ? 'Online now' : 'Recently active',
+                    color: isOnline ? AppColors.success : AppColors.textSecondary,
+                    backgroundColor:
+                        isOnline ? AppColors.successLight : AppColors.surfaceSubtle,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed:
+                      (_isDismissing || _isNavigating)
+                          ? null
+                          : _handleChatButtonPressed,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(0, 42),
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.textInverse,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  icon: _isNavigating
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.textInverse,
+                          ),
+                        )
+                      : const Icon(
+                          FeatherIcons.messageCircle,
+                          size: 16,
+                          color: AppColors.textInverse,
+                        ),
+                  label: Text(
+                    _isNavigating ? 'Opening chat...' : 'Chat with Client',
+                    style: AppTextStyles.button.copyWith(
+                      color: AppColors.textInverse,
+                      fontSize: 14,
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),

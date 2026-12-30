@@ -1,6 +1,5 @@
 import 'package:cribs_agents/core/constants/app_colors.dart';
-import 'package:cribs_agents/core/constants/app_text_styles.dart';
-import 'package:cribs_agents/widgets/widgets.dart';
+import 'package:cribs_agents/screens/account/widgets/verification_form_card.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 
@@ -16,77 +15,27 @@ class NinStatusWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Handle the actual backend response structure
-    final String status = responsePayload['status'] ?? 'failed';
-    final String message =
-        responsePayload['message'] ?? 'NIN verification status unknown.';
+    final String status =
+        responsePayload['status']?.toString().toLowerCase() ?? 'failed';
+    final String message = responsePayload['message']?.toString() ??
+        'NIN verification status unknown.';
 
-    IconData icon;
-    Color iconColor;
-    String displayStatus;
-    Color statusColor;
+    final (IconData icon, Color color, String badge) = switch (status) {
+      'verified' => (FeatherIcons.checkCircle, AppColors.success, 'Verified'),
+      'failed' => (FeatherIcons.xCircle, AppColors.danger, 'Failed'),
+      'pending' => (FeatherIcons.clock, AppColors.warning, 'Pending'),
+      _ => (FeatherIcons.info, AppColors.textMuted, 'Unknown'),
+    };
 
-    switch (status.toLowerCase()) {
-      case 'verified':
-        icon = FeatherIcons.checkCircle;
-        iconColor = AppColors.success;
-        displayStatus = 'Verified';
-        statusColor = AppColors.success;
-        break;
-      case 'failed':
-        icon = FeatherIcons.xCircle;
-        iconColor = AppColors.danger;
-        displayStatus = 'Failed';
-        statusColor = AppColors.danger;
-        break;
-      case 'pending':
-        icon = FeatherIcons.clock;
-        iconColor = AppColors.warning;
-        displayStatus = 'Pending';
-        statusColor = AppColors.warning;
-        break;
-      default:
-        icon = FeatherIcons.info;
-        iconColor = AppColors.textMuted;
-        displayStatus = 'Unknown';
-        statusColor = AppColors.textMuted;
-        break;
-    }
-
-    return CardContainer(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Icon(icon, size: 68, color: iconColor),
-          const SizedBox(height: 20),
-          Text(
-            'NIN Verification Status: $displayStatus',
-            textAlign: TextAlign.center,
-            style: AppTextStyles.h4.copyWith(
-              fontSize: 16,
-              color: statusColor,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium,
-          ),
-          const SizedBox(height: 24),
-          if (status.toLowerCase() == 'failed' && onRetry != null)
-            PrimaryButton(
-              text: 'Retry Verification',
-              onPressed: onRetry,
-            ),
-          if (status.toLowerCase() == 'verified')
-            PrimaryButton(
-              text: 'Done',
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-        ],
-      ),
+    return VerificationResultCard(
+      icon: icon,
+      statusColor: color,
+      badgeText: badge,
+      title: 'NIN Verification',
+      message: message,
+      showRetry: status == 'failed',
+      showDone: status == 'verified',
+      onRetry: onRetry,
     );
   }
 }

@@ -253,16 +253,8 @@ class _DepositBodyState extends State<DepositBody> {
                   const SizedBox(height: 16),
                 ],
                 if (_amount > 0) ...[
-                  Container(
+                  CardContainer(
                     padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.border,
-                        width: AppDimens.borderWidth,
-                      ),
-                    ),
                     child: Column(
                       children: [
                         _buildBreakdownRow(

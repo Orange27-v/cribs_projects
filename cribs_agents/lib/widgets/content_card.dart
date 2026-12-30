@@ -120,7 +120,7 @@ class ContentCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             const Divider(height: 0.5, thickness: 0.5, color: AppColors.border),
-            if (headerPadding == null) const SizedBox(height: 12),
+            if (headerPadding == null) const SizedBox(height: 10),
           ],
           if (expandChild) Expanded(child: child) else child,
         ],

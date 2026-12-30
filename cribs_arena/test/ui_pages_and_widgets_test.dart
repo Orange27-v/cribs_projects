@@ -72,6 +72,7 @@ import 'package:cribs_arena/services/google_auth_service.dart';
 import 'package:cribs_arena/services/nin_service.dart';
 import 'package:cribs_arena/services/notification_service.dart';
 import 'package:cribs_arena/services/property_service.dart';
+import 'package:cribs_arena/services/property_tracking_service.dart';
 import 'package:cribs_arena/services/report_service.dart';
 import 'package:cribs_arena/services/review_service.dart';
 import 'package:cribs_arena/services/saved_property_service.dart';
@@ -2013,7 +2014,66 @@ void main() {
         expect(find.text('No properties listed'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'PropertyDetailsScreen tracks view once using canonical propertyId instead of numeric id',
+      (tester) async {
+        final trackingService = _RecordingPropertyTrackingService();
+        final sample = Property.fromJson({
+          'id': 1,
+          'property_id': '609348',
+          'agent_id': 9001,
+          'title': 'Waterfront Villa',
+          'type': 'Duplex',
+          'location': 'Lekki Phase 1',
+          'listing_type': 'For Sale',
+          'price': 95000000,
+          'beds': 4,
+          'baths': 4,
+          'sqft': 3000,
+          'description': 'Luxury residence.',
+          'inspection_fee': 5000,
+          'status': 'Active',
+          'images': const <String>[],
+          'is_featured': false,
+          'is_verified': true,
+          'agent': {
+            'id': 1,
+            'agent_id': '9001',
+            'first_name': 'Jane',
+            'last_name': 'Doe',
+          },
+        });
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            PropertyDetailsScreen(
+              property: sample,
+              trackingService: trackingService,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(trackingService.trackedViewIds, ['609348']);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
+}
+
+class _RecordingPropertyTrackingService extends PropertyTrackingService {
+  final List<String> trackedViewIds = [];
+
+  @override
+  Future<Map<String, dynamic>> incrementViewCount(String propertyId) async {
+    trackedViewIds.add(propertyId);
+    return {
+      'success': true,
+      'data': {'property_id': propertyId, 'view_count': 1},
+    };
+  }
 }
 
 class _MockPngHttpClient implements HttpClient {

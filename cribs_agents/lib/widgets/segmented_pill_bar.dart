@@ -61,9 +61,9 @@ class SegmentedPillBar extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppDimens.radius - 2),
                     onTap: () => onChanged(index),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
+                      padding: EdgeInsets.symmetric(
                         vertical: 9,
-                        horizontal: 8,
+                        horizontal: items.length > 3 ? 4 : 8,
                       ),
                       decoration: selected
                           ? BoxDecoration(
@@ -95,7 +95,7 @@ class SegmentedPillBar extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.button.copyWith(
-                                fontSize: 13,
+                                fontSize: items.length > 3 ? 12 : 13,
                                 fontWeight: selected
                                     ? FontWeight.w700
                                     : FontWeight.w500,
