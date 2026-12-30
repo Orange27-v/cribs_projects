@@ -317,6 +317,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           const Expanded(child: Divider()),
                           Flexible(
+                            flex: 6,
                             child: Padding(
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 10),

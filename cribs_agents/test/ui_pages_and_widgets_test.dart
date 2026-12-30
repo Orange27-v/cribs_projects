@@ -99,8 +99,8 @@ class _FakeAuthService extends AuthService {
       'token': 'fake-token',
       'needs_onboarding': true,
       'user': {
-        'id': 9,
-        'agent_id': 9001,
+        'id': '9',
+        'agent_id': '048291',
         'first_name': 'Ada',
         'last_name': 'Agent',
         'email': 'ada@cribsarena.com',
@@ -782,15 +782,28 @@ void main() {
       expect(find.byType(CompleteAgentProfileTermsScreen), findsOneWidget);
     });
 
-    testWidgets('LoginScreen renders cleanly on compact 320px width',
+    testWidgets('LoginScreen renders cleanly on compact 320px width and handles Google string IDs',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 640));
+      final fakeGoogle =
+          GoogleAuthService(idTokenFetcher: () async => 'mock-id-token');
       await tester.pumpWidget(
-        _wrapWithApp(const LoginScreen(), size: const Size(320, 640)),
+        _wrapWithApp(
+          LoginScreen(
+            googleAuthService: fakeGoogle,
+            authService: _FakeAuthService(),
+          ),
+          size: const Size(320, 640),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('or sign in with email'), findsOneWidget);
       expect(find.text('Sign In'), findsWidgets);
+
+      await tester.tap(find.text('Continue with Google'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CompleteAgentProfileTermsScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.binding.setSurfaceSize(null);
     });

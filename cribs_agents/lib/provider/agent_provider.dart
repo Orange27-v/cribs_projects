@@ -39,33 +39,40 @@ class Agent {
 
   String get fullName => '$firstName $lastName';
 
+  static int _parseInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString().trim() ?? '') ?? 0;
+  }
+
+  static bool _parseBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value == 1;
+    final normalized = value?.toString().trim().toLowerCase();
+    return normalized == '1' || normalized == 'true';
+  }
+
   factory Agent.fromJson(Map<String, dynamic> json) {
     return Agent(
-      id: json['id'] ?? 0,
-      agentId: json['agent_id'] ?? 0,
-      firstName: json['first_name'] ?? '',
-      lastName: json['last_name'] ?? '',
-      email: json['email'] ?? '',
-      phone: json['phone'] ?? '',
-      area: json['area'],
-      role: json['role'],
-      profilePictureUrl: json['profile_picture_url'],
-      agreedToTermsVersion: json['agreed_to_terms_version'],
+      id: _parseInt(json['id']),
+      agentId: _parseInt(json['agent_id']),
+      firstName: json['first_name']?.toString() ?? '',
+      lastName: json['last_name']?.toString() ?? '',
+      email: json['email']?.toString() ?? '',
+      phone: json['phone']?.toString() ?? '',
+      area: json['area']?.toString(),
+      role: json['role']?.toString(),
+      profilePictureUrl: json['profile_picture_url']?.toString(),
+      agreedToTermsVersion: json['agreed_to_terms_version']?.toString(),
       createdAt: json['created_at'] != null
-          ? DateTime.tryParse(json['created_at'])
+          ? DateTime.tryParse(json['created_at'].toString())
           : null,
-      isFaceVerified:
-          json['is_face_verified'] == 1 || json['is_face_verified'] == true,
-      isAddressVerified: json['is_address_verified'] == 1 ||
-          json['is_address_verified'] == true,
-      isNinVerified: json['nin_verification'] == 1 ||
-          json['nin_verification'] == true ||
-          json['is_nin_verified'] == 1 ||
-          json['is_nin_verified'] == true,
-      isBvnVerified: json['bvn_verification'] == 1 ||
-          json['bvn_verification'] == true ||
-          json['is_bvn_verified'] == 1 ||
-          json['is_bvn_verified'] == true,
+      isFaceVerified: _parseBool(json['is_face_verified']),
+      isAddressVerified: _parseBool(json['is_address_verified']),
+      isNinVerified: _parseBool(json['nin_verification']) ||
+          _parseBool(json['is_nin_verified']),
+      isBvnVerified: _parseBool(json['bvn_verification']) ||
+          _parseBool(json['is_bvn_verified']),
     );
   }
 
