@@ -344,7 +344,7 @@ class AuthHeader extends StatelessWidget {
       children: [
         Image.asset(
           'assets/images/cribs_agents_logo_dark.png',
-          height: 80,
+          height: kSizedBoxH40,
           fit: BoxFit.contain,
         ),
         const SizedBox(height: kSizedBoxH8),

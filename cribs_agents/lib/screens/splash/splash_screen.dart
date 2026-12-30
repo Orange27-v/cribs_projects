@@ -224,6 +224,7 @@ class _SplashScreenState extends State<SplashScreen> {
                   children: [
                     Image.asset(
                       'assets/images/cribs_agents_logo_dark.png',
+                      width: (screenWidth * 0.50).clamp(160.0, 240.0),
                       fit: BoxFit.contain,
                     ),
                     const SizedBox(height: AppDimens.screenPaddingV),
