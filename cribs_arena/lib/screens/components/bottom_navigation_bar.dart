@@ -1,12 +1,15 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
+
+import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_dimens.dart';
+import '../../core/constants/app_text_styles.dart';
 import '../../provider/user_provider.dart';
 import '../../services/chat_service.dart';
 import '../../widgets/widgets.dart';
-import '../../constants.dart';
 
-class CustomBottomNavigationBar extends StatelessWidget {
+class CustomBottomNavigationBar extends StatefulWidget {
   final int currentIndex;
   final Function(int) onTap;
 
@@ -17,107 +20,145 @@ class CustomBottomNavigationBar extends StatelessWidget {
   });
 
   @override
+  State<CustomBottomNavigationBar> createState() =>
+      _CustomBottomNavigationBarState();
+}
+
+class _CustomBottomNavigationBarState extends State<CustomBottomNavigationBar> {
+  String? _trackedUserId;
+  Stream<int>? _unreadStream;
+
+  Stream<int> _streamForUser(String? rawUserId) {
+    if (rawUserId == null || rawUserId.isEmpty) {
+      return Stream<int>.value(0);
+    }
+    final fullId = 'user_$rawUserId';
+    if (_trackedUserId != fullId || _unreadStream == null) {
+      _trackedUserId = fullId;
+      _unreadStream = ChatService().getUnreadCountStream(fullId);
+    }
+    return _unreadStream!;
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Consumer<UserProvider>(
       builder: (context, userProvider, child) {
-        // Debug: Check if user data exists
-        debugPrint('🔍 BottomNav - User data: ${userProvider.user}');
-
-        final String? profilePicturePath =
-            userProvider.user?['profile_picture_url'];
-
-        // Debug: Check profile picture path
-        debugPrint('🔍 BottomNav - Profile picture path: $profilePicturePath');
-
+        final profilePicturePath =
+            userProvider.user?['profile_picture_url']?.toString();
+        final rawUserId = userProvider.user?['user_id']?.toString();
         final ImageProvider profileImage =
             getResolvedImageProvider(profilePicturePath);
 
         return Container(
           decoration: const BoxDecoration(
-            color: kWhite,
-            border: Border(top: BorderSide(color: Colors.black12, width: 1)),
+            color: AppColors.surface,
+            border: Border(
+              top: BorderSide(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
+            ),
           ),
           child: SafeArea(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 12),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 children: [
                   Expanded(
-                    child: _buildNavItem(
-                      context: context,
-                      icon: SvgPicture.asset(
-                        'assets/icons/map-square.svg',
-                        width: 20,
-                        height: 20,
-                        // ignore: deprecated_member_use
-                        colorFilter: ColorFilter.mode(
-                            currentIndex == 0 ? kPrimaryColor : Colors.grey,
-                            BlendMode.srcIn),
-                      ),
+                    child: _NavItem(
                       label: 'Discover',
-                      index: 0,
-                    ),
-                  ),
-                  Expanded(
-                    child: _buildNavItem(
-                      context: context,
-                      icon: SvgPicture.asset(
-                        'assets/icons/house.svg', // Using house.svg for Saved
-                        width: 20,
-                        height: 20,
-                        colorFilter: ColorFilter.mode(
-                            currentIndex == 1 ? kPrimaryColor : Colors.grey,
-                            BlendMode.srcIn),
+                      selected: widget.currentIndex == 0,
+                      onTap: () => widget.onTap(0),
+                      icon: Icon(
+                        FeatherIcons.compass,
+                        size: 21,
+                        color: widget.currentIndex == 0
+                            ? AppColors.primary
+                            : AppColors.textMuted,
                       ),
-                      label: 'Saved',
-                      index: 1,
                     ),
                   ),
                   Expanded(
-                    child: _buildNavItem(
-                      context: context,
-                      icon: Consumer<UserProvider>(
-                        builder: (context, userProvider, child) {
-                          final rawUserId =
-                              userProvider.user?['user_id']?.toString();
-
-                          return StreamBuilder<int>(
-                            stream: rawUserId != null
-                                ? ChatService()
-                                    .getUnreadCountStream('user_$rawUserId')
-                                : Stream.value(0),
-                            initialData: 0,
-                            builder: (context, snapshot) {
-                              final unreadCount = snapshot.data ?? 0;
-                              return _buildIconWithBadge(
-                                icon: SvgPicture.asset(
-                                  'assets/icons/chat.svg',
-                                  width: 20,
-                                  height: 20,
-                                  // ignore: deprecated_member_use
-                                  colorFilter: ColorFilter.mode(
-                                      currentIndex == 2
-                                          ? kPrimaryColor
-                                          : Colors.grey,
-                                      BlendMode.srcIn),
+                    child: _NavItem(
+                      label: 'Saved',
+                      selected: widget.currentIndex == 1,
+                      onTap: () => widget.onTap(1),
+                      icon: Icon(
+                        FeatherIcons.bookmark,
+                        size: 21,
+                        color: widget.currentIndex == 1
+                            ? AppColors.primary
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: _NavItem(
+                      label: 'Chat',
+                      selected: widget.currentIndex == 2,
+                      onTap: () => widget.onTap(2),
+                      icon: StreamBuilder<int>(
+                        stream: _streamForUser(rawUserId),
+                        initialData: 0,
+                        builder: (context, snapshot) {
+                          final unreadCount = snapshot.data ?? 0;
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(
+                                FeatherIcons.messageCircle,
+                                size: 21,
+                                color: widget.currentIndex == 2
+                                    ? AppColors.primary
+                                    : AppColors.textMuted,
+                              ),
+                              if (unreadCount > 0)
+                                Positioned(
+                                  right: -7,
+                                  top: -6,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4.5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.success,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: AppColors.surface,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    constraints: const BoxConstraints(
+                                      minWidth: 16,
+                                      minHeight: 16,
+                                    ),
+                                    child: Text(
+                                      unreadCount > 99 ? '99+' : '$unreadCount',
+                                      style: const TextStyle(
+                                        color: AppColors.textInverse,
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
                                 ),
-                                badgeCount: unreadCount,
-                              );
-                            },
+                            ],
                           );
                         },
                       ),
-                      label: 'Chat',
-                      index: 2,
                     ),
                   ),
                   Expanded(
-                    child: _buildNavItem(
-                      context: context,
+                    child: _NavItem(
+                      label: 'Profile',
+                      selected: widget.currentIndex == 3,
+                      onTap: () => widget.onTap(3),
                       icon: Container(
-                        // Using Container for Profile image
-                        width: 28,
-                        height: 28,
+                        width: 26,
+                        height: 26,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           image: DecorationImage(
@@ -125,15 +166,13 @@ class CustomBottomNavigationBar extends StatelessWidget {
                             fit: BoxFit.cover,
                           ),
                           border: Border.all(
-                            color: currentIndex == 3
-                                ? kPrimaryColor
-                                : Colors.transparent,
-                            width: 2,
+                            color: widget.currentIndex == 3
+                                ? AppColors.primary
+                                : AppColors.border,
+                            width: widget.currentIndex == 3 ? 2 : 0.5,
                           ),
                         ),
                       ),
-                      label: 'Profile',
-                      index: 3,
                     ),
                   ),
                 ],
@@ -144,65 +183,37 @@ class CustomBottomNavigationBar extends StatelessWidget {
       },
     );
   }
+}
 
-  Widget _buildIconWithBadge({
-    required Widget icon,
-    required int badgeCount,
-  }) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        icon,
-        if (badgeCount > 0)
-          Positioned(
-            right: -6,
-            top: -6,
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: const BoxDecoration(
-                color: Colors.green,
-                shape: BoxShape.circle,
-              ),
-              constraints: const BoxConstraints(
-                minWidth: 16,
-                minHeight: 16,
-              ),
-              child: Text(
-                badgeCount > 99 ? '99+' : badgeCount.toString(),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 8,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+class _NavItem extends StatelessWidget {
+  final Widget icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
-  Widget _buildNavItem({
-    required BuildContext context,
-    required Widget icon,
-    required String label,
-    required int index,
-  }) {
-    final isSelected = currentIndex == index;
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => onTap(index),
+      onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           icon,
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Text(
             label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: isSelected ? kPrimaryColor : Colors.grey,
+            style: AppTextStyles.caption.copyWith(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? AppColors.primary : AppColors.textMuted,
             ),
           ),
         ],

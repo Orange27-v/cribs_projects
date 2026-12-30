@@ -23,7 +23,7 @@ This checklist tracks the concrete tasks required to synchronize both **Cribs Ar
 ---
 
 ## 🔵 3. Frontend Integration (Flutter)
-- [x] **`in_app_purchase` Setup**: Finalized dependency injection in `pubspec.yaml` for `in_app_purchase: ^3.2.0`.
+- [x] **`in_app_purchase` Setup**: Finalized dependency injection in `pubspec.yaml` for `in_app_purchase: ^3.3.1` (Google Play Billing Library 8.0.0).
 - [x] **Matching Logic**: Ensured Product IDs in the Console exactly match the `PlanService` constants.
 - [x] **Checkout Flow**: 
     - [x] Updated `CheckoutSheet` and `PlansScreen` to trigger the native Google Play billing modal.

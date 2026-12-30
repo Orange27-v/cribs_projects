@@ -13,7 +13,7 @@ class LocationPulseWidget extends StatefulWidget {
   });
 
   @override
-  _LocationPulseWidgetState createState() => _LocationPulseWidgetState();
+  State<LocationPulseWidget> createState() => _LocationPulseWidgetState();
 }
 
 class _LocationPulseWidgetState extends State<LocationPulseWidget>

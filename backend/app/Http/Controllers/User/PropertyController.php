@@ -19,10 +19,45 @@ class PropertyController extends Controller
     public function index(Request $request)
     {
         try {
-            $perPage = (int) $request->query('per_page', 20);
+            $perPage = max(1, min((int) $request->query('per_page', 20), 50));
 
-            // Optimized: Use select to load only needed columns if available
-            $properties = Property::with(['agent.information'])
+            $query = Property::with(['agent.information']);
+
+            if ($search = trim((string) $request->query('search', ''))) {
+                $query->where(function ($q) use ($search) {
+                    $like = '%' . $search . '%';
+                    $q->where('title', 'like', $like)
+                        ->orWhere('location', 'like', $like)
+                        ->orWhere('type', 'like', $like)
+                        ->orWhere('description', 'like', $like);
+                });
+            }
+
+            if ($listingType = $request->query('listing_type')) {
+                $query->where('listing_type', $listingType);
+            }
+
+            if ($type = $request->query('type')) {
+                $query->where('type', $type);
+            }
+
+            if ($request->filled('beds')) {
+                $query->where('beds', '>=', (int) $request->query('beds'));
+            }
+
+            if ($request->filled('baths')) {
+                $query->where('baths', '>=', (int) $request->query('baths'));
+            }
+
+            if ($request->filled('min_price')) {
+                $query->where('price', '>=', (float) $request->query('min_price'));
+            }
+
+            if ($request->filled('max_price')) {
+                $query->where('price', '<=', (float) $request->query('max_price'));
+            }
+
+            $properties = $query
                 ->orderBy('created_at', 'desc')
                 ->paginate($perPage);
 

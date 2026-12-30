@@ -1,33 +1,43 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:cribs_arena/utils/snackbar_helper.dart';
-import 'package:flash/flash.dart';
-import 'package:cribs_arena/screens/auth/login_screen.dart';
-import 'package:cribs_arena/screens/schedule/schedule_screen.dart';
-import 'package:cribs_arena/screens/account/edit_profile_screen.dart';
-import 'package:cribs_arena/screens/account/change_password_screen.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/core/navigation/app_navigator.dart';
+import 'package:cribs_arena/provider/user_provider.dart';
 import 'package:cribs_arena/screens/account/account_verification.dart';
-import 'package:cribs_arena/screens/settings/notification_settings_screen.dart';
-import 'package:cribs_arena/screens/settings/location_settings_screen.dart';
-import 'package:cribs_arena/screens/legal/terms_of_service_screen.dart';
+import 'package:cribs_arena/screens/account/change_password_screen.dart';
+import 'package:cribs_arena/screens/account/edit_profile_screen.dart';
+import 'package:cribs_arena/screens/account/privacy_security_screen.dart';
+import 'package:cribs_arena/screens/auth/login_screen.dart';
 import 'package:cribs_arena/screens/legal/privacy_policy_screen.dart';
+import 'package:cribs_arena/screens/legal/terms_of_service_screen.dart';
+import 'package:cribs_arena/screens/schedule/schedule_screen.dart';
+import 'package:cribs_arena/screens/settings/location_settings_screen.dart';
+import 'package:cribs_arena/screens/settings/notification_settings_screen.dart';
+import 'package:cribs_arena/screens/settings/search_preferences_screen.dart';
+import 'package:cribs_arena/screens/support/customer_support_screen.dart';
+import 'package:cribs_arena/screens/support/help_faq_screen.dart';
+import 'package:cribs_arena/services/inspection_service.dart';
+import 'package:cribs_arena/services/user_auth_service.dart';
+import 'package:cribs_arena/services/user_service.dart';
+import 'package:cribs_arena/utils/error_handler.dart';
+import 'package:cribs_arena/utils/snackbar_helper.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/content_card.dart';
+import 'package:cribs_arena/widgets/settings_kit.dart';
+import 'package:cribs_arena/widgets/state_views.dart';
+import 'package:cribs_arena/widgets/status_badge.dart';
+import 'package:cribs_arena/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flash/flash.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:image_cropper/image_cropper.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:cribs_arena/provider/user_provider.dart';
-import 'package:cribs_arena/services/user_auth_service.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:image_cropper/image_cropper.dart';
-import 'dart:io';
-import 'package:intl/intl.dart';
-import 'package:cribs_arena/services/user_service.dart';
-import 'package:cribs_arena/services/inspection_service.dart';
-import 'package:cribs_arena/utils/error_handler.dart';
-
-import 'package:cribs_arena/widgets/widgets.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -37,145 +47,63 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  bool _isLoading = false;
-  final UserAuthService authService = UserAuthService();
+  final UserAuthService _authService = UserAuthService();
   final UserService _userService = UserService();
   final InspectionService _inspectionService = InspectionService();
-  int _upcomingInspections = 0;
 
-  late final StreamSubscription<int> _inspectionCountSubscription;
+  bool _isLoading = false;
+  int _upcomingInspections = 0;
+  StreamSubscription<int>? _inspectionCountSubscription;
 
   @override
   void initState() {
     super.initState();
     _retrieveLostData();
-    // Listen to the real-time stream instead of fetching once
     _inspectionCountSubscription =
         _inspectionService.getUpcomingInspectionsCountStream().listen((count) {
-      if (mounted) {
-        setState(() {
-          _upcomingInspections = count;
-        });
-      }
+      if (mounted) setState(() => _upcomingInspections = count);
     });
   }
 
   Future<void> _retrieveLostData() async {
-    final LostDataResponse response = await ImagePicker().retrieveLostData();
-    if (response.isEmpty) {
-      return;
-    }
-    if (response.file != null) {
-      _cropImage(File(response.file!.path));
+    try {
+      final LostDataResponse response = await ImagePicker().retrieveLostData();
+      if (!response.isEmpty && response.file != null) {
+        _cropImage(File(response.file!.path));
+      }
+    } catch (_) {
+      // Safe no-op in widget test / unsupported environments.
     }
   }
 
   @override
   void dispose() {
-    _inspectionCountSubscription
-        .cancel(); // cancel the stream to avoid memory leaks
+    _inspectionCountSubscription?.cancel();
     super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final userProvider = Provider.of<UserProvider>(context);
-    final user = userProvider.user;
-
-    return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        title: Text(
-          'PROFILE',
-          style: GoogleFonts.roboto(
-            color: kPrimaryColor,
-            fontWeight: FontWeight.bold,
-            fontSize: 22,
-          ),
-        ),
-        backgroundColor: kWhite,
-        elevation: 0,
-        centerTitle: true,
-        automaticallyImplyLeading: false,
-      ),
-      body: _isLoading
-          ? const Center(child: CustomLoadingIndicator())
-          : user == null
-              ? NetworkErrorWidget(
-                  errorMessage: 'Unable to load profile data',
-                  title: 'Profile Unavailable',
-                  icon: Icons.person_outline,
-                  onRefresh: _refreshUserData,
-                )
-              : CustomRefreshIndicator(
-                  onRefresh: _refreshUserData,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      children: [
-                        _buildProfileHeader(context, user),
-                        const SizedBox(height: kSizedBoxH24),
-                        _buildOptionList(user),
-                        const SizedBox(height: 24),
-                        _buildSignOutButton(),
-                      ],
-                    ),
-                  ),
-                ),
-    );
   }
 
   Future<void> _refreshUserData() async {
     if (!mounted) return;
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     final userProvider = Provider.of<UserProvider>(context, listen: false);
-
     try {
-      final userData = await authService.fetchUserData();
-      if (mounted) {
+      final userData = await _authService.fetchUserData();
+      if (!mounted) return;
+      if (userData['data'] != null) {
         userProvider.setUser(userData['data']);
       }
     } catch (e) {
       if (mounted) {
-        SnackbarHelper.showError(context, ErrorHandler.getErrorMessage(e),
-            position: FlashPosition.bottom);
+        SnackbarHelper.showError(
+          context,
+          ErrorHandler.getErrorMessage(e),
+          position: FlashPosition.bottom,
+        );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  Widget _buildProfileHeader(BuildContext context, dynamic user) {
-    return CardContainer(
-      child: Row(
-        children: [
-          _buildProfileImage(user),
-          const SizedBox(width: 16),
-          Expanded(
-            child: _buildProfileInfo(user),
-          ),
-          _buildCalendarIcon(context, _upcomingInspections),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProfileImage(dynamic user) {
-    final String? profilePictureUrl = user?['profile_picture_url'];
-    return ProfileAvatarWithBadge(
-      imageProvider: getResolvedImageProvider(profilePictureUrl),
-      radius: kRadius35,
-      onBadgeTap: _showImagePickerOptions,
-      badgeIcon: Icons.camera_alt,
-      badgeColor: kPrimaryColor,
-    );
   }
 
   void _showImagePickerOptions() {
@@ -188,7 +116,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
-            leading: const Icon(Icons.photo_library, color: kPrimaryColor),
+            leading: const Icon(FeatherIcons.image, color: AppColors.primary),
             title: const Text('Photo Library'),
             onTap: () {
               Navigator.of(context).pop();
@@ -196,7 +124,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.photo_camera, color: kPrimaryColor),
+            leading: const Icon(FeatherIcons.camera, color: AppColors.primary),
             title: const Text('Camera'),
             onTap: () {
               Navigator.of(context).pop();
@@ -221,35 +149,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
       uiSettings: [
         AndroidUiSettings(
           toolbarTitle: 'Crop Image',
-          toolbarColor: kPrimaryColor,
+          toolbarColor: AppColors.primary,
           toolbarWidgetColor: Colors.white,
-          initAspectRatio: CropAspectRatioPreset.original,
+          initAspectRatio: CropAspectRatioPreset.square,
           lockAspectRatio: false,
-          aspectRatioPresets: [
-            CropAspectRatioPreset.square,
-            CropAspectRatioPreset.ratio3x2,
-            CropAspectRatioPreset.original,
-            CropAspectRatioPreset.ratio4x3,
-            CropAspectRatioPreset.ratio16x9
-          ],
         ),
-        IOSUiSettings(
-          title: 'Crop Image',
-          aspectRatioPresets: [
-            CropAspectRatioPreset.square,
-            CropAspectRatioPreset.ratio3x2,
-            CropAspectRatioPreset.original,
-            CropAspectRatioPreset.ratio4x3,
-            CropAspectRatioPreset.ratio16x9
-          ],
-        ),
+        IOSUiSettings(title: 'Crop Image'),
       ],
     );
 
-    if (croppedFile == null) return;
-    setState(() {
-      _isLoading = true;
-    });
+    if (croppedFile == null || !mounted) return;
+    setState(() => _isLoading = true);
 
     try {
       final userProvider = Provider.of<UserProvider>(context, listen: false);
@@ -260,320 +170,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final response = await _userService.updateUserProfile(
         imageFile: File(croppedFile.path),
       );
-
       if (!mounted) return;
 
       if (response['data'] != null) {
         userProvider.setUser(response['data']);
       }
-
-      if (!mounted) return;
       SnackbarHelper.showSuccess(
-          context, 'Profile picture updated successfully',
-          position: FlashPosition.bottom);
-    } catch (e, stackTrace) {
-      // Detailed debug logging
-      debugPrint('❌ Error updating profile picture');
-      debugPrint('🔴 Error type: ${e.runtimeType}');
-      debugPrint('🔴 Error message: $e');
-      debugPrint('📚 Stack trace:');
-      debugPrint(stackTrace.toString());
-
+        context,
+        'Profile picture updated successfully',
+        position: FlashPosition.bottom,
+      );
+    } catch (e) {
       if (!mounted) return;
-
-      SnackbarHelper.showError(context, getErrorMessage(e),
-          position: FlashPosition.bottom);
+      SnackbarHelper.showError(
+        context,
+        getErrorMessage(e),
+        position: FlashPosition.bottom,
+      );
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  Widget _buildProfileInfo(dynamic user) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          user['full_name'] ?? 'User Name',
-          style: GoogleFonts.roboto(
-            fontWeight: FontWeight.w500,
-            fontSize: 14,
-            color: kPrimaryColor,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          user['email'] ?? 'email@example.com',
-          style: GoogleFonts.roboto(color: kGrey, fontSize: 10),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          _formatMemberSince(user['created_at']),
-          style: GoogleFonts.roboto(color: kGrey, fontSize: 12),
-        ),
-      ],
-    );
   }
 
   String _formatMemberSince(dynamic dateValue) {
     if (dateValue == null || dateValue.toString().isEmpty) {
-      return 'Member since 2023'; // FIXED: Handle null properly
+      return 'Cribs Arena Member';
     }
     try {
-      DateTime date;
-      if (dateValue is String) {
-        date = DateTime.parse(dateValue);
-      } else if (dateValue is DateTime) {
-        date = dateValue;
-      } else {
-        return 'Member since 2023'; // FIXED: Consistent fallback
-      }
+      final date = dateValue is DateTime
+          ? dateValue
+          : DateTime.parse(dateValue.toString());
       return 'Member since ${DateFormat('MMMM yyyy').format(date)}';
     } catch (_) {
-      return 'Member since 2023'; // FIXED: Consistent fallback
+      return 'Cribs Arena Member';
     }
-  }
-
-  Widget _buildCalendarIcon(BuildContext context, int inspectionCount) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const MyScheduleScreen(),
-          ),
-        );
-      },
-      child: Container(
-        padding: kPaddingAll12,
-        decoration: const BoxDecoration(
-          color: kLightBlue,
-          borderRadius: kRadius12,
-        ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            SvgPicture.asset('assets/icons/calender.svg',
-                colorFilter:
-                    const ColorFilter.mode(kPrimaryColor, BlendMode.srcIn),
-                width: 28,
-                height: 28),
-            if (inspectionCount > 0)
-              Positioned(
-                top: kTopNeg15,
-                right: -12,
-                child: Container(
-                  padding: kPaddingAll8,
-                  decoration: const BoxDecoration(
-                    color: kPrimaryColor,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    inspectionCount.toString(),
-                    style: const TextStyle(
-                        color: kWhite,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOptionList(dynamic user) {
-    final userProvider = Provider.of<UserProvider>(context);
-    return Column(
-      children: [
-        _buildSection(
-          'ACCOUNT',
-          [
-            OptionTile(
-              svgPath: 'assets/icons/finger_print.svg',
-              title: 'Account Verification',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const AccountVerificationScreen()),
-                );
-              },
-              trailing: userProvider.isVerified
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const VerifiedBadge(),
-                        const SizedBox(width: 8),
-                        SvgPicture.asset(
-                          'assets/icons/arrow_forward_ios.svg',
-                          colorFilter:
-                              const ColorFilter.mode(kGrey, BlendMode.srcIn),
-                          width: 16,
-                          height: 16,
-                        ),
-                      ],
-                    )
-                  : null,
-            ),
-            OptionTile(
-              svgPath: 'assets/icons/profile_user.svg',
-              title: 'Update Account Details',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const EditProfileScreen()),
-                );
-              },
-            ),
-            OptionTile(
-              svgPath: 'assets/icons/lock.svg',
-              title: 'Change Password',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const ChangePasswordScreen()),
-                );
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        _buildSection(
-          'SETTINGS',
-          [
-            OptionTile(
-              svgPath: 'assets/icons/notification.svg',
-              title: 'Notification settings',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const NotificationSettingsScreen()),
-                );
-              },
-            ),
-            OptionTile(
-              svgPath: 'assets/icons/map-square.svg',
-              title: 'Location settings',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const LocationSettingsScreen()),
-                );
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        _buildSection(
-          'LEGAL',
-          [
-            OptionTile(
-              svgPath: 'assets/icons/file-narrow.svg',
-              title: 'Terms of Service',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const TermsOfServiceScreen()),
-                );
-              },
-            ),
-            OptionTile(
-              svgPath: 'assets/icons/shield.svg',
-              title: 'Privacy Policy',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const PrivacyPolicyScreen()),
-                );
-              },
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSection(String title, List<Widget> children) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (title.isNotEmpty) SectionHeader(title: title),
-        Column(
-          children: List.generate(children.length, (index) {
-            return Column(
-              children: [
-                children[index],
-                if (index < children.length - 1) const SizedBox(height: 12),
-              ],
-            );
-          }),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSignOutButton() {
-    return Container(
-      height: kSizedBoxH48,
-      margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-      decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: _handleSignOut,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SvgPicture.asset(
-              'assets/icons/logout.svg',
-              colorFilter: const ColorFilter.mode(Colors.red, BlendMode.srcIn),
-              width: 20,
-              height: 20,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Sign out',
-              style: GoogleFonts.roboto(
-                color: kBlack,
-                fontWeight: FontWeight.w500,
-                fontSize: kFontSize14,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _handleSignOut() async {
     if (!mounted) return;
-
     final navigator = Navigator.of(context);
     final userProvider = Provider.of<UserProvider>(context, listen: false);
 
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => CustomAlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Sign Out'),
         content: const Text('Are you sure you want to sign out?'),
         actions: [
@@ -583,21 +223,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Sign Out', style: TextStyle(color: Colors.red)),
+            child: const Text(
+              'Sign Out',
+              style: TextStyle(color: AppColors.danger),
+            ),
           ),
         ],
       ),
     );
 
     if (confirm != true || !mounted) return;
-
     setState(() => _isLoading = true);
 
     try {
-      await authService.logout();
+      await _authService.logout();
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
-
       if (!mounted) return;
       userProvider.clearUser();
       navigator.pushAndRemoveUntil(
@@ -606,14 +247,304 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      SnackbarHelper.showError(context, ErrorHandler.getErrorMessage(e),
-          position: FlashPosition.bottom);
+      SnackbarHelper.showError(
+        context,
+        ErrorHandler.getErrorMessage(e),
+        position: FlashPosition.bottom,
+      );
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final userProvider = context.watch<UserProvider>();
+    final user = userProvider.user;
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          const AppHeaderBar(
+            title: 'Settings & Profile',
+            showBack: false,
+            showScheduleAndNotifications: true,
+          ),
+          Expanded(
+            child: _isLoading
+                ? const LoadingIndicatorView(message: 'Loading profile...')
+                : user == null
+                    ? ErrorStateView(
+                        icon: FeatherIcons.user,
+                        title: 'Profile Unavailable',
+                        message: 'Tap retry to load your account details.',
+                        onRetry: _refreshUserData,
+                      )
+                    : RefreshIndicator(
+                        color: AppColors.primary,
+                        onRefresh: _refreshUserData,
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: AppDimens.screenInsets,
+                          children: [
+                            _buildIdentityCard(user, userProvider.isVerified),
+                            const SizedBox(height: 20),
+                            SettingsGroup(
+                              label: 'Account',
+                              children: [
+                                SettingsRow(
+                                  icon: FeatherIcons.shield,
+                                  title: 'Account Verification',
+                                  subtitle: userProvider.isVerified
+                                      ? 'NIN & BVN verified'
+                                      : 'Complete NIN or BVN verification',
+                                  accent: userProvider.isVerified
+                                      ? AppColors.success
+                                      : AppColors.primary,
+                                  trailing: userProvider.isVerified
+                                      ? const StatusBadge(
+                                          text: 'Verified',
+                                          icon: FeatherIcons.checkCircle,
+                                          backgroundColor:
+                                              AppColors.successLight,
+                                          color: AppColors.success,
+                                        )
+                                      : null,
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const AccountVerificationScreen(),
+                                  ),
+                                ),
+                                SettingsRow(
+                                  icon: FeatherIcons.user,
+                                  title: 'Edit Account Details',
+                                  subtitle: 'Name, phone number, and area',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const EditProfileScreen(),
+                                  ),
+                                ),
+                                SettingsRow(
+                                  icon: FeatherIcons.lock,
+                                  title: 'Change Password',
+                                  subtitle: 'Update your login credentials',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const ChangePasswordScreen(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            SettingsGroup(
+                              label: 'Preferences',
+                              children: [
+                                SettingsRow(
+                                  icon: FeatherIcons.sliders,
+                                  title: 'Search Preferences',
+                                  subtitle:
+                                      'Listing type, budget, and property filters',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const SearchPreferencesScreen(),
+                                  ),
+                                ),
+                                SettingsRow(
+                                  icon: FeatherIcons.bell,
+                                  title: 'Notification Settings',
+                                  subtitle: 'Push, message, and price alerts',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const NotificationSettingsScreen(),
+                                  ),
+                                ),
+                                SettingsRow(
+                                  icon: FeatherIcons.mapPin,
+                                  title: 'Location Settings',
+                                  subtitle: 'Manage GPS discovery permissions',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const LocationSettingsScreen(),
+                                  ),
+                                ),
+                                SettingsRow(
+                                  icon: FeatherIcons.eyeOff,
+                                  title: 'Privacy & Security',
+                                  subtitle: 'Visibility, 2FA, and account safety',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const PrivacySecurityScreen(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            SettingsGroup(
+                              label: 'Support & Legal',
+                              children: [
+                                SettingsRow(
+                                  icon: FeatherIcons.helpCircle,
+                                  title: 'Help & FAQ',
+                                  subtitle: 'Guides and common questions',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const HelpFaqScreen(),
+                                  ),
+                                ),
+                                SettingsRow(
+                                  icon: FeatherIcons.headphones,
+                                  title: 'Customer Support',
+                                  subtitle: 'Contact support or report issues',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const CustomerSupportScreen(),
+                                  ),
+                                ),
+                                SettingsRow(
+                                  icon: FeatherIcons.fileText,
+                                  title: 'Terms of Service',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const TermsOfServiceScreen(),
+                                  ),
+                                ),
+                                SettingsRow(
+                                  icon: FeatherIcons.shieldOff,
+                                  title: 'Privacy Policy',
+                                  onTap: () => AppNavigator.push(
+                                    context,
+                                    const PrivacyPolicyScreen(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 22),
+                            OutlinedButton.icon(
+                              onPressed: _handleSignOut,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.danger,
+                                side: BorderSide(
+                                  color:
+                                      AppColors.danger.withValues(alpha: 0.35),
+                                  width: AppDimens.borderWidth,
+                                ),
+                                backgroundColor: AppColors.surface,
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppDimens.radiusPill,
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(FeatherIcons.logOut, size: 17),
+                              label: const Text(
+                                'Sign Out',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                          ],
+                        ),
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIdentityCard(Map<String, dynamic> user, bool isVerified) {
+    final profilePictureUrl = user['profile_picture_url']?.toString();
+    final fullName = user['full_name']?.toString() ?? 'Cribs Arena User';
+    final email = user['email']?.toString() ?? '';
+
+    return ContentCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          ProfileAvatarWithBadge(
+            imageProvider: getResolvedImageProvider(profilePictureUrl),
+            radius: 30,
+            onBadgeTap: _showImagePickerOptions,
+            badgeIcon: FeatherIcons.camera,
+            badgeColor: AppColors.primary,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        fullName,
+                        style: AppTextStyles.h3.copyWith(fontSize: 16),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (isVerified)
+                      const Icon(
+                        FeatherIcons.checkCircle,
+                        size: 16,
+                        color: AppColors.success,
+                      ),
+                  ],
+                ),
+                if (email.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    email,
+                    style: AppTextStyles.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                const SizedBox(height: 4),
+                Text(
+                  _formatMemberSince(user['created_at']),
+                  style: AppTextStyles.caption,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: () => AppNavigator.push(context, const MyScheduleScreen()),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '$_upcomingInspections',
+                    style: AppTextStyles.h3.copyWith(
+                      color: AppColors.primary,
+                      fontSize: 15,
+                    ),
+                  ),
+                  Text(
+                    'Visits',
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.primary,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

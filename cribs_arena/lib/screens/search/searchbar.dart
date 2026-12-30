@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:cribs_arena/screens/search/search_screen.dart';
 import 'package:cribs_arena/screens/search/filter_bottom_sheet.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_dimens.dart';
+import '../../core/constants/app_text_styles.dart';
 
 class SearchBarWidget extends StatelessWidget {
   final String hintText;
@@ -28,7 +29,6 @@ class SearchBarWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // If no controller is provided and navigation is enabled, make it tappable
     final shouldNavigate = controller == null && enableNavigation;
 
     return GestureDetector(
@@ -36,67 +36,84 @@ class SearchBarWidget extends StatelessWidget {
           ? () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (context) => const SearchScreen(),
-                ),
+                MaterialPageRoute(builder: (_) => const SearchScreen()),
               );
             }
           : null,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 15.0, vertical: 12.0),
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: kGrey.withValues(alpha: 0.1),
-          borderRadius: kRadius30,
-          border: Border.all(color: kGrey.withValues(alpha: 0.1), width: 1),
+          color: AppColors.surfaceSubtle,
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          border: Border.all(
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
+          ),
         ),
         child: Row(
           children: [
             Icon(
-              icon ?? Icons.search,
-              color: kPrimaryColor,
+              icon ?? Icons.search_rounded,
+              color: AppColors.primary,
               size: 20,
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 10),
             Expanded(
               child: shouldNavigate
                   ? Text(
                       hintText,
-                      style: GoogleFonts.roboto(
-                        color: kGrey,
-                        fontSize: 14,
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: AppColors.textMuted,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     )
                   : TextField(
                       controller: controller,
                       onChanged: onChanged,
                       onSubmitted: onSubmitted,
+                      style: AppTextStyles.bodyLarge,
                       decoration: InputDecoration(
                         hintText: hintText,
-                        hintStyle: GoogleFonts.roboto(
-                          color: kGrey,
-                          fontSize: 14,
+                        hintStyle: AppTextStyles.bodyMedium.copyWith(
+                          color: AppColors.textMuted,
                         ),
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                        contentPadding: EdgeInsets.zero,
                       ),
                     ),
             ),
-            // Filter Icon
             if (showFilterIcon)
-              GestureDetector(
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
                 onTap: onFilterTap ??
-                    () {
-                      showModalBottomSheet(
+                    () async {
+                      final filters =
+                          await showModalBottomSheet<Map<String, dynamic>>(
                         context: context,
                         isScrollControlled: true,
                         backgroundColor: Colors.transparent,
-                        builder: (context) => const FilterBottomSheet(),
+                        builder: (_) => const FilterBottomSheet(),
                       );
+                      if (filters != null && context.mounted) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                SearchScreen(initialFilters: filters),
+                          ),
+                        );
+                      }
                     },
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  child: const Icon(
-                    Icons.tune,
-                    color: kPrimaryColor,
+                child: const Padding(
+                  padding: EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.tune_rounded,
+                    color: AppColors.primary,
                     size: 20,
                   ),
                 ),

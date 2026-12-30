@@ -1,18 +1,21 @@
-import 'package:cribs_arena/models/property.dart';
-import 'package:cribs_arena/services/recommended_property_service.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:cribs_arena/screens/property/property_details_screen.dart'; // Added this import
-import 'package:cribs_arena/screens/property/widgets/property_summary_card.dart';
-import 'package:cribs_arena/screens/property/widgets/property_summary_card_skeleton.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+
+import 'package:cribs_arena/constants.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/core/constants/map_constants.dart';
+import 'package:cribs_arena/models/property.dart';
+import 'package:cribs_arena/screens/property/widgets/property_summary_card.dart';
+import 'package:cribs_arena/services/recommended_property_service.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/shimmer_box.dart';
+import 'package:cribs_arena/widgets/state_views.dart';
+import 'package:cribs_arena/widgets/widgets.dart';
 
 class RecommendedPropertyScreen extends StatefulWidget {
-  const RecommendedPropertyScreen({
-    super.key,
-  });
+  const RecommendedPropertyScreen({super.key});
 
   @override
   State<RecommendedPropertyScreen> createState() =>
@@ -20,13 +23,13 @@ class RecommendedPropertyScreen extends StatefulWidget {
 }
 
 class _RecommendedPropertyScreenState extends State<RecommendedPropertyScreen> {
-  String searchQuery = '';
+  final RecommendedPropertyService _recommendedPropertyService =
+      RecommendedPropertyService();
+
+  String _searchQuery = '';
   List<Property> _properties = [];
   bool _isLoading = true;
   String? _error;
-
-  final RecommendedPropertyService _recommendedPropertyService =
-      RecommendedPropertyService();
 
   @override
   void initState() {
@@ -42,231 +45,144 @@ class _RecommendedPropertyScreenState extends State<RecommendedPropertyScreen> {
 
   Future<void> _fetchRecommendedProperties() async {
     if (!mounted) return;
-
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
+    double lat = MapConstants.defaultCenter.latitude;
+    double lon = MapConstants.defaultCenter.longitude;
+
     try {
-      Position position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
-        ),
-      );
-
-      final properties = await _recommendedPropertyService
-          .getRecommendedProperties(
-            position.latitude,
-            position.longitude,
-          )
-          .timeout(const Duration(seconds: 15));
-
-      if (mounted) {
-        setState(() {
-          _properties = properties;
-          _isLoading = false;
-        });
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (enabled) {
+        final perm = await Geolocator.checkPermission();
+        if (perm != LocationPermission.denied &&
+            perm != LocationPermission.deniedForever) {
+          final pos = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: Duration(seconds: 10),
+            ),
+          );
+          lat = pos.latitude;
+          lon = pos.longitude;
+        }
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = getErrorMessage(e);
-          _isLoading = false;
-        });
-      }
+    } catch (_) {
+      // Fallback to default Lagos coordinates.
     }
-  }
 
-  void _filterProperties(String query) {
-    setState(() {
-      searchQuery = query;
-    });
+    try {
+      final properties = await _recommendedPropertyService
+          .getRecommendedProperties(lat, lon)
+          .timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      setState(() {
+        _properties = properties;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = getErrorMessage(e);
+        _isLoading = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final q = _searchQuery.toLowerCase();
+    final filtered = q.isEmpty
+        ? _properties
+        : _properties
+            .where((p) =>
+                p.title.toLowerCase().contains(q) ||
+                p.location.toLowerCase().contains(q) ||
+                p.type.toLowerCase().contains(q))
+            .toList();
+
     return Scaffold(
-      backgroundColor: kGrey100,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // header with back
-            Padding(
-              padding: kPaddingFromLTRB16_16_16_8,
-              child: GestureDetector(
-                onTap: () => Navigator.pop(context),
-                child: Row(
-                  children: [
-                    const Icon(Icons.arrow_back,
-                        color: kPrimaryColor, size: kIconSize24),
-                    const SizedBox(width: kSizedBoxW8),
-                    Text(
-                      kBackText,
-                      style: GoogleFonts.roboto(
-                        color: kPrimaryColor,
-                        fontSize: kFontSize16,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: kSizedBoxH12),
-
-            // title
-            Padding(
-              padding: kPaddingH16,
-              child: Text(
-                kRecommendedPropertiesTitle,
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize16,
-                  fontWeight: FontWeight.w400,
-                  color: kDarkTextColor,
-                  letterSpacing: 0.4,
-                ),
-              ),
-            ),
-            const SizedBox(height: kSizedBoxH8),
-
-            // search
-            Padding(
-              padding: kPaddingH16,
-              child: TextField(
-                style: GoogleFonts.roboto(color: kDarkTextColor),
-                onChanged: _filterProperties,
-                decoration: InputDecoration(
-                  hintText: kSearchPropertyHint,
-                  hintStyle: GoogleFonts.roboto(color: kGrey500),
-                  prefixIcon: const Icon(Icons.search, color: kGrey500),
-                  filled: true,
-                  fillColor: kWhite,
-                  contentPadding: kPaddingV14,
-                  border: const OutlineInputBorder(
-                    borderRadius: kRadius12,
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: kSizedBoxH12),
-
-            // Recommended Properties List
-            Expanded(
-              child: _isLoading
-                  ? _buildSkeletonList()
-                  : _error != null
-                      ? _buildErrorView(_error!)
-                      : _buildPropertiesContent(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSkeletonList() {
-    return GridView.builder(
-      padding: kPaddingH16,
-      itemCount: 6,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
-        childAspectRatio: 0.8,
-      ),
-      itemBuilder: (context, index) {
-        return const PropertySummaryCardSkeleton();
-      },
-    );
-  }
-
-  Widget _buildErrorView(String error) {
-    return NetworkErrorWidget(
-      errorMessage: error,
-      onRefresh: _fetchRecommendedProperties,
-    );
-  }
-
-  Widget _buildEmptyView() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      backgroundColor: AppColors.background,
+      body: Column(
         children: [
-          const CircleImageContainer(
-            imagePath: 'assets/images/magnifier.png',
-            size: 100,
-          ),
-          const SizedBox(height: 20),
-          Text(
-            searchQuery.isNotEmpty
-                ? 'No properties found matching "$searchQuery"'
-                : 'No recommended properties found.',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize16,
-              color: kGrey,
+          const AppHeaderBar(title: 'Recommended Properties'),
+          Container(
+            color: AppColors.surface,
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.screenPaddingH,
+              10,
+              AppDimens.screenPaddingH,
+              12,
             ),
+            child: TextField(
+              onChanged: (v) => setState(() => _searchQuery = v.trim()),
+              style: AppTextStyles.bodyLarge,
+              decoration: const InputDecoration(
+                hintText: kSearchPropertyHint,
+                prefixIcon: Icon(Icons.search_rounded, size: 20),
+              ),
+            ),
+          ),
+          const Divider(height: 0.5, thickness: 0.5),
+          Expanded(
+            child: _isLoading
+                ? LayoutBuilder(
+                    builder: (context, constraints) => GridView.builder(
+                      padding: AppDimens.adaptiveScreenInsets(context),
+                      itemCount: 6,
+                      gridDelegate: AppDimens.responsiveGridForWidth(
+                        context,
+                        constraints.maxWidth -
+                            (AppDimens.horizontalPadding(context) * 2),
+                        minTileWidth: 170,
+                        baseAspectRatio: 0.74,
+                      ),
+                      itemBuilder: (_, __) => const SkeletonPropertyCard(),
+                    ),
+                  )
+                : _error != null
+                    ? ErrorStateView(
+                        message: _error!,
+                        onRetry: _fetchRecommendedProperties,
+                      )
+                    : filtered.isEmpty
+                        ? EmptyStateView(
+                            icon: Icons.home_work_outlined,
+                            title: _searchQuery.isNotEmpty
+                                ? 'No matching properties'
+                                : 'No recommendations yet',
+                            subtitle: _searchQuery.isNotEmpty
+                                ? 'Try searching another location or property type.'
+                                : 'Pull to refresh once new listings arrive.',
+                          )
+                        : RefreshIndicator(
+                            color: AppColors.primary,
+                            onRefresh: _fetchRecommendedProperties,
+                            child: LayoutBuilder(
+                              builder: (context, constraints) =>
+                                  GridView.builder(
+                                padding: AppDimens.adaptiveScreenInsets(context),
+                                itemCount: filtered.length,
+                                gridDelegate: AppDimens.responsiveGridForWidth(
+                                  context,
+                                  constraints.maxWidth -
+                                      (AppDimens.horizontalPadding(context) *
+                                          2),
+                                  minTileWidth: 170,
+                                  baseAspectRatio: 0.74,
+                                ),
+                                itemBuilder: (_, i) => PropertySummaryCard(
+                                  property: filtered[i],
+                                  onRemove: (_) {},
+                                ),
+                              ),
+                            ),
+                          ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildPropertiesContent() {
-    final filteredProperties = searchQuery.isEmpty
-        ? _properties
-        : _properties
-            .where((property) =>
-                property.title
-                    .toLowerCase()
-                    .contains(searchQuery.toLowerCase()) ||
-                property.location
-                    .toLowerCase()
-                    .contains(searchQuery.toLowerCase()) ||
-                property.type.toLowerCase().contains(searchQuery.toLowerCase()))
-            .toList();
-
-    if (filteredProperties.isEmpty) {
-      return _buildEmptyView();
-    }
-
-    return RefreshIndicator(
-      onRefresh: _fetchRecommendedProperties,
-      child: _buildPropertiesList(filteredProperties),
-    );
-  }
-
-  Widget _buildPropertiesList(List<Property> properties) {
-    return GridView.builder(
-      padding: kPaddingH16,
-      itemCount: properties.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
-        childAspectRatio: 0.8,
-      ),
-      itemBuilder: (context, index) {
-        final property = properties[index];
-        return GestureDetector(
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => PropertyDetailsScreen(property: property),
-              ),
-            );
-          },
-          child: PropertySummaryCard(
-            property: property,
-            onRemove: (_) {},
-          ),
-        );
-      },
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:cribs_arena/screens/auth/signup_screen.dart';
 import 'package:flutter/services.dart';
@@ -201,7 +202,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       appBar: PrimaryAppBar(
         title: const Text('Verify Email'),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(FeatherIcons.arrowLeft),
           onPressed: () {
             Navigator.pushAndRemoveUntil(
               context,

@@ -2,9 +2,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'core/config/app_config.dart';
+import 'core/constants/app_colors.dart';
 
-const kPrimaryColor = Color(0xFF006BC2);
-const kPrimaryColorDark = Color(0xFF026DE3);
+const kPrimaryColor = AppColors.primary;
+const kPrimaryColorDark = AppColors.primaryDark;
 const kBlueAccent = Colors.blueAccent;
 const kAmber = Colors.amber;
 const kOrange = Colors.orange;
@@ -16,44 +18,27 @@ const kBlue = Colors.blue;
 const kCyan = Colors.cyan;
 const kDarkBlue = Color(0xFF1976D2);
 
-const kWhite = Colors.white;
+const kWhite = AppColors.surface;
 const kBlack = Colors.black;
 const kBlack54 = Colors.black54;
 const kBlack87 = Colors.black87;
 const kGrey = Colors.grey;
-const kGrey100 = Color(0xFFF5F5F5);
+const kGrey100 = AppColors.background;
 const kGrey200 = Color(0xFFEEEEEE);
-const kGrey300 = Color(0xFFE0E0E0);
-const kGrey400 = Color(0xFFBDBDBD);
-const kGrey500 = Color(0xFF9E9E9E);
-const kGrey600 = Color(0xFF757575);
+const kGrey300 = AppColors.border;
+const kGrey400 = AppColors.borderMedium;
+const kGrey500 = AppColors.textMuted;
+const kGrey600 = AppColors.textSecondary;
 const kGrey700 = Color(0xFF616161);
 const kGrey800 = Color(0xFF424242);
 const kGrey900 = Color.fromARGB(255, 71, 71, 71);
-const kBorderGrey = Color(0xFFE0E0E0);
+const kBorderGrey = AppColors.border;
 
-// config/constants.dart
-
-// config/constants.dart
-
-// String get _localHost {
-//   if (Platform.isAndroid) {
-//     return '10.0.2.2';
-//   }
-//   return '127.0.0.1';
-// }
-
-// String get kChatBaseUrl => 'http://$_localHost:5001';
-// String get kBaseUrl => 'http://$_localHost:8000/api';
-// String get kUserBaseUrl => 'http://$_localHost:8000/api/user';
-// String get kAgentBaseUrl => 'http://$_localHost:8000/api/agent';
-// String get kMainBaseUrl => 'http://$_localHost:8000/';
-
-const kChatBaseUrl = 'https://node-k8.cribsarena.com';
-const String kBaseUrl = 'https://api-n9.cribsarena.com/api';
-const String kUserBaseUrl = 'https://api-n9.cribsarena.com/api/user';
-const String kAgentBaseUrl = 'https://api-n9.cribsarena.com/api/agent';
-const String kMainBaseUrl = 'https://api-n9.cribsarena.com/';
+String get kChatBaseUrl => AppConfig.chatBaseUrl;
+String get kBaseUrl => AppConfig.apiBaseUrl;
+String get kUserBaseUrl => AppConfig.userApiBaseUrl;
+String get kAgentBaseUrl => AppConfig.agentApiBaseUrl;
+String get kMainBaseUrl => AppConfig.mainBaseUrl;
 
 // --- API Keys & Secrets (Public Keys are fine, true secrets should be in backend/environment variables) ---
 const String nairaSymbol = '\u{20A6}';
@@ -451,26 +436,26 @@ const kDialogTitleStyle =
     TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: kBlack);
 
 // Final (Google Fonts) TextStyles
-final kTitleStyle = GoogleFonts.roboto(
+final kTitleStyle = GoogleFonts.urbanist(
     fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: 0.5);
-final kSubtitleStyle = GoogleFonts.roboto(
+final kSubtitleStyle = GoogleFonts.urbanist(
     fontSize: 16, color: kBlack54, fontWeight: FontWeight.w500);
-final kDialogButtonTextStyle = GoogleFonts.roboto(
+final kDialogButtonTextStyle = GoogleFonts.urbanist(
     fontSize: 17, fontWeight: FontWeight.w500, color: kWhite);
-final kAuthHeaderTitleStyle = GoogleFonts.roboto(
+final kAuthHeaderTitleStyle = GoogleFonts.urbanist(
     fontSize: 16.0, fontWeight: FontWeight.w500, color: kDarkTextColor);
-final kAuthTextButtonStyle = GoogleFonts.roboto(
+final kAuthTextButtonStyle = GoogleFonts.urbanist(
     color: kPrimaryColor, fontWeight: FontWeight.w500, fontSize: 12);
 final kSocialButtonTextStyle =
-    GoogleFonts.roboto(fontSize: 16, color: kBlack87);
+    GoogleFonts.urbanist(fontSize: 16, color: kBlack87);
 final kDisclaimerTextStyle =
-    GoogleFonts.roboto(fontSize: 12, color: kBlueAccent);
+    GoogleFonts.urbanist(fontSize: 12, color: kBlueAccent);
 final kAreaSubtitleTextStyle =
-    GoogleFonts.roboto(fontSize: 14, color: kBlack54);
+    GoogleFonts.urbanist(fontSize: 14, color: kBlack54);
 final kOnboardingDescriptionStyle =
-    GoogleFonts.roboto(fontSize: 15, color: kBlack87);
+    GoogleFonts.urbanist(fontSize: 15, color: kBlack87);
 
-final kNairaSymbolTextStyle = GoogleFonts.roboto(
+final kNairaSymbolTextStyle = GoogleFonts.urbanist(
     fontSize: kFontSize10, color: kPrimaryColor, fontWeight: FontWeight.w500);
 
 // --- DECORATIONS ---

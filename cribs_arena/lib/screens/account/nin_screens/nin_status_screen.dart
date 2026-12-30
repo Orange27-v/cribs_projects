@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
 import 'package:flutter/material.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
 import 'package:cribs_arena/services/nin_service.dart';
 import 'package:cribs_arena/screens/account/widgets/pending_status_widget.dart';
 import 'package:cribs_arena/screens/account/widgets/nin_status_widget.dart';
@@ -235,19 +236,24 @@ class _NinStatusScreenState extends State<NinStatusScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: const PrimaryAppBar(
-        title: Text('NIN VERIFICATION STATUS'),
-      ),
-      body: Padding(
-        padding: kPaddingAll16,
-        child: _isLoading || _verificationStatus == null
-            ? PendingStatusWidget(
-                message: _errorMessage ?? 'Checking NIN verification status...')
-            : NinStatusWidget(
-                responsePayload: _verificationStatus!,
-                onRetry: _handleRetry,
-              ),
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          const AppHeaderBar(title: 'NIN Verification Status'),
+          Expanded(
+            child: Padding(
+              padding: AppDimens.screenInsets,
+              child: _isLoading || _verificationStatus == null
+                  ? PendingStatusWidget(
+                      message: _errorMessage ??
+                          'Checking NIN verification status...')
+                  : NinStatusWidget(
+                      responsePayload: _verificationStatus!,
+                      onRetry: _handleRetry,
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }

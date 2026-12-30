@@ -125,7 +125,9 @@ class _SignupScreenState extends State<SignupScreen> {
     try {
       // Step 1: Get coordinates from device location
       Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
       _latitude = position.latitude;
       _longitude = position.longitude;

@@ -1,9 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
 import 'package:cribs_arena/services/notification_settings_service.dart';
 import 'package:cribs_arena/utils/snackbar_helper.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/settings_kit.dart';
+import 'package:cribs_arena/widgets/state_views.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flash/flash.dart';
+import 'package:flutter/material.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
@@ -35,14 +39,12 @@ class _NotificationSettingsScreenState
 
   Future<void> _fetchSettings() async {
     if (!mounted) return;
-
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     final result = await _notificationService.getNotificationSettings();
-
     if (!mounted) return;
 
     if (result.isSuccess) {
@@ -55,139 +57,119 @@ class _NotificationSettingsScreenState
         _errorMessage = result.error?.message ?? 'Failed to load settings.';
         _isLoading = false;
       });
-      SnackbarHelper.showError(context, _errorMessage!,
-          position: FlashPosition.bottom);
+      SnackbarHelper.showError(
+        context,
+        _errorMessage!,
+        position: FlashPosition.bottom,
+      );
     }
   }
 
   Future<void> _toggleSetting(String key, bool value) async {
     if (!mounted) return;
-
-    setState(() {
-      _settings[key] = value; // Optimistic update
-    });
+    setState(() => _settings[key] = value);
 
     final result =
         await _notificationService.updateNotificationSetting(key, value);
-
     if (!mounted) return;
 
     if (result.isError) {
-      // Revert optimistic update on error
       setState(() {
         _settings[key] = !value;
         _errorMessage = result.error?.message ?? 'Failed to update setting.';
       });
-      SnackbarHelper.showError(context, _errorMessage!,
-          position: FlashPosition.bottom);
-    } else {
-      SnackbarHelper.showInfo(context, 'Setting updated successfully!',
-          position: FlashPosition.bottom);
+      SnackbarHelper.showError(
+        context,
+        _errorMessage!,
+        position: FlashPosition.bottom,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: const PrimaryAppBar(
-        title: Text('Notification Settings'),
-      ),
-      body: _isLoading
-          ? const Center(child: CustomLoadingIndicator())
-          : _errorMessage != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(_errorMessage!),
-                      const SizedBox(height: 16),
-                      PrimaryButton(
-                        text: 'Retry',
-                        onPressed: _fetchSettings,
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          const AppHeaderBar(title: 'Notification Settings'),
+          Expanded(
+            child: _isLoading
+                ? const LoadingIndicatorView(message: 'Loading preferences...')
+                : _errorMessage != null && _settings.isEmpty
+                    ? ErrorStateView(
+                        message: _errorMessage!,
+                        onRetry: _fetchSettings,
+                      )
+                    : ListView(
+                        padding: AppDimens.screenInsets,
+                        children: [
+                          SettingsGroup(
+                            label: 'Messages & General',
+                            children: [
+                              SettingsSwitchRow(
+                                icon: FeatherIcons.bell,
+                                title: 'Push Notifications',
+                                description:
+                                    'Receive general push alerts on this device',
+                                value:
+                                    _settings['push_notifications_enabled'] ??
+                                        false,
+                                onChanged: (v) => _toggleSetting(
+                                    'push_notifications_enabled', v),
+                              ),
+                              SettingsSwitchRow(
+                                icon: FeatherIcons.messageCircle,
+                                title: 'New Messages',
+                                description:
+                                    'Alerts when an agent replies in chat',
+                                value:
+                                    _settings['new_messages_enabled'] ?? false,
+                                onChanged: (v) =>
+                                    _toggleSetting('new_messages_enabled', v),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 18),
+                          SettingsGroup(
+                            label: 'Listings & Updates',
+                            children: [
+                              SettingsSwitchRow(
+                                icon: FeatherIcons.home,
+                                title: 'New Listings',
+                                description:
+                                    'Properties matching your discovery area',
+                                value:
+                                    _settings['new_listings_enabled'] ?? false,
+                                onChanged: (v) =>
+                                    _toggleSetting('new_listings_enabled', v),
+                              ),
+                              SettingsSwitchRow(
+                                icon: FeatherIcons.trendingDown,
+                                title: 'Price Changes',
+                                description:
+                                    'Price updates on bookmarked properties',
+                                value:
+                                    _settings['price_changes_enabled'] ?? false,
+                                onChanged: (v) =>
+                                    _toggleSetting('price_changes_enabled', v),
+                              ),
+                              SettingsSwitchRow(
+                                icon: FeatherIcons.info,
+                                title: 'App Updates & Announcements',
+                                description:
+                                    'Important feature releases and safety notices',
+                                value:
+                                    _settings['app_updates_enabled'] ?? false,
+                                onChanged: (v) =>
+                                    _toggleSetting('app_updates_enabled', v),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.all(16.0),
-                  children: [
-                    _buildNotificationSwitch(
-                      title: 'Push Notifications',
-                      description: 'Receive general push notifications.',
-                      settingKey: 'push_notifications_enabled',
-                    ),
-                    _buildNotificationSwitch(
-                      title: 'New Messages',
-                      description: 'Get notified about new chat messages.',
-                      settingKey: 'new_messages_enabled',
-                    ),
-                    _buildNotificationSwitch(
-                      title: 'New Listings',
-                      description:
-                          'Alerts for new properties matching your preferences.',
-                      settingKey: 'new_listings_enabled',
-                    ),
-                    _buildNotificationSwitch(
-                      title: 'Price Changes',
-                      description:
-                          'Updates on price changes for saved properties.',
-                      settingKey: 'price_changes_enabled',
-                    ),
-                    _buildNotificationSwitch(
-                      title: 'App Updates & News',
-                      description:
-                          'Receive important announcements and app news.',
-                      settingKey: 'app_updates_enabled',
-                    ),
-                  ],
-                ),
-    );
-  }
-
-  Widget _buildNotificationSwitch({
-    required String title,
-    required String description,
-    required String settingKey,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12.0),
-      child: CardContainer(
-        padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 16.0),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: kFontSize16,
-                      fontWeight: FontWeight.w500,
-                      color: kBlack87,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    description,
-                    style: const TextStyle(
-                      fontSize: kFontSize12,
-                      color: kGrey600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Switch(
-              value: _settings[settingKey] ?? false,
-              onChanged: (bool value) {
-                _toggleSetting(settingKey, value);
-              },
-              activeThumbColor: kPrimaryColor,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

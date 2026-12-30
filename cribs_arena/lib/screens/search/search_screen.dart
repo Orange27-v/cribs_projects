@@ -1,16 +1,24 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_arena/constants.dart';
+
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
 import 'package:cribs_arena/models/property.dart';
-import 'package:cribs_arena/services/property_service.dart';
 import 'package:cribs_arena/screens/property/widgets/property_summary_card.dart';
 import 'package:cribs_arena/screens/property/widgets/property_summary_card_skeleton.dart';
 import 'package:cribs_arena/screens/search/filter_bottom_sheet.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
+import 'package:cribs_arena/services/property_service.dart';
+import 'package:cribs_arena/utils/error_handler.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/state_views.dart';
+import 'package:cribs_arena/widgets/status_badge.dart';
+import 'package:flutter/material.dart';
 
+/// Server-paginated property search & filter screen.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  final Map<String, dynamic>? initialFilters;
+
+  const SearchScreen({super.key, this.initialFilters});
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -19,20 +27,33 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  final ScrollController _scrollController = ScrollController();
   final PropertyService _propertyService = PropertyService();
 
   List<Property> _searchResults = [];
   bool _isSearching = false;
+  bool _isLoadingMore = false;
   bool _hasSearched = false;
+  String? _error;
+
+  int _currentPage = 1;
+  int _lastPage = 1;
+  int _totalResults = 0;
+
   Timer? _debounceTimer;
   Map<String, dynamic>? _activeFilters;
 
   @override
   void initState() {
     super.initState();
-    // Auto-focus on search bar when screen opens
+    _activeFilters = widget.initialFilters;
+    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _searchFocusNode.requestFocus();
+      if (_activeFilters != null) {
+        _performSearch(page: 1);
+      } else {
+        _searchFocusNode.requestFocus();
+      }
     });
   }
 
@@ -40,327 +61,350 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     _searchController.dispose();
     _searchFocusNode.dispose();
+    _scrollController.dispose();
     _debounceTimer?.cancel();
     _propertyService.dispose();
     super.dispose();
   }
 
-  void _onSearchChanged(String query) {
-    // Cancel previous timer
-    _debounceTimer?.cancel();
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 280 &&
+        !_isSearching &&
+        !_isLoadingMore &&
+        _currentPage < _lastPage) {
+      _performSearch(page: _currentPage + 1);
+    }
+  }
 
-    if (query.trim().isEmpty) {
+  void _onSearchChanged(String query) {
+    _debounceTimer?.cancel();
+    setState(() {}); // Refresh clear button visibility
+
+    if (query.trim().isEmpty && _activeFilters == null) {
       setState(() {
         _searchResults = [];
         _hasSearched = false;
         _isSearching = false;
+        _error = null;
       });
       return;
     }
 
-    // Show loading state immediately
-    setState(() {
-      _isSearching = true;
-    });
-
-    // Debounce search by 500ms
-    _debounceTimer = Timer(const Duration(milliseconds: 500), () {
-      _performSearch(query);
+    setState(() => _isSearching = true);
+    _debounceTimer = Timer(const Duration(milliseconds: 450), () {
+      _performSearch(page: 1);
     });
   }
 
-  Future<void> _performSearch(String query) async {
-    if (!mounted) return;
+  ({double? min, double? max}) _parsePriceRange(String? range) {
+    switch (range) {
+      case 'Under 50M':
+        return (min: null, max: 50000000);
+      case '50M - 500M':
+        return (min: 50000000, max: 500000000);
+      case '500M - 5B':
+        return (min: 500000000, max: 5000000000);
+      case '5B+':
+        return (min: 5000000000, max: null);
+      case 'Under 50K/month':
+        return (min: null, max: 50000);
+      case '50K - 250K/month':
+        return (min: 50000, max: 250000);
+      case '250K - 750K/month':
+        return (min: 250000, max: 750000);
+      case '750K+/month':
+        return (min: 750000, max: null);
+      default:
+        return (min: null, max: null);
+    }
+  }
 
+  Future<void> _performSearch({required int page}) async {
+    if (!mounted) return;
+    final query = _searchController.text.trim();
+    if (query.isEmpty && _activeFilters == null) return;
+
+    final isFirstPage = page == 1;
     setState(() {
-      _isSearching = true;
-      _hasSearched = true;
+      if (isFirstPage) {
+        _isSearching = true;
+        _hasSearched = true;
+        _error = null;
+      } else {
+        _isLoadingMore = true;
+      }
     });
 
     try {
-      // Fetch all properties and filter locally
-      final response = await _propertyService.getAllProperties(page: 1);
-      final allProperties = response.data;
+      final priceBounds =
+          _parsePriceRange(_activeFilters?['priceRange'] as String?);
+      final response = await _propertyService.getAllProperties(
+        page: page,
+        perPage: 20,
+        search: query,
+        listingType: _activeFilters?['transactionType'] as String?,
+        propertyType: _activeFilters?['propertyType'] as String?,
+        minBeds: _activeFilters?['bedroomMin'] as int?,
+        minBaths: _activeFilters?['bathroomMin'] as int?,
+        minPrice: priceBounds.min,
+        maxPrice: priceBounds.max,
+      );
 
-      // Filter properties based on search query
-      var filteredProperties = allProperties.where((property) {
-        final searchLower = query.toLowerCase();
-        return property.title.toLowerCase().contains(searchLower) ||
-            property.location.toLowerCase().contains(searchLower) ||
-            property.type.toLowerCase().contains(searchLower) ||
-            property.description.toLowerCase().contains(searchLower);
+      // Apply optional upper bedroom/bathroom bounds if filter specifies them
+      final maxBeds = _activeFilters?['bedroomMax'] as int?;
+      final maxBaths = _activeFilters?['bathroomMax'] as int?;
+      final pageItems = response.data.where((p) {
+        if (maxBeds != null && maxBeds < 10 && p.beds > maxBeds) return false;
+        if (maxBaths != null && maxBaths < 10 && p.baths > maxBaths) {
+          return false;
+        }
+        return true;
       }).toList();
 
-      // Apply active filters if any
-      if (_activeFilters != null) {
-        filteredProperties = _applyFilters(filteredProperties);
-      }
-
-      if (mounted) {
-        setState(() {
-          _searchResults = filteredProperties;
-          _isSearching = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _currentPage = response.currentPage;
+        _lastPage = response.lastPage;
+        _totalResults = response.total;
+        _searchResults =
+            isFirstPage ? pageItems : [..._searchResults, ...pageItems];
+        _isSearching = false;
+        _isLoadingMore = false;
+      });
     } catch (e) {
-      debugPrint('Search error: $e');
-      if (mounted) {
-        setState(() {
-          _searchResults = [];
-          _isSearching = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _error = ErrorHandler.getErrorMessage(e);
+        _isSearching = false;
+        _isLoadingMore = false;
+      });
     }
   }
 
-  List<Property> _applyFilters(List<Property> properties) {
-    if (_activeFilters == null) return properties;
+  Future<void> _openFilters() async {
+    final filters = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const FilterBottomSheet(),
+    );
 
-    return properties.where((property) {
-      // Filter by listing type (For Sale / For Rent)
-      if (_activeFilters!['transactionType'] != null) {
-        if (property.listingType != _activeFilters!['transactionType']) {
-          return false;
-        }
-      }
-
-      // Filter by property type
-      if (_activeFilters!['propertyType'] != null) {
-        if (property.type != _activeFilters!['propertyType']) {
-          return false;
-        }
-      }
-
-      // Filter by bedrooms
-      final bedroomMin = _activeFilters!['bedroomMin'] as int?;
-      final bedroomMax = _activeFilters!['bedroomMax'] as int?;
-      if (bedroomMin != null && property.beds < bedroomMin) {
-        return false;
-      }
-      if (bedroomMax != null && property.beds > bedroomMax) {
-        return false;
-      }
-
-      // Filter by bathrooms
-      final bathroomMin = _activeFilters!['bathroomMin'] as int?;
-      final bathroomMax = _activeFilters!['bathroomMax'] as int?;
-      if (bathroomMin != null && property.baths < bathroomMin) {
-        return false;
-      }
-      if (bathroomMax != null && property.baths > bathroomMax) {
-        return false;
-      }
-
-      // Filter by price range (simplified - you can enhance this)
-      final priceRange = _activeFilters!['priceRange'] as String?;
-      if (priceRange != null && priceRange != 'Negotiable') {
-        if (!_isPriceInRange(
-            property.price, priceRange, property.listingType)) {
-          return false;
-        }
-      }
-
-      return true;
-    }).toList();
+    if (filters != null) {
+      setState(() => _activeFilters = filters);
+      await _performSearch(page: 1);
+    }
   }
 
-  bool _isPriceInRange(double price, String range, String listingType) {
-    if (listingType == 'For Sale') {
-      // Buying price ranges in Naira
-      if (range == 'Under 50M') return price < 50000000;
-      if (range == '50M - 500M') return price >= 50000000 && price <= 500000000;
-      if (range == '500M - 5B') return price > 500000000 && price <= 5000000000;
-      if (range == '5B+') return price > 5000000000;
+  void _clearFilters() {
+    setState(() => _activeFilters = null);
+    if (_searchController.text.trim().isNotEmpty) {
+      _performSearch(page: 1);
     } else {
-      // Renting price ranges (per month)
-      if (range == 'Under 50K/month') return price < 50000;
-      if (range == '50K - 250K/month') return price >= 50000 && price <= 250000;
-      if (range == '250K - 750K/month') {
-        return price > 250000 && price <= 750000;
-      }
-      if (range == '750K+/month') return price > 750000;
+      setState(() {
+        _searchResults = [];
+        _hasSearched = false;
+      });
     }
-    return true;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: AppBar(
-        backgroundColor: kWhite,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: kDarkTextColor),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          'Search Properties',
-          style: GoogleFonts.roboto(
-            fontSize: kFontSize18,
-            fontWeight: FontWeight.bold,
-            color: kDarkTextColor,
-          ),
-        ),
-      ),
+      backgroundColor: AppColors.background,
+      appBar: const AppHeaderBar(title: 'Search Properties'),
       body: Column(
         children: [
-          // Search Bar
           Container(
-            color: kWhite,
-            padding: const EdgeInsets.all(kSizedBoxH16),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 15.0,
-                vertical: 3.0,
-              ),
-              decoration: BoxDecoration(
-                color: kGrey.withValues(alpha: 0.1),
-                borderRadius: kRadius30,
-                border: Border.all(
-                  color: kGrey.withValues(alpha: 0.1),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.search,
-                    color: kPrimaryColor,
-                    size: 20,
+            color: AppColors.surface,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  height: 46,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppDimens.radius),
+                    border: Border.all(
+                      color: AppColors.border,
+                      width: AppDimens.borderWidth,
+                    ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      focusNode: _searchFocusNode,
-                      onChanged: _onSearchChanged,
-                      decoration: InputDecoration(
-                        hintText: 'Search by name, location, or type',
-                        hintStyle: GoogleFonts.roboto(
-                          color: kGrey,
-                          fontSize: 14,
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.search_rounded,
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchController,
+                          focusNode: _searchFocusNode,
+                          onChanged: _onSearchChanged,
+                          onSubmitted: (_) => _performSearch(page: 1),
+                          style: AppTextStyles.bodyLarge,
+                          decoration: InputDecoration(
+                            hintText: 'Search by title, area, or type',
+                            hintStyle: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.textMuted,
+                            ),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            filled: false,
+                            contentPadding: EdgeInsets.zero,
+                          ),
                         ),
-                        border: InputBorder.none,
                       ),
-                    ),
+                      if (_searchController.text.isNotEmpty)
+                        IconButton(
+                          icon: const Icon(
+                            Icons.clear_rounded,
+                            color: AppColors.textMuted,
+                            size: 18,
+                          ),
+                          onPressed: () {
+                            _searchController.clear();
+                            _onSearchChanged('');
+                          },
+                        ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: _openFilters,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: _activeFilters != null
+                              ? BoxDecoration(
+                                  color: AppColors.primaryLight,
+                                  borderRadius: BorderRadius.circular(8),
+                                )
+                              : null,
+                          child: const Icon(
+                            Icons.tune_rounded,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  if (_searchController.text.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(
-                        Icons.clear,
-                        color: kGrey,
-                        size: 20,
-                      ),
-                      onPressed: () {
-                        _searchController.clear();
-                        _onSearchChanged('');
-                      },
-                    ),
-                  // Filter Icon
-                  GestureDetector(
-                    onTap: () async {
-                      final filters =
-                          await showModalBottomSheet<Map<String, dynamic>>(
-                        context: context,
-                        isScrollControlled: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (context) => const FilterBottomSheet(),
-                      );
-
-                      if (filters != null) {
-                        setState(() {
-                          _activeFilters = filters;
-                        });
-                        // Re-run search with filters
-                        if (_searchController.text.isNotEmpty) {
-                          _performSearch(_searchController.text);
-                        }
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: _activeFilters != null
-                          ? BoxDecoration(
-                              color: kPrimaryColor.withValues(alpha: 0.1),
-                              borderRadius: kRadius8,
-                            )
-                          : null,
-                      child: Icon(
-                        Icons.tune,
-                        color: _activeFilters != null
-                            ? kPrimaryColor
-                            : kPrimaryColor,
-                        size: 20,
-                      ),
-                    ),
+                ),
+                if (_activeFilters != null || _hasSearched) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (_hasSearched && !_isSearching && _error == null)
+                        StatusBadge(
+                          text: '$_totalResults found',
+                          color: AppColors.primaryDark,
+                          backgroundColor: AppColors.primaryLight,
+                        ),
+                      if (_activeFilters != null) ...[
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          onTap: _clearFilters,
+                          child: const StatusBadge(
+                            text: 'Filters active • Clear',
+                            color: AppColors.danger,
+                            backgroundColor: AppColors.dangerLight,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
-              ),
+              ],
             ),
           ),
-
-          // Search Results
-          Expanded(
-            child: _buildSearchResults(),
-          ),
+          const Divider(height: 0.5, thickness: 0.5),
+          Expanded(child: _buildSearchResults()),
         ],
       ),
     );
   }
 
   Widget _buildSearchResults() {
-    // Show skeleton while searching
     if (_isSearching) {
-      return GridView.builder(
-        padding: const EdgeInsets.all(kSizedBoxH16),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          childAspectRatio: 0.75,
-          crossAxisSpacing: kSizedBoxW12,
-          mainAxisSpacing: kSizedBoxH12,
+      return LayoutBuilder(
+        builder: (context, constraints) => GridView.builder(
+          padding: AppDimens.adaptiveScreenInsets(context),
+          gridDelegate: AppDimens.responsiveGridForWidth(
+            context,
+            constraints.maxWidth - (AppDimens.horizontalPadding(context) * 2),
+            minTileWidth: 170,
+            baseAspectRatio: 0.74,
+          ),
+          itemCount: 6,
+          itemBuilder: (_, __) => const PropertySummaryCardSkeleton(),
         ),
-        itemCount: 6,
-        itemBuilder: (context, index) {
-          return const PropertySummaryCardSkeleton();
-        },
       );
     }
 
-    // Show initial state (before any search)
+    if (_error != null) {
+      return ErrorStateView(
+        message: _error!,
+        onRetry: () => _performSearch(page: 1),
+      );
+    }
+
     if (!_hasSearched) {
-      return const EmptyStateWidget(
-        icon: Icons.search,
-        message:
-            'Search for properties\nEnter a location, property name, or type',
+      return const EmptyStateView(
+        icon: Icons.search_rounded,
+        title: 'Search properties',
+        subtitle: 'Enter a neighborhood, property title, or apply filters',
       );
     }
 
-    // Show "No results found" if search completed but no results
     if (_searchResults.isEmpty) {
-      return const EmptyStateWidget(
-        icon: Icons.search_off,
-        message: 'No properties found\nTry searching with different keywords',
+      return EmptyStateView(
+        icon: Icons.search_off_rounded,
+        title: 'No matching properties',
+        subtitle: 'Try adjusting your keywords or clearing active filters',
+        actionLabel: _activeFilters != null ? 'Clear Filters' : null,
+        onAction: _activeFilters != null ? _clearFilters : null,
       );
     }
 
-    // Show search results in a grid
-    return GridView.builder(
-      padding: const EdgeInsets.all(kSizedBoxH16),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        childAspectRatio: 0.75,
-        crossAxisSpacing: kSizedBoxW12,
-        mainAxisSpacing: kSizedBoxH12,
+    return LayoutBuilder(
+      builder: (context, constraints) => CustomScrollView(
+        controller: _scrollController,
+        slivers: [
+          SliverPadding(
+            padding: AppDimens.adaptiveScreenInsets(context),
+            sliver: SliverGrid(
+              gridDelegate: AppDimens.responsiveGridForWidth(
+                context,
+                constraints.maxWidth -
+                    (AppDimens.horizontalPadding(context) * 2),
+                minTileWidth: 170,
+                baseAspectRatio: 0.74,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final property = _searchResults[index];
+                  return PropertySummaryCard(
+                    property: property,
+                    onRemove: (_) {},
+                  );
+                },
+                childCount: _searchResults.length,
+              ),
+            ),
+          ),
+          if (_isLoadingMore)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: LoadingIndicatorView(),
+              ),
+            ),
+        ],
       ),
-      itemCount: _searchResults.length,
-      itemBuilder: (context, index) {
-        final property = _searchResults[index];
-        return PropertySummaryCard(
-          property: property,
-          onRemove: (_) {},
-        );
-      },
     );
   }
 }

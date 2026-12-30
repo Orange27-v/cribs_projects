@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
-import '../../constants.dart'; // Adjust path as necessary for constants.dart
-import '../../widgets/widgets.dart'; // Import the common widgets file (assuming PrimaryButton is here)
 
-// Note: flutter_svg is not used directly in this particular file's build method,
-// so its import can be removed if not needed elsewhere in this file.
-// import 'package:flutter_svg/flutter_svg.dart';
+import '../../constants.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_dimens.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../widgets/segmented_pill_bar.dart';
+import '../../widgets/widgets.dart';
 
-// Define an enum for transaction types for better readability and type safety
 enum TransactionType { buying, renting }
 
+/// Clean Sendalli-style filter bottom sheet preserving exact filter payload keys.
 class FilterBottomSheet extends StatefulWidget {
   const FilterBottomSheet({super.key});
 
@@ -17,286 +18,224 @@ class FilterBottomSheet extends StatefulWidget {
 }
 
 class _FilterBottomSheetState extends State<FilterBottomSheet> {
-  // State to manage the selected transaction type (Buying/Renting)
-  // Defaulting to Renting as it's more common.
   TransactionType _selectedTransactionType = TransactionType.renting;
+  String? _selectedPropertyType;
+  String? _selectedPriceRange;
+  RangeValues _bedroomCount = const RangeValues(0, 10);
+  RangeValues _bathroomCount = const RangeValues(0, 10);
+  String? _selectedFurnishingStatus;
 
-  // --- Property Type Chips ---
-  String? _selectedPropertyType; // Nullable string for selected property type
-
-  // Separate lists for buying and renting property types
-  final List<String> _buyingPropertyTypes = [
+  static const List<String> _buyingPropertyTypes = [
     'Apartment',
     'House',
-    'Land', // Land is typically for buying
-    'Commercial Space'
+    'Land',
+    'Commercial Space',
   ];
-  final List<String> _rentingPropertyTypes = [
+
+  static const List<String> _rentingPropertyTypes = [
     'Apartment',
     'House',
-    'Studio', // Studio is more common for renting
-    'Commercial Space'
+    'Studio',
+    'Commercial Space',
   ];
 
-  // --- Price Range Chips ---
-  String? _selectedPriceRange; // Nullable string for selected price range
-
-  // Updated lists for buying and renting price ranges as per new requirements
-  final List<String> _buyingPriceRanges = [
+  static const List<String> _buyingPriceRanges = [
     'Under 50M',
     '50M - 500M',
     '500M - 5B',
     '5B+',
-    'Negotiable' // Changed from 'Flexible'
+    'Negotiable',
   ];
 
-  final List<String> _rentingPriceRanges = [
-    'Under 50K/month', // For very basic or smaller units
-    '50K - 250K/month', // Mid-range apartments/houses
-    '250K - 750K/month', // Higher-end apartments/houses
-    '750K+/month', // Premium or very large residential, or smaller commercial
-    'Negotiable'
+  static const List<String> _rentingPriceRanges = [
+    'Under 50K/month',
+    '50K - 250K/month',
+    '250K - 750K/month',
+    '750K+/month',
+    'Negotiable',
   ];
 
-  // --- Bedroom/Bathroom Sliders ---
-  RangeValues _bedroomCount = const RangeValues(0, 10);
-  RangeValues _bathroomCount = const RangeValues(0, 10);
-
-  // --- Renting-Specific: Furnishing Status Chips ---
-  String?
-      _selectedFurnishingStatus; // Nullable string for selected furnishing status
-  final List<String> _furnishingOptions = [
+  static const List<String> _furnishingOptions = [
     'Unfurnished',
     'Semi-furnished',
-    'Fully-furnished'
+    'Fully-furnished',
   ];
 
-  // Helper to reset selections when transaction type changes
   void _resetFilters() {
     setState(() {
       _selectedPropertyType = null;
       _selectedPriceRange = null;
-      _selectedFurnishingStatus = null; // Reset furnishing status too
-      _bedroomCount = const RangeValues(0, 10); // Reset sliders to default
+      _selectedFurnishingStatus = null;
+      _bedroomCount = const RangeValues(0, 10);
       _bathroomCount = const RangeValues(0, 10);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    // Determine which property types and price ranges to display
-    final List<String> currentPropertyTypes =
-        _selectedTransactionType == TransactionType.buying
-            ? _buyingPropertyTypes
-            : _rentingPropertyTypes;
-
-    final List<String> currentPriceRanges =
-        _selectedTransactionType == TransactionType.buying
-            ? _buyingPriceRanges
-            : _rentingPriceRanges;
+    final propertyTypes = _selectedTransactionType == TransactionType.buying
+        ? _buyingPropertyTypes
+        : _rentingPropertyTypes;
+    final priceRanges = _selectedTransactionType == TransactionType.buying
+        ? _buyingPriceRanges
+        : _rentingPriceRanges;
 
     return Container(
       width: double.infinity,
       constraints: BoxConstraints(
-        minHeight: MediaQuery.of(context).size.height * kMinHeight07,
-        maxHeight: MediaQuery.of(context).size.height * kMaxHeight09,
+        minHeight: MediaQuery.of(context).size.height * 0.65,
+        maxHeight: MediaQuery.of(context).size.height * 0.9,
       ),
-      padding: kPaddingH24V16.copyWith(
-        bottom: MediaQuery.of(context).padding.bottom + kPaddingH24V16.bottom,
+      padding: EdgeInsets.fromLTRB(
+        AppDimens.screenPaddingH,
+        12,
+        AppDimens.screenPaddingH,
+        MediaQuery.of(context).padding.bottom + 16,
       ),
       decoration: const BoxDecoration(
-        color: kWhite,
-        borderRadius: kRadius20Top,
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Close button at the top right, inside the sheet
-          Align(
-            alignment: Alignment.topRight,
-            child: IconButton(
-              icon: const Icon(Icons.close, color: kBlack),
-              onPressed: () => Navigator.pop(context),
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.borderMedium,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
-          const SizedBox(height: kSizedBoxH8),
-
-          // Scrollable content
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Text('Filters', style: AppTextStyles.h2),
+              const Spacer(),
+              TextButton(
+                onPressed: _resetFilters,
+                child: Text(
+                  'Reset',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded,
+                    color: AppColors.textPrimary),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          const Divider(height: 0.5, thickness: 0.5),
+          const SizedBox(height: 14),
           Expanded(
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Buying / Renting Toggle Tabs
-                  _buildTransactionTypeToggle(),
-                  const SizedBox(height: kSizedBoxH24),
-
-                  // --- Property Section with Chips (Dynamic based on transaction type) ---
-                  Text(
-                    kPropertyText,
-                    style: kDialogTitleStyle.copyWith(
-                        fontSize: kFontSize18, fontWeight: FontWeight.w500),
+                  SegmentedPillBar(
+                    items: const [
+                      SegmentTabItem(
+                        label: kRentingText,
+                        icon: Icons.vpn_key_outlined,
+                      ),
+                      SegmentTabItem(
+                        label: kBuyingText,
+                        icon: Icons.home_work_outlined,
+                      ),
+                    ],
+                    selectedIndex:
+                        _selectedTransactionType == TransactionType.renting
+                            ? 0
+                            : 1,
+                    onChanged: (i) {
+                      setState(() {
+                        _selectedTransactionType = i == 0
+                            ? TransactionType.renting
+                            : TransactionType.buying;
+                        _resetFilters();
+                      });
+                    },
                   ),
-                  const SizedBox(height: kSizedBoxH16),
+                  const SizedBox(height: 20),
+                  Text(kPropertyText, style: AppTextStyles.h3),
+                  const SizedBox(height: 10),
                   Wrap(
-                    spacing: kSizedBoxW8,
-                    runSpacing: kSizedBoxH8,
-                    children: currentPropertyTypes.map((type) {
-                      final isSelected = _selectedPropertyType == type;
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: propertyTypes.map((type) {
                       return FilterChipWidget(
                         label: type,
-                        isSelected: isSelected,
-                        onSelected: (selected) {
-                          setState(() {
-                            _selectedPropertyType = selected ? type : null;
-                          });
-                        },
+                        isSelected: _selectedPropertyType == type,
+                        onSelected: (selected) => setState(
+                          () => _selectedPropertyType = selected ? type : null,
+                        ),
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: kSizedBoxH24),
-
-                  // --- Price Range Section with Chips (Dynamic based on transaction type) ---
-                  Text(
-                    kPriceRangeText,
-                    style: kDialogTitleStyle.copyWith(
-                        fontSize: kFontSize18, fontWeight: FontWeight.w500),
-                  ),
-                  const SizedBox(height: kSizedBoxH16),
+                  const SizedBox(height: 20),
+                  Text(kPriceRangeText, style: AppTextStyles.h3),
+                  const SizedBox(height: 10),
                   Wrap(
-                    spacing: kSizedBoxW8,
-                    runSpacing: kSizedBoxH8,
-                    children: currentPriceRanges.map((range) {
-                      final isSelected = _selectedPriceRange == range;
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: priceRanges.map((range) {
                       return FilterChipWidget(
                         label: range,
-                        isSelected: isSelected,
-                        onSelected: (selected) {
-                          setState(() {
-                            _selectedPriceRange = selected ? range : null;
-                          });
-                        },
+                        isSelected: _selectedPriceRange == range,
+                        onSelected: (selected) => setState(
+                          () => _selectedPriceRange = selected ? range : null,
+                        ),
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: kSizedBoxH24),
-
-                  // --- Bedroom Count Slider ---
-                  Text(
-                    kBedroomCountText,
-                    style: kDialogTitleStyle.copyWith(
-                        fontSize: kFontSize18, fontWeight: FontWeight.w500),
-                  ),
-                  RangeSlider(
+                  const SizedBox(height: 20),
+                  _RangeFilterSlider(
+                    title: kBedroomCountText,
                     values: _bedroomCount,
-                    min: 0,
-                    max: kMaxSliderValue,
-                    divisions: kMaxSliderValue.toInt(),
-                    labels: RangeLabels(
-                      _bedroomCount.start.round().toString(),
-                      _bedroomCount.end.round() == kMaxSliderValue
-                          ? '${kMaxSliderValue.toInt()}+'
-                          : _bedroomCount.end.round().toString(),
-                    ),
-                    activeColor: kPrimaryColor,
-                    inactiveColor: kGrey100,
-                    onChanged: (RangeValues values) {
-                      setState(() {
-                        _bedroomCount = values;
-                      });
-                    },
+                    onChanged: (v) => setState(() => _bedroomCount = v),
                   ),
-                  const Padding(
-                    padding: kPaddingH16,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(kZeroText, style: TextStyle(color: kBlack54)),
-                        Text(kFiveText, style: TextStyle(color: kBlack54)),
-                        Text(kTenPlusText, style: TextStyle(color: kBlack54)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: kSizedBoxH24),
-
-                  // --- Bathroom Count Slider ---
-                  Text(
-                    kBathroomCountText,
-                    style: kDialogTitleStyle.copyWith(
-                        fontSize: kFontSize18, fontWeight: FontWeight.w500),
-                  ),
-                  RangeSlider(
+                  const SizedBox(height: 16),
+                  _RangeFilterSlider(
+                    title: kBathroomCountText,
                     values: _bathroomCount,
-                    min: 0,
-                    max: kMaxSliderValue,
-                    divisions: kMaxSliderValue.toInt(),
-                    labels: RangeLabels(
-                      _bathroomCount.start.round().toString(),
-                      _bathroomCount.end.round() == kMaxSliderValue
-                          ? '${kMaxSliderValue.toInt()}+'
-                          : _bathroomCount.end.round().toString(),
-                    ),
-                    activeColor: kPrimaryColor,
-                    inactiveColor: kGrey100,
-                    onChanged: (RangeValues values) {
-                      setState(() {
-                        _bathroomCount = values;
-                      });
-                    },
+                    onChanged: (v) => setState(() => _bathroomCount = v),
                   ),
-                  const Padding(
-                    padding: kPaddingH16,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(kZeroText, style: TextStyle(color: kBlack54)),
-                        Text(kFiveText, style: TextStyle(color: kBlack54)),
-                        Text(kTenPlusText, style: TextStyle(color: kBlack54)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: kSizedBoxH32),
-
-                  // --- Renting-Specific: Furnishing Status ---
-                  // This section only appears when 'Renting' is selected
                   if (_selectedTransactionType == TransactionType.renting) ...[
-                    Text(
-                      kFurnishingStatusText,
-                      style: kDialogTitleStyle.copyWith(
-                          fontSize: kFontSize18, fontWeight: FontWeight.w500),
-                    ),
-                    const SizedBox(height: kSizedBoxH16),
+                    const SizedBox(height: 20),
+                    Text(kFurnishingStatusText, style: AppTextStyles.h3),
+                    const SizedBox(height: 10),
                     Wrap(
-                      spacing: kSizedBoxW8,
-                      runSpacing: kSizedBoxH8,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: _furnishingOptions.map((status) {
-                        final isSelected = _selectedFurnishingStatus == status;
                         return FilterChipWidget(
                           label: status,
-                          isSelected: isSelected,
-                          onSelected: (selected) {
-                            setState(() {
-                              _selectedFurnishingStatus =
-                                  selected ? status : null;
-                            });
-                          },
+                          isSelected: _selectedFurnishingStatus == status,
+                          onSelected: (selected) => setState(
+                            () => _selectedFurnishingStatus =
+                                selected ? status : null,
+                          ),
                         );
                       }).toList(),
                     ),
-                    const SizedBox(height: kSizedBoxH32),
                   ],
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
           ),
-
-          // Apply Search Button - Fixed at bottom
+          const SizedBox(height: 10),
           PrimaryButton(
-            text: 'Apply Search',
+            text: 'Apply Filters',
             onPressed: () {
-              // Create filter data map
-              final filterData = {
+              final filterData = <String, dynamic>{
                 'transactionType':
                     _selectedTransactionType == TransactionType.buying
                         ? 'For Sale'
@@ -313,8 +252,6 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     : _bathroomCount.end.round(),
                 'furnishingStatus': _selectedFurnishingStatus,
               };
-
-              debugPrint('🔍 Applying filters: $filterData');
               Navigator.pop(context, filterData);
             },
           ),
@@ -322,82 +259,72 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
       ),
     );
   }
+}
 
-  // --- Helper Methods ---
+class _RangeFilterSlider extends StatelessWidget {
+  final String title;
+  final RangeValues values;
+  final ValueChanged<RangeValues> onChanged;
 
-  // Helper to build the Buying/Renting toggle bar
-  Widget _buildTransactionTypeToggle() {
-    return Container(
-      height: kSizedBoxH40,
-      decoration: BoxDecoration(
-        color: kGrey100,
-        borderRadius: kRadius16,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  _selectedTransactionType = TransactionType.renting;
-                  _resetFilters(); // Reset filters when changing type
-                });
-              },
-              child: Container(
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _selectedTransactionType == TransactionType.renting
-                      ? kPrimaryColorOpacity01
-                      : Colors.transparent,
-                  borderRadius: kRadius8,
-                ),
-                child: Text(
-                  kRentingText,
-                  style: TextStyle(
-                    color: _selectedTransactionType == TransactionType.renting
-                        ? kPrimaryColor
-                        : kBlack,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+  const _RangeFilterSlider({
+    required this.title,
+    required this.values,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final maxLabel = values.end.round() == kMaxSliderValue
+        ? '${kMaxSliderValue.toInt()}+'
+        : '${values.end.round()}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(title, style: AppTextStyles.h3),
+            Text(
+              '${values.start.round()} – $maxLabel',
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w600,
               ),
             ),
+          ],
+        ),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            activeTrackColor: AppColors.primary,
+            inactiveTrackColor: AppColors.surfaceSubtle,
+            thumbColor: AppColors.primary,
+            overlayColor: AppColors.primaryLight,
           ),
-          Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  _selectedTransactionType = TransactionType.buying;
-                  _resetFilters(); // Reset filters when changing type
-                });
-              },
-              child: Container(
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _selectedTransactionType == TransactionType.buying
-                      ? kPrimaryColorOpacity01
-                      : Colors.transparent,
-                  borderRadius: kRadius8,
-                ),
-                child: Text(
-                  kBuyingText,
-                  style: TextStyle(
-                    color: _selectedTransactionType == TransactionType.buying
-                        ? kPrimaryColor
-                        : kBlack,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
+          child: RangeSlider(
+            values: values,
+            min: 0,
+            max: kMaxSliderValue,
+            divisions: kMaxSliderValue.toInt(),
+            onChanged: onChanged,
           ),
-        ],
-      ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(kZeroText, style: AppTextStyles.caption),
+              Text(kFiveText, style: AppTextStyles.caption),
+              Text(kTenPlusText, style: AppTextStyles.caption),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
 
-/// A reusable widget for the filter chips (Property Type, Price Range, Furnishing Status).
 class FilterChipWidget extends StatelessWidget {
   final String label;
   final bool isSelected;
@@ -416,20 +343,22 @@ class FilterChipWidget extends StatelessWidget {
       label: Text(label),
       selected: isSelected,
       onSelected: onSelected,
-      selectedColor: kPrimaryColor,
-      backgroundColor: kWhite,
-      labelStyle: TextStyle(
-        color: isSelected ? kWhite : kBlack,
-        fontWeight: FontWeight.w500,
+      selectedColor: AppColors.primary,
+      backgroundColor: AppColors.surface,
+      showCheckmark: false,
+      labelStyle: AppTextStyles.bodyMedium.copyWith(
+        fontSize: 12.5,
+        color: isSelected ? AppColors.textInverse : AppColors.textPrimary,
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
       ),
       side: BorderSide(
-        color: isSelected ? kPrimaryColor : kGrey400,
-        width: kSizedBoxH1,
+        color: isSelected ? AppColors.primary : AppColors.border,
+        width: AppDimens.borderWidth,
       ),
       shape: RoundedRectangleBorder(
-        borderRadius: kRadius8,
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
       ),
-      padding: kPaddingH12V8,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     );
   }
 }

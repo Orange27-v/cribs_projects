@@ -1,7 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:cribs_arena/constants.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/content_card.dart';
+import 'package:cribs_arena/widgets/settings_kit.dart';
+import 'package:cribs_arena/widgets/status_badge.dart';
 import 'package:cribs_arena/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 class LocationSettingsScreen extends StatefulWidget {
@@ -11,160 +17,135 @@ class LocationSettingsScreen extends StatefulWidget {
   State<LocationSettingsScreen> createState() => _LocationSettingsScreenState();
 }
 
-class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
+class _LocationSettingsScreenState extends State<LocationSettingsScreen>
+    with WidgetsBindingObserver {
   PermissionStatus _status = PermissionStatus.denied;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _checkPermissionStatus();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkPermissionStatus();
+    }
+  }
+
   Future<void> _checkPermissionStatus() async {
-    final status = await Permission.location.status;
-    setState(() {
-      _status = status;
-    });
+    try {
+      final status = await Permission.location.status;
+      if (mounted) setState(() => _status = status);
+    } catch (_) {
+      // Safe fallback in unit test environments.
+    }
   }
 
   String _getStatusText(PermissionStatus status) {
     switch (status) {
       case PermissionStatus.granted:
         return 'Allowed';
-      case PermissionStatus.denied:
-        return 'Not Allowed';
+      case PermissionStatus.limited:
+        return 'Limited';
       case PermissionStatus.restricted:
         return 'Restricted';
-      case PermissionStatus.limited:
-        return 'Limited Access';
       case PermissionStatus.permanentlyDenied:
-        return 'Permanently Denied';
+        return 'Blocked';
       default:
-        return 'Unknown';
-    }
-  }
-
-  IconData _getStatusIcon(PermissionStatus status) {
-    switch (status) {
-      case PermissionStatus.granted:
-        return Icons.location_on;
-      case PermissionStatus.denied:
-        return Icons.location_off;
-      case PermissionStatus.permanentlyDenied:
-        return Icons.location_disabled;
-      default:
-        return Icons.help_outline;
+        return 'Disabled';
     }
   }
 
   Color _getStatusColor(PermissionStatus status) {
     switch (status) {
       case PermissionStatus.granted:
-        return Colors.green;
-      case PermissionStatus.denied:
-        return Colors.orange;
+        return AppColors.success;
       case PermissionStatus.permanentlyDenied:
-        return Colors.red;
+        return AppColors.danger;
       default:
-        return kGrey;
+        return AppColors.warning;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final statusColor = _getStatusColor(_status);
+
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: const PrimaryAppBar(
-        title: Text('Location Settings'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildInfoCard(),
-            const SizedBox(height: 24),
-            _buildStatusCard(),
-            const Spacer(),
-            const PrimaryButton(
-              text: 'Open App Settings',
-              onPressed: openAppSettings,
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInfoCard() {
-    return Container(
-      padding: const EdgeInsets.all(16.0),
-      decoration: BoxDecoration(
-        color: kPrimaryColor.withValues(alpha: 0.05),
-        borderRadius: kRadius12,
-      ),
-      child: Row(
+      backgroundColor: AppColors.background,
+      body: Column(
         children: [
-          const Icon(Icons.info_outline, color: kPrimaryColor, size: 28),
-          const SizedBox(width: 16),
+          const AppHeaderBar(title: 'Location Settings'),
           Expanded(
-            child: Text(
-              'Cribs Arena uses your location to find nearby properties and agents, providing you with the most relevant results.',
-              style: GoogleFonts.roboto(
-                fontSize: 14,
-                color: kPrimaryColor.withValues(alpha: 0.9),
-                height: 1.5,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatusCard() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 20.0),
-      decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: kRadius12,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            offset: const Offset(0, 2),
-            blurRadius: 6,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Icon(
-            _getStatusIcon(_status),
-            color: _getStatusColor(_status),
-            size: 28,
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: ListView(
+              padding: AppDimens.screenInsets,
               children: [
-                Text(
-                  'Location Access',
-                  style: GoogleFonts.roboto(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: kBlack87,
+                ContentCard(
+                  backgroundColor: AppColors.primaryLight,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        FeatherIcons.compass,
+                        size: 20,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Cribs Arena uses your location to surface nearby agents, accurate map listings, and neighborhood recommendations.',
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: AppColors.primaryDark,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  _getStatusText(_status),
-                  style: GoogleFonts.roboto(
-                    fontSize: 14,
-                    color: _getStatusColor(_status),
-                    fontWeight: FontWeight.w500,
+                const SizedBox(height: 18),
+                SettingsGroup(
+                  label: 'Permission Status',
+                  children: [
+                    SettingsRow(
+                      icon: _status == PermissionStatus.granted
+                          ? FeatherIcons.mapPin
+                          : FeatherIcons.navigation,
+                      title: 'Device Location Access',
+                      subtitle: 'Manage system GPS permission',
+                      accent: statusColor,
+                      trailing: StatusBadge(
+                        text: _getStatusText(_status),
+                        color: statusColor,
+                      ),
+                      onTap: openAppSettings,
+                    ),
+                    SettingsRow(
+                      icon: FeatherIcons.refreshCw,
+                      title: 'Re-check Permission',
+                      subtitle: 'Refresh current permission status',
+                      onTap: _checkPermissionStatus,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                const PrimaryButton(
+                  text: 'Open System Settings',
+                  icon: Icon(
+                    FeatherIcons.externalLink,
+                    size: 16,
+                    color: AppColors.textInverse,
                   ),
+                  onPressed: openAppSettings,
                 ),
               ],
             ),

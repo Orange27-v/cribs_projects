@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/core/navigation/app_navigator.dart';
 import 'package:cribs_arena/models/property.dart';
-import 'package:cribs_arena/constants.dart';
+import 'package:cribs_arena/widgets/app_network_image.dart';
 import '../property_details_screen.dart';
 
+/// Clean editorial featured property card for agent portfolios.
 class FeaturedPropertyCard extends StatelessWidget {
   final Property property;
 
@@ -11,122 +16,109 @@ class FeaturedPropertyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Get the image URL and convert to full URL if needed
-    final String imageUrl =
-        property.images.isNotEmpty ? property.images.first : '';
-    final String fullImageUrl = imageUrl.startsWith('http')
-        ? imageUrl
-        : '$kMainBaseUrl/storage/$imageUrl';
+    final String? primaryImage =
+        property.images.isNotEmpty ? property.images.first : null;
 
     return GestureDetector(
-      onTap: () => _navigateToPropertyScreen(context),
+      onTap: () => _openDetails(context),
       child: Container(
-        width: 320,
-        margin: kPaddingOnlyRight16,
+        width: AppDimens.carouselItemWidth(
+          context,
+          fraction: 0.78,
+          minWidth: 230,
+          maxWidth: 340,
+        ),
+        margin: const EdgeInsets.only(right: 12),
         decoration: BoxDecoration(
-          borderRadius: kRadius8,
-          image: DecorationImage(
-            image: imageUrl.isNotEmpty
-                ? NetworkImage(fullImageUrl) as ImageProvider
-                : const AssetImage('assets/images/property_skeleton.jpg'),
-            fit: BoxFit.cover,
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          border: Border.all(
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
           ),
         ),
-        child: _buildOverlay(),
-      ),
-    );
-  }
-
-  Widget _buildOverlay() {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: kRadius8,
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            kBlack.withValues(alpha: 0.0),
-            kBlackOpacity06,
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AppNetworkImage(imagePath: primaryImage),
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.72),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 12,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          property.title,
+                          style: AppTextStyles.h3.copyWith(
+                            color: AppColors.textInverse,
+                            fontSize: 15,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          property.location,
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: Colors.white70,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    onPressed: () => _openDetails(context),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.textInverse,
+                      minimumSize: const Size(0, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.circular(AppDimens.radiusPill),
+                      ),
+                    ),
+                    child: const Text(
+                      'View',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          _buildCardContent(),
-        ],
-      ),
     );
   }
 
-  Widget _buildCardContent() {
-    return Container(
-      padding: kPaddingAll16,
-      decoration: const BoxDecoration(
-        color: kBlackOpacity03,
-        borderRadius: kRadius16Bottom,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          _buildPropertyInfo(),
-          _buildViewButton(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPropertyInfo() {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            property.title, // Changed from property.name to property.title
-            style: GoogleFonts.roboto(
-              color: kWhite,
-              fontSize: kFontSize18,
-              fontWeight: FontWeight.bold,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: kSizedBoxH4),
-          Text(
-            property.location,
-            style: GoogleFonts.roboto(
-              color: kWhiteOpacity08,
-              fontSize: kFontSize14,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildViewButton() {
-    return Builder(builder: (context) {
-      return ElevatedButton.icon(
-        onPressed: () => _navigateToPropertyScreen(context),
-        icon: const Icon(Icons.arrow_forward_ios, size: kIconSize16),
-        label: const Text('View'),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: kPrimaryColor,
-          foregroundColor: kWhite,
-          shape: const RoundedRectangleBorder(borderRadius: kRadius20),
-          padding: kPaddingH20V12,
-        ),
-      );
-    });
-  }
-
-  void _navigateToPropertyScreen(BuildContext context) {
-    Navigator.push(
+  void _openDetails(BuildContext context) {
+    AppNavigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => PropertyDetailsScreen(
-            property: property, isOwner: true), // Pass property object
-      ),
+      PropertyDetailsScreen(property: property, isOwner: true),
     );
   }
 }

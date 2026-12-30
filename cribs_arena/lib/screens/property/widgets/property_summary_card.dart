@@ -1,10 +1,16 @@
-import 'package:cribs_arena/screens/property/property_details_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_arena/models/property.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:heroicons/heroicons.dart';
 
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/core/navigation/app_navigator.dart';
+import 'package:cribs_arena/core/utils/formatters.dart';
+import 'package:cribs_arena/models/property.dart';
+import 'package:cribs_arena/screens/property/property_details_screen.dart';
+import 'package:cribs_arena/widgets/app_network_image.dart';
+
+/// Clean Sendalli-style property card used across Feed carousels, Search grids,
+/// Saved properties, and Listing views.
 class PropertySummaryCard extends StatelessWidget {
   final Property property;
   final Function(Property p1) onRemove;
@@ -19,190 +25,187 @@ class PropertySummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String imageUrl =
-        property.images.isNotEmpty ? property.images.first : '';
-    final String fullImageUrl = imageUrl.startsWith('http')
-        ? imageUrl
-        : '$kMainBaseUrl/storage/$imageUrl';
+    final String? primaryImage =
+        property.images.isNotEmpty ? property.images.first : null;
+    final String priceLabel = property.price > 0
+        ? AppFormatters.formatCompactNaira(property.price)
+        : 'Price on request';
 
-    return InkWell(
-      borderRadius: kRadius8,
-      onTap: () {
-        Navigator.push(
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppDimens.radius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        onTap: () => AppNavigator.push(
           context,
-          MaterialPageRoute(
-              builder: (context) => PropertyDetailsScreen(property: property)),
-        );
-      },
-      child: ClipRRect(
-        borderRadius: kRadius8,
+          PropertyDetailsScreen(property: property),
+        ),
         child: Container(
           decoration: BoxDecoration(
-            color: kGrey100Opacity05,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 8.0,
-                offset: const Offset(0, 4),
-                spreadRadius: 0.0,
-              ),
-            ],
+            borderRadius: BorderRadius.circular(AppDimens.radius),
+            border: Border.all(
+              color: AppColors.border,
+              width: AppDimens.borderWidth,
+            ),
           ),
-          child: LayoutBuilder(builder: (context, constraints) {
-            final width = constraints.maxWidth.isFinite
-                ? constraints.maxWidth
-                : MediaQuery.of(context).size.width;
-            final imageHeight = width * 0.58;
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: imageHeight,
-                  width: double.infinity,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      imageUrl.isEmpty
-                          ? Image.asset(
-                              'assets/images/property_skeleton.jpg',
-                              fit: BoxFit.cover,
-                            )
-                          : Image.network(
-                              fullImageUrl,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  Image.asset(
-                                'assets/images/property_skeleton.jpg',
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                      Positioned(
-                        top: kSizedBoxH12,
-                        left: kSizedBoxW12,
-                        child: Container(
-                          padding: kPaddingH10V5,
-                          decoration: const BoxDecoration(
-                            color: kBlackOpacity065,
-                            borderRadius: kRadius8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AspectRatio(
+                aspectRatio: 1.55,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AppNetworkImage(imagePath: primaryImage),
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius:
+                              BorderRadius.circular(AppDimens.radiusPill),
+                        ),
+                        child: Text(
+                          property.type,
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textInverse,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 10,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    if (showRemoveIcon)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: GestureDetector(
+                          onTap: () => onRemove(property),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.delete_outline_rounded,
+                              color: AppColors.textInverse,
+                              size: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      priceLabel,
+                      style: AppTextStyles.h3.copyWith(
+                        fontSize: 14,
+                        color: AppColors.primary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      property.title,
+                      style: AppTextStyles.bodyLarge.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_outlined,
+                          color: AppColors.textMuted,
+                          size: 13,
+                        ),
+                        const SizedBox(width: 3),
+                        Expanded(
                           child: Text(
-                            property.type,
-                            style: GoogleFonts.roboto(
-                              color: kWhite,
-                              fontSize: kFontSize10,
-                              fontWeight: FontWeight.w500,
+                            property.location,
+                            style: AppTextStyles.bodySmall.copyWith(
+                              fontSize: 11,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                      if (showRemoveIcon)
-                        Positioned(
-                          top: kSizedBoxH10,
-                          right: kSizedBoxW10,
-                          child: GestureDetector(
-                            onTap: () => onRemove(property),
-                            child: Container(
-                              padding: kPaddingAll6,
-                              decoration: const BoxDecoration(
-                                color: kBlackOpacity045,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const HeroIcon(
-                                HeroIcons.trash,
-                                style: HeroIconStyle.outline,
-                                color: kWhite,
-                                size: kIconSize18,
-                              ),
-                            ),
-                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 2,
+                      children: [
+                        _StatPill(
+                          icon: Icons.king_bed_outlined,
+                          text: '${property.beds} bd',
                         ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        property.title,
-                        style: GoogleFonts.roboto(
-                          fontSize: kFontSize12,
-                          fontWeight: FontWeight.w500,
-                          color: kBlack87,
+                        _StatPill(
+                          icon: Icons.bathtub_outlined,
+                          text: '${property.baths} ba',
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(Icons.location_on_outlined,
-                              color: kPrimaryColor, size: kIconSize14),
-                          const SizedBox(width: kSizedBoxW6),
-                          Expanded(
-                            child: Text(
-                              property.location,
-                              style: GoogleFonts.roboto(
-                                fontSize: kFontSize10,
-                                color: kGrey,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                        if (property.sqft > 0)
+                          _StatPill(
+                            icon: Icons.square_foot_outlined,
+                            text: '${property.sqft}',
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: kSizedBoxW10,
-                        runSpacing: 2,
-                        alignment: WrapAlignment.start,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          _buildStatItem(
-                              Icons.king_bed_outlined, '${property.beds} Beds'),
-                          _buildStatItem(Icons.bathtub_outlined,
-                              '${property.baths} Baths'),
-                          if (property.sqft > 0)
-                            _buildStatItem(Icons.square_foot_outlined,
-                                '${property.sqft} sqft'),
-                        ],
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            );
-          }),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildStatItem(IconData icon, String text) {
+class _StatPill extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _StatPill({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: kIconSize10, color: kGrey),
-        const SizedBox(width: kSizedBoxW6),
-        Flexible(
-          child: Text(
-            text,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize10,
-              fontWeight: FontWeight.w500,
-              color: kBlack54,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+        Icon(icon, size: 12, color: AppColors.textMuted),
+        const SizedBox(width: 3),
+        Text(
+          text,
+          style: AppTextStyles.caption.copyWith(
+            fontSize: 11,
+            color: AppColors.textSecondary,
           ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ],
     );

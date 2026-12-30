@@ -1,18 +1,23 @@
-// lib/screen/user/user_widgets/quick_search_tags_widget.dart
 import 'package:flutter/material.dart';
-import '../../../constants.dart'; // Adjust path as necessary
-import 'package:cribs_arena/services/quick_search_service.dart';
 import 'package:cribs_arena/models/property.dart';
 import 'package:cribs_arena/screens/property/property_details_screen.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
+import 'package:cribs_arena/services/quick_search_service.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_dimens.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/utils/formatters.dart';
 
 class QuickSearchTagsWidget extends StatefulWidget {
   final double? latitude;
   final double? longitude;
   final int maxTags;
 
-  const QuickSearchTagsWidget(
-      {super.key, this.latitude, this.longitude, this.maxTags = 10});
+  const QuickSearchTagsWidget({
+    super.key,
+    this.latitude,
+    this.longitude,
+    this.maxTags = 10,
+  });
 
   @override
   State<QuickSearchTagsWidget> createState() => _QuickSearchTagsWidgetState();
@@ -33,9 +38,8 @@ class _QuickSearchTagsWidgetState extends State<QuickSearchTagsWidget> {
   @override
   void didUpdateWidget(covariant QuickSearchTagsWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final latChanged = oldWidget.latitude != widget.latitude;
-    final lonChanged = oldWidget.longitude != widget.longitude;
-    if (latChanged || lonChanged) {
+    if (oldWidget.latitude != widget.latitude ||
+        oldWidget.longitude != widget.longitude) {
       _loadProps();
     }
   }
@@ -64,7 +68,6 @@ class _QuickSearchTagsWidgetState extends State<QuickSearchTagsWidget> {
 
   String _labelFor(Property p) {
     String baseLabel;
-
     if (p.title.isNotEmpty && p.location.isNotEmpty) {
       baseLabel =
           '${p.title.split(',').first.trim()}, ${p.location.split(',').first.trim()}';
@@ -76,74 +79,67 @@ class _QuickSearchTagsWidgetState extends State<QuickSearchTagsWidget> {
       baseLabel = p.title.isNotEmpty ? p.title : 'Property';
     }
 
-    // Add distance if available
-    if (p.distanceKm != null && p.distanceKm! > 0) {
-      final distance = p.distanceKm! < 1
-          ? '${(p.distanceKm! * 1000).toStringAsFixed(0)}m'
-          : '${p.distanceKm!.toStringAsFixed(1)}km';
-      return '$baseLabel • $distance';
-    }
-
-    return baseLabel;
+    final dist = AppFormatters.formatDistance(p.distanceKm);
+    return dist.isNotEmpty ? '$baseLabel • $dist' : baseLabel;
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const SizedBox(
-        height: 20,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: kPaddingH16,
-            child: SizedBox(
-              height: 12,
-              width: 12,
-              child: CustomLoadingIndicator(strokeWidth: 2, size: 16),
-            ),
-          ),
-        ),
-      );
-    }
-
-    if (_properties.isEmpty) {
+    if (_loading || _properties.isEmpty) {
       return const SizedBox.shrink();
     }
 
     return SizedBox(
       height: 32,
-      child: ListView.builder(
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: kPaddingH16,
         itemCount: _properties.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final p = _properties[index];
-          final label = _labelFor(p);
-          return GestureDetector(
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => PropertyDetailsScreen(property: p),
-              ),
-            ),
-            child: Container(
-              margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: kWhite,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: kPrimaryColor, width: 1),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 10,
-                  color: kPrimaryColor,
-                  fontWeight: FontWeight.w500,
+          return Material(
+            color: AppColors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PropertyDetailsScreen(property: p),
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              ),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.home_work_outlined,
+                      size: 13,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      _labelFor(p),
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 11,
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
             ),
           );

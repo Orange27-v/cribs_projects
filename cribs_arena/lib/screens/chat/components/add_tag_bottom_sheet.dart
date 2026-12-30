@@ -1,17 +1,19 @@
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/widgets/settings_kit.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 class AddTagBottomSheet extends StatefulWidget {
   final String chatIdentifier;
-  final List<String> currentTags; // Add this to receive current tags
+  final List<String> currentTags;
 
   const AddTagBottomSheet({
     super.key,
     required this.chatIdentifier,
-    this.currentTags = const [], // Add this parameter
+    this.currentTags = const [],
   });
 
   @override
@@ -23,57 +25,58 @@ class _AddTagBottomSheetState extends State<AddTagBottomSheet> {
   List<String> _allTags = [];
   List<String> _userTags = [];
 
+  static const List<String> _defaultTags = [
+    'Priority',
+    'Follow Up',
+    'Inspection',
+    'Shortlist',
+  ];
+
   @override
   void initState() {
     super.initState();
-    _userTags = List.from(widget.currentTags); // Initialize with current tags
+    _userTags = List.from(widget.currentTags);
     _loadTags();
+  }
+
+  @override
+  void dispose() {
+    _tagController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadTags() async {
     final prefs = await SharedPreferences.getInstance();
+    final storedAll = prefs.getStringList('all_tags') ?? [];
+    final savedUserTags =
+        prefs.getStringList('user_tags_${widget.chatIdentifier}') ?? [];
+    if (!mounted) return;
     setState(() {
-      _allTags = prefs.getStringList('all_tags') ?? [];
-      // Load user tags from preferences
-      final savedUserTags =
-          prefs.getStringList('user_tags_${widget.chatIdentifier}') ?? [];
-      // Merge with current tags
       _userTags = {..._userTags, ...savedUserTags}.toList();
+      _allTags = {..._defaultTags, ...storedAll, ..._userTags}.toList();
     });
   }
 
   Future<void> _addTag() async {
-    if (_tagController.text.isEmpty) return;
-
     final newTag = _tagController.text.trim();
+    if (newTag.isEmpty) return;
 
     final prefs = await SharedPreferences.getInstance();
+    if (!_allTags.contains(newTag)) {
+      _allTags = [..._allTags, newTag];
+      await prefs.setStringList('all_tags', _allTags);
+    }
+    if (!_userTags.contains(newTag)) {
+      _userTags = [..._userTags, newTag];
+      await prefs.setStringList('user_tags_${widget.chatIdentifier}', _userTags);
+    }
 
-    // Update state first for immediate UI update
-    setState(() {
-      // Add to all tags if not present
-      if (!_allTags.contains(newTag)) {
-        _allTags.add(newTag);
-      }
-
-      // Add to user tags if not present (auto-select new tag)
-      if (!_userTags.contains(newTag)) {
-        _userTags.add(newTag);
-      }
-
-      // Clear the text field
-      _tagController.clear();
-    });
-
-    // Save to SharedPreferences after UI update
-    await prefs.setStringList('all_tags', _allTags);
-    await prefs.setStringList(
-      'user_tags_${widget.chatIdentifier}',
-      _userTags,
-    );
+    _tagController.clear();
+    if (mounted) setState(() {});
   }
 
-  Future<void> _toggleUserTag(String tag) async {
+  Future<void> _toggleTag(String tag) async {
+    final prefs = await SharedPreferences.getInstance();
     setState(() {
       if (_userTags.contains(tag)) {
         _userTags.remove(tag);
@@ -81,109 +84,167 @@ class _AddTagBottomSheetState extends State<AddTagBottomSheet> {
         _userTags.add(tag);
       }
     });
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
-      'user_tags_${widget.chatIdentifier}',
-      _userTags,
-    );
-  }
-
-  void _closeSheet() {
-    Navigator.pop(context, _userTags);
+    await prefs.setStringList('user_tags_${widget.chatIdentifier}', _userTags);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: MediaQuery.of(context).viewInsets,
-      child: Container(
-        padding: kPaddingAll20,
-        decoration: const BoxDecoration(
-          color: kPrimaryColor,
-          borderRadius: kRadius15Top,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Add Tag',
-                  style: GoogleFonts.roboto(
-                    color: kWhite,
-                    fontWeight: FontWeight.bold,
-                    fontSize: kFontSize18,
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.borderMedium,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              const IconTile(
+                icon: FeatherIcons.tag,
+                tone: AppColors.primary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Conversation Tags', style: AppTextStyles.h3),
+                    Text(
+                      'Organize this chat for faster filtering',
+                      style: AppTextStyles.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => Navigator.of(context).pop(true),
+                icon: const Icon(
+                  FeatherIcons.x,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _tagController,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _addTag(),
+                  style: AppTextStyles.bodyLarge,
+                  decoration: const InputDecoration(
+                    hintText: 'Create custom tag...',
+                    prefixIcon: Icon(FeatherIcons.hash, size: 17),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close, color: kWhite),
-                  onPressed: _closeSheet,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            /// INPUT TO CREATE NEW TAG
-            TextField(
-              controller: _tagController,
-              decoration: InputDecoration(
-                hintText: 'Enter Tag name',
-                hintStyle: GoogleFonts.roboto(
-                  color: kWhite.withValues(alpha: 0.7),
-                ),
-                border: const UnderlineInputBorder(
-                  borderSide: BorderSide(color: kWhite),
-                ),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.add, color: kWhite),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton.icon(
                   onPressed: _addTag,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(88, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                  ),
+                  icon: const Icon(FeatherIcons.plus, size: 16),
+                  label: const Text('Add'),
                 ),
               ),
-              style: const TextStyle(color: kWhite),
-              onSubmitted: (_) => _addTag(),
-            ),
-
-            const SizedBox(height: 16),
-
-            /// EXISTING TAGS
-            if (_allTags.isNotEmpty)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _allTags.map((tag) {
-                  final isSelected = _userTags.contains(tag);
-
-                  return GestureDetector(
-                    onTap: () => _toggleUserTag(tag),
-                    child: Chip(
-                      label: Text(tag),
-                      backgroundColor: kPrimaryColor,
-                      labelStyle: TextStyle(
-                        color: kWhite,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                      side: const BorderSide(color: kWhite),
-                      avatar: isSelected
-                          ? const Icon(Icons.check, color: kWhite, size: 16)
-                          : SvgPicture.asset(
-                              'assets/icons/tag.svg',
-                              height: kFontSize16,
-                              width: kFontSize16,
-                              colorFilter: const ColorFilter.mode(
-                                  kWhite, BlendMode.srcIn),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (_allTags.isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 210),
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _allTags.map((tag) {
+                    final isSelected = _userTags.contains(tag);
+                    return InkWell(
+                      onTap: () => _toggleTag(tag),
+                      borderRadius:
+                          BorderRadius.circular(AppDimens.radiusPill),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primaryLight
+                              : AppColors.surfaceSubtle,
+                          borderRadius:
+                              BorderRadius.circular(AppDimens.radiusPill),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.border,
+                            width: AppDimens.borderWidth,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isSelected
+                                  ? FeatherIcons.check
+                                  : FeatherIcons.tag,
+                              size: 13,
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.textMuted,
                             ),
-                    ),
-                  );
-                }).toList(),
+                            const SizedBox(width: 6),
+                            Text(
+                              tag,
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : AppColors.textPrimary,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
               ),
-
-            const SizedBox(height: 20),
-          ],
-        ),
+            ),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(
+              _userTags.isEmpty
+                  ? 'Done'
+                  : 'Save Tags (${_userTags.length})',
+            ),
+          ),
+        ],
       ),
     );
   }

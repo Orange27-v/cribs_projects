@@ -1,31 +1,38 @@
 import 'dart:async';
-import 'package:cribs_arena/constants.dart';
+
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/core/constants/map_constants.dart';
+import 'package:cribs_arena/core/navigation/app_navigator.dart';
 import 'package:cribs_arena/exceptions/network_exception.dart';
 import 'package:cribs_arena/models/agent.dart';
 import 'package:cribs_arena/models/listed_property.dart';
 import 'package:cribs_arena/models/property.dart';
 import 'package:cribs_arena/screens/agents/all_agents_screen.dart';
 import 'package:cribs_arena/screens/property/new_listings_screen.dart';
-import 'package:cribs_arena/screens/property/recommended_property_screen.dart';
 import 'package:cribs_arena/screens/property/property_details_screen.dart';
+import 'package:cribs_arena/screens/property/property_list_screen.dart';
+import 'package:cribs_arena/screens/property/recommended_property_screen.dart';
 import 'package:cribs_arena/screens/property/widgets/property_list_item.dart';
+import 'package:cribs_arena/screens/property/widgets/property_list_item_skeleton.dart';
+import 'package:cribs_arena/screens/property/widgets/property_summary_card.dart';
 import 'package:cribs_arena/screens/property/widgets/property_summary_card_skeleton.dart';
 import 'package:cribs_arena/services/fetch_nearby_agents_services.dart';
 import 'package:cribs_arena/services/new_listing_service.dart';
 import 'package:cribs_arena/services/recommended_property_service.dart';
 import 'package:cribs_arena/services/saved_property_service.dart';
 import 'package:cribs_arena/utils/snackbar_helper.dart';
+import 'package:cribs_arena/widgets/content_card.dart';
 import 'package:cribs_arena/widgets/widgets.dart';
 import 'package:flash/flash.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import '../agents/agent_card.dart';
 import '../agents/agent_card_skeleton.dart';
-import '../agents/agent_profile_bottom_sheet.dart';
-import '../property/widgets/property_list_item_skeleton.dart';
-import '../property/widgets/property_summary_card.dart';
 
+/// Clean Sendalli-inspired discovery feed structured with modular [ContentCard] sections.
 class MyFeedScreen extends StatefulWidget {
   const MyFeedScreen({super.key});
 
@@ -33,14 +40,13 @@ class MyFeedScreen extends StatefulWidget {
   State<MyFeedScreen> createState() => _MyFeedScreenState();
 }
 
-class _MyFeedScreenState extends State<MyFeedScreen> {
-  final ScrollController _agentsController = ScrollController();
-  final ScrollController _recommendedPropertiesController = ScrollController();
-  final ScrollController _newListingsController = ScrollController();
+class _MyFeedScreenState extends State<MyFeedScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   final PageController _bannerController = PageController();
   Timer? _bannerTimer;
-
-  int _agentsPage = 0, _recommendedPage = 0, _newListingsPage = 0;
+  int _bannerIndex = 0;
 
   List<Agent> _recommendedAgents = [];
   bool _loadingAgents = true;
@@ -54,7 +60,6 @@ class _MyFeedScreenState extends State<MyFeedScreen> {
   bool _loadingNewListings = false;
   String? _newListingsError;
 
-  // Track bookmark states for new listings
   final Map<String, bool> _bookmarkStates = {};
 
   final RecommendedPropertyService _recommendedPropertyService =
@@ -64,12 +69,18 @@ class _MyFeedScreenState extends State<MyFeedScreen> {
       FetchNearbyAgentsService();
   final SavedPropertyService _savedPropertyService = SavedPropertyService();
 
-  Position? _currentPosition;
+  double _latitude = MapConstants.defaultCenter.latitude;
+  double _longitude = MapConstants.defaultCenter.longitude;
+
+  static const List<String> _bannerImages = [
+    'assets/images/slider1.jpg',
+    'assets/images/slider2.jpg',
+    'assets/images/slider3.jpg',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _setupScrollListeners();
     _startBannerAutoSlide();
     _loadAllData();
   }
@@ -78,291 +89,129 @@ class _MyFeedScreenState extends State<MyFeedScreen> {
   void dispose() {
     _bannerTimer?.cancel();
     _bannerController.dispose();
-    _agentsController.dispose();
-    _recommendedPropertiesController.dispose();
-    _newListingsController.dispose();
+    _recommendedPropertyService.dispose();
+    _newListingService.dispose();
     _savedPropertyService.dispose();
     super.dispose();
   }
 
-  void _setupScrollListeners() {
-    // Enhanced scroll listeners with safety checks
-    _agentsController.addListener(() {
-      if (!mounted || !_agentsController.hasClients) return;
-      _updatePage(
-        _agentsController,
-        160,
-        10,
-        _recommendedAgents.length,
-        (p) {
-          if (mounted) setState(() => _agentsPage = p);
-        },
-      );
-    });
-
-    _recommendedPropertiesController.addListener(() {
-      if (!mounted || !_recommendedPropertiesController.hasClients) return;
-      _updatePage(
-        _recommendedPropertiesController,
-        220,
-        12,
-        _recommendedProperties.length,
-        (p) {
-          if (mounted) setState(() => _recommendedPage = p);
-        },
-      );
-    });
-
-    _newListingsController.addListener(() {
-      if (!mounted || !_newListingsController.hasClients) return;
-      _updatePage(
-        _newListingsController,
-        300,
-        12,
-        _newListings.length,
-        (p) {
-          if (mounted) setState(() => _newListingsPage = p);
-        },
-      );
-    });
-  }
-
   void _startBannerAutoSlide() {
-    const bannerCount = 3; // Number of banner images
-    _bannerTimer = Timer.periodic(const Duration(seconds: 3), (timer) {
+    _bannerTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!mounted || !_bannerController.hasClients) return;
-
-      final nextPage = (_bannerController.page?.round() ?? 0) + 1;
-
-      if (nextPage >= bannerCount) {
-        // Loop back to first page
-        _bannerController.animateToPage(
-          0,
-          duration: const Duration(milliseconds: 400),
-          curve: Curves.easeInOut,
-        );
-      } else {
-        _bannerController.nextPage(
-          duration: const Duration(milliseconds: 400),
-          curve: Curves.easeInOut,
-        );
-      }
+      final nextPage = (_bannerIndex + 1) % _bannerImages.length;
+      _bannerController.animateToPage(
+        nextPage,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeInOut,
+      );
     });
-  }
-
-  void _updatePage(
-    ScrollController controller,
-    double width,
-    double spacing,
-    int len,
-    Function(int) update,
-  ) {
-    if (len < 2) return;
-
-    // Comprehensive safety checks
-    if (!mounted) return;
-    if (!controller.hasClients) return;
-    if (controller.positions.isEmpty) return;
-
-    try {
-      // Check if position has valid dimensions
-      if (!controller.position.hasContentDimensions) return;
-
-      final offset = controller.offset;
-
-      // Ensure offset is valid and not infinity/NaN
-      if (!offset.isFinite || offset < 0) return;
-
-      final index = (offset / (width + spacing)).round().clamp(0, len - 1);
-
-      // Only update if mounted and index is valid
-      if (mounted && index >= 0 && index < len) {
-        update(index);
-      }
-    } catch (e) {
-      // Silently catch any scroll position errors during rapid updates
-      debugPrint('Scroll update error: $e');
-    }
   }
 
   Future<void> _loadAllData({bool forceRefresh = false}) async {
-    Position? position;
-    String? locationError;
-
     try {
-      // Check if location services are enabled
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        locationError =
-            'Location services are disabled. Please enable location services.';
-      } else {
-        // Check location permission
-        LocationPermission permission = await Geolocator.checkPermission();
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (enabled) {
+        var permission = await Geolocator.checkPermission();
         if (permission == LocationPermission.denied) {
           permission = await Geolocator.requestPermission();
-          if (permission == LocationPermission.denied) {
-            locationError =
-                'Location permissions are denied. Please grant location permission.';
-          }
         }
-
-        if (permission == LocationPermission.deniedForever) {
-          locationError =
-              'Location permissions are permanently denied. Please enable them in app settings.';
-        } else if (locationError == null) {
-          // Try to get position only if permissions are OK
-          try {
-            position = await Geolocator.getCurrentPosition(
-              locationSettings: const LocationSettings(
-                accuracy: LocationAccuracy.high,
-                timeLimit: Duration(seconds: 10),
-              ),
-            ).timeout(const Duration(seconds: 10));
-            if (mounted) {
-              setState(() => _currentPosition = position);
-            }
-          } catch (e) {
-            locationError = 'Failed to get location: ${e.toString()}';
-            debugPrint('Location error: $e');
-          }
+        if (permission != LocationPermission.denied &&
+            permission != LocationPermission.deniedForever) {
+          final pos = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: Duration(seconds: 10),
+            ),
+          );
+          _latitude = pos.latitude;
+          _longitude = pos.longitude;
         }
       }
     } catch (e) {
-      locationError =
-          'Failed to get location. Please enable location services.';
-      debugPrint('Location error: $e');
+      debugPrint('MyFeedScreen using default coordinates: $e');
     }
 
-    if (position != null) {
-      // Only fetch if we don't have data already (unless forceRefresh)
-      final futures = <Future<void>>[];
-      if (forceRefresh || _recommendedProperties.isEmpty) {
-        futures.add(
-            _fetchRecommendedProperties(position.latitude, position.longitude));
-      }
-      if (forceRefresh || _newListings.isEmpty) {
-        futures.add(_fetchNewListings(position.latitude, position.longitude));
-      }
-      if (futures.isNotEmpty) {
-        await Future.wait(futures);
-      }
-    } else {
-      final errorMessage = locationError ?? 'Location not available';
-      debugPrint('Location unavailable: $errorMessage');
-      // Don't clear existing data, just set error state if we don't have data
-      if (mounted && _recommendedProperties.isEmpty) {
-        setState(() {
-          _recommendedPropertiesError = errorMessage;
-        });
-      }
-      if (mounted && _newListings.isEmpty) {
-        setState(() {
-          _newListingsError = errorMessage;
-        });
-      }
-    }
-
-    await _fetchRecommendedAgents(forceRefresh: forceRefresh);
+    await Future.wait([
+      _fetchRecommendedAgents(forceRefresh: forceRefresh),
+      if (forceRefresh || _recommendedProperties.isEmpty)
+        _fetchRecommendedProperties(_latitude, _longitude),
+      if (forceRefresh || _newListings.isEmpty)
+        _fetchNewListings(_latitude, _longitude),
+    ]);
   }
 
-  Future<void> _onRefresh() async => _loadAllData(forceRefresh: true);
-
-  Future<void> _fetchRecommendedProperties(
-      double latitude, double longitude) async {
+  Future<void> _fetchRecommendedProperties(double lat, double lon) async {
     if (!mounted) return;
-
-    // Only show loading if we don't have data
     if (_recommendedProperties.isEmpty) {
       setState(() {
         _loadingRecommendedProperties = true;
         _recommendedPropertiesError = null;
       });
     }
-
     try {
       final properties = await _recommendedPropertyService
-          .getRecommendedProperties(latitude, longitude)
+          .getRecommendedProperties(lat, lon)
           .timeout(const Duration(seconds: 15));
-
-      if (mounted) {
-        setState(() {
-          _recommendedProperties = properties;
-          _loadingRecommendedProperties = false;
-          _recommendedPropertiesError = null;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _recommendedProperties = properties;
+        _loadingRecommendedProperties = false;
+        _recommendedPropertiesError = null;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          if (_recommendedProperties.isEmpty) {
-            _recommendedPropertiesError = getErrorMessage(e);
-          }
-          _loadingRecommendedProperties = false;
-        });
-        debugPrint('Error fetching recommended properties: $e');
-      }
+      if (!mounted) return;
+      setState(() {
+        if (_recommendedProperties.isEmpty) {
+          _recommendedPropertiesError = getErrorMessage(e);
+        }
+        _loadingRecommendedProperties = false;
+      });
     }
   }
 
-  Future<void> _fetchNewListings(double latitude, double longitude) async {
+  Future<void> _fetchNewListings(double lat, double lon) async {
     if (!mounted) return;
-
-    // Only show loading if we don't have data
     if (_newListings.isEmpty) {
       setState(() {
         _loadingNewListings = true;
         _newListingsError = null;
       });
     }
-
     try {
       final listings = await _newListingService
-          .getNewListingsNearby(latitude, longitude)
+          .getNewListingsNearby(lat, lon)
           .timeout(const Duration(seconds: 15));
-
-      if (mounted) {
-        setState(() {
-          _newListings = listings;
-          _loadingNewListings = false;
-          _newListingsError = null;
-        });
-
-        // Load bookmark states for the fetched listings
-        _loadBookmarkStates(listings);
-      }
+      if (!mounted) return;
+      setState(() {
+        _newListings = listings;
+        _loadingNewListings = false;
+        _newListingsError = null;
+      });
+      _loadBookmarkStates(listings);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          if (_newListings.isEmpty) {
-            _newListingsError = getErrorMessage(e);
-          }
-          _loadingNewListings = false;
-        });
-        debugPrint('Error fetching new listings: $e');
-      }
+      if (!mounted) return;
+      setState(() {
+        if (_newListings.isEmpty) {
+          _newListingsError = getErrorMessage(e);
+        }
+        _loadingNewListings = false;
+      });
     }
   }
 
   Future<void> _loadBookmarkStates(List<Property> properties) async {
-    for (final property in properties) {
+    for (final property in properties.take(8)) {
       try {
         final isSaved =
             await _savedPropertyService.isPropertySaved(property.propertyId);
         if (mounted) {
-          setState(() {
-            _bookmarkStates[property.propertyId] = isSaved;
-          });
+          setState(() => _bookmarkStates[property.propertyId] = isSaved);
         }
-      } catch (e) {
-        // Silently fail - bookmark state will default to false
-        debugPrint(
-            'Error loading bookmark state for ${property.propertyId}: $e');
-      }
+      } catch (_) {}
     }
   }
 
   Future<void> _fetchRecommendedAgents({bool forceRefresh = false}) async {
-    // Only show loading if we don't have data or force refresh
     if (forceRefresh || _recommendedAgents.isEmpty) {
       if (mounted) {
         setState(() {
@@ -371,75 +220,48 @@ class _MyFeedScreenState extends State<MyFeedScreen> {
         });
       }
     }
-
     try {
       final agents = await _fetchNearbyAgentsService
           .getNearbyAgents()
           .timeout(const Duration(seconds: 15));
-
-      if (mounted) {
-        setState(() {
-          _recommendedAgents = agents.take(8).toList();
-          _loadingAgents = false;
-          _agentsError = '';
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _recommendedAgents = agents.take(8).toList();
+        _loadingAgents = false;
+        _agentsError = '';
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          if (forceRefresh || _recommendedAgents.isEmpty) {
-            _recommendedAgents = [];
-            _agentsError = getErrorMessage(e);
-          }
-          _loadingAgents = false;
-        });
-        debugPrint('Error fetching agents: $e');
-      }
+      if (!mounted) return;
+      setState(() {
+        if (forceRefresh || _recommendedAgents.isEmpty) {
+          _recommendedAgents = [];
+          _agentsError = getErrorMessage(e);
+        }
+        _loadingAgents = false;
+      });
     }
   }
 
   Future<void> _toggleBookmark(String propertyId) async {
-    final currentState = _bookmarkStates[propertyId] ?? false;
-
-    // Optimistically update UI
-    setState(() {
-      _bookmarkStates[propertyId] = !currentState;
-    });
+    final current = _bookmarkStates[propertyId] ?? false;
+    setState(() => _bookmarkStates[propertyId] = !current);
 
     try {
-      if (currentState) {
+      if (current) {
         await _savedPropertyService.unsaveProperty(propertyId);
       } else {
         await _savedPropertyService.saveProperty(propertyId);
       }
     } on NetworkException catch (e) {
-      // Revert UI on error
-      setState(() {
-        _bookmarkStates[propertyId] = currentState;
-      });
-
       if (!mounted) return;
-
-      String message = 'Failed to update bookmark';
-      if (e.isAuthError) {
-        message = 'Please log in to bookmark properties';
-      } else if (e.isConnectionError) {
-        message = 'No internet connection';
-      }
-
-      SnackbarHelper.showError(
-        context,
-        message,
-        position: FlashPosition.bottom,
-      );
-    } catch (e) {
-      // Revert UI on error
-      setState(() {
-        _bookmarkStates[propertyId] = currentState;
-      });
-
+      setState(() => _bookmarkStates[propertyId] = current);
+      final msg = e.isAuthError
+          ? 'Please log in to bookmark properties'
+          : 'Failed to update bookmark';
+      SnackbarHelper.showError(context, msg, position: FlashPosition.bottom);
+    } catch (_) {
       if (!mounted) return;
-
+      setState(() => _bookmarkStates[propertyId] = current);
       SnackbarHelper.showError(
         context,
         'Failed to update bookmark',
@@ -450,492 +272,376 @@ class _MyFeedScreenState extends State<MyFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Scaffold(
-      body: CustomRefreshIndicator(
-        onRefresh: _onRefresh,
+      backgroundColor: AppColors.background,
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => _loadAllData(forceRefresh: true),
         child: ListView(
-          padding: const EdgeInsets.only(top: 20, bottom: 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.screenPaddingH,
+            14,
+            AppDimens.screenPaddingH,
+            24,
+          ),
           children: [
-            _buildHeader(),
-            SizedBox(height: kSizedBoxH16),
-            _sectionHeader('Recommended Agents', () {
-              if (_currentPosition != null) {
-                final position = _currentPosition!;
-                Navigator.push(
+            _buildBannerCarousel(),
+            const SizedBox(height: 16),
+            ContentCard(
+              title: 'Recommended Agents',
+              badgeCount: _recommendedAgents.length,
+              onViewAll: () {
+                AppNavigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (context) => AllAgentsScreen(
-                      userLatitude: position.latitude,
-                      userLongitude: position.longitude,
-                    ),
+                  AllAgentsScreen(
+                    userLatitude: _latitude,
+                    userLongitude: _longitude,
                   ),
                 );
-              } else {
-                SnackbarHelper.showError(
+              },
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              child: _buildAgentsSection(),
+            ),
+            const SizedBox(height: 14),
+            ContentCard(
+              title: 'Recommended Properties',
+              badgeCount: _recommendedProperties.length,
+              onViewAll: () {
+                AppNavigator.push(context, const RecommendedPropertyScreen());
+              },
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              child: _buildRecommendedPropertiesSection(),
+            ),
+            const SizedBox(height: 14),
+            ContentCard(
+              title: 'New Listings Near You',
+              badgeCount: _newListings.length,
+              onViewAll: () {
+                AppNavigator.push(
                   context,
-                  'Location not available. Please enable location services and try again.',
-                  position: FlashPosition.bottom,
-                );
-              }
-            }),
-            SizedBox(height: kSizedBoxH16),
-            _recommendedAgentsWidget(),
-            SizedBox(height: kSizedBoxH24),
-            _sectionHeader('Recommended Properties', () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const RecommendedPropertyScreen(),
-                ),
-              );
-            }),
-            SizedBox(height: kSizedBoxH16),
-            _recommendedPropertiesWidget(),
-            SizedBox(height: kSizedBoxH24),
-            _sectionHeader('New Listings Near You', () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => NewListingsScreen(
-                    latitude: _currentPosition?.latitude,
-                    longitude: _currentPosition?.longitude,
+                  NewListingsScreen(
+                    latitude: _latitude,
+                    longitude: _longitude,
                   ),
-                ),
-              );
-            }),
-            SizedBox(height: kSizedBoxH16),
-            _newListingsWidget(),
-            SizedBox(height: kSizedBoxH24),
+                );
+              },
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              child: _buildNewListingsSection(),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  AppNavigator.push(context, const PropertyListScreen());
+                },
+                icon: const Icon(Icons.grid_view_rounded, size: 18),
+                label: const Text('Browse All Properties'),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader() {
-    final List<String> bannerImages = [
-      'assets/images/slider1.jpg',
-      'assets/images/slider2.jpg',
-      'assets/images/slider3.jpg',
-    ];
-
-    return Padding(
-      padding: kPaddingH16,
-      child: SizedBox(
-        height: 200,
-        child: PageView.builder(
-          controller: _bannerController,
-          itemCount: bannerImages.length,
-          itemBuilder: (context, index) {
-            return Container(
-              margin: const EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                image: DecorationImage(
-                  image: AssetImage(bannerImages[index]),
-                  fit: BoxFit.contain,
-                ),
-              ),
-            );
-          },
+  Widget _buildBannerCarousel() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
         ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          SizedBox(
+            height: AppDimens.mediaHeight(
+              context,
+              fraction: 0.21,
+              minHeight: 145,
+              maxHeight: 225,
+            ),
+            child: PageView.builder(
+              controller: _bannerController,
+              onPageChanged: (i) => setState(() => _bannerIndex = i),
+              itemCount: _bannerImages.length,
+              itemBuilder: (context, index) {
+                return Image.asset(
+                  _bannerImages[index],
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(_bannerImages.length, (i) {
+                final active = i == _bannerIndex;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: active ? 18 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: active ? AppColors.primary : AppColors.borderMedium,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _sectionHeader(String title, VoidCallback onTap) => Padding(
-        padding: kPaddingH16,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              title,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize18,
-                fontWeight: FontWeight.bold,
-                color: kDarkTextColor,
-              ),
-            ),
-            GestureDetector(
-              onTap: onTap,
-              child: Text(
-                'see all',
-                style: GoogleFonts.roboto(
-                  color: kPrimaryColorDark,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
+  Widget _buildAgentsSection() {
+    final agentWidth = AppDimens.carouselItemWidth(
+      context,
+      fraction: 0.42,
+      minWidth: 148,
+      maxWidth: 200,
+    );
+    final agentHeight = AppDimens.mediaHeight(
+      context,
+      fraction: 0.24,
+      minHeight: 192,
+      maxHeight: 232,
+    );
 
-  Widget _recommendedAgentsWidget() {
     if (_loadingAgents) {
       return SizedBox(
-        height: 250,
-        child: ListView.builder(
-          key: const ValueKey('agents_loading'),
+        height: agentHeight,
+        child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          itemCount: 2,
-          padding: kPaddingH16,
-          itemBuilder: (_, __) => const Padding(
-            padding: EdgeInsets.only(right: 10),
-            child: SizedBox(width: 160, child: AgentCardSkeleton()),
-          ),
+          itemCount: 3,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (_, __) =>
+              SizedBox(width: agentWidth, child: const AgentCardSkeleton()),
         ),
       );
     }
 
     if (_agentsError.isNotEmpty) {
-      return SizedBox(
-        height: 250,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.people_outline,
-              size: 48,
-              color: kGrey500,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Unable to Load Agents',
-              style: GoogleFonts.roboto(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: kDarkTextColor,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _agentsError,
-              style: const TextStyle(color: kGrey600, fontSize: 14),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+      return _InlineError(
+        message: _agentsError,
+        onRetry: () => _fetchRecommendedAgents(forceRefresh: true),
       );
     }
 
     if (_recommendedAgents.isEmpty) {
-      return const SizedBox(
-        height: 250,
-        child: Center(child: Text('No recommended agents found.')),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Center(
+          child: Text(
+            'No recommended agents nearby yet.',
+            style: AppTextStyles.bodyMedium,
+          ),
+        ),
       );
     }
 
-    return Column(
-      children: [
-        SizedBox(
-          height: 220,
-          child: ListView.builder(
-            key: ValueKey('agents_${_recommendedAgents.length}'),
-            controller: _agentsController,
-            scrollDirection: Axis.horizontal,
-            itemCount: _recommendedAgents.length,
-            padding: kPaddingH16,
-            itemBuilder: (context, i) {
-              // Bounds checking
-              if (i < 0 || i >= _recommendedAgents.length) {
-                return const SizedBox.shrink();
-              }
-
-              final agent = _recommendedAgents[i];
-
-              return Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: GestureDetector(
-                  onTap: () {
-                    if (!mounted) return;
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      isDismissible: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (_) => AgentProfileBottomSheet(agent: agent),
-                    );
-                  },
-                  child: SizedBox(
-                    width: 160,
-                    child: AgentCard(
-                      key: ValueKey('agent_${agent.id}'),
-                      agent: agent,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        SizedBox(height: kSizedBoxH16),
-        if (_recommendedAgents.length > 1)
-          DotsIndicator(
-            itemCount: _recommendedAgents.length,
-            activeIndex: _agentsPage,
-            activeColor: kPrimaryColorDark,
-            inactiveColor: kGrey300,
-          ),
-      ],
+    return SizedBox(
+      height: agentHeight,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _recommendedAgents.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, i) {
+          final agent = _recommendedAgents[i];
+          return SizedBox(
+            width: agentWidth,
+            child: AgentCard(key: ValueKey('agent_${agent.id}'), agent: agent),
+          );
+        },
+      ),
     );
   }
 
-  Widget _recommendedPropertiesWidget() {
-    const itemWidth = 220.0;
-    const itemHeight = 230.0;
-    const itemSpacing = 12.0;
+  Widget _buildRecommendedPropertiesSection() {
+    final itemWidth = AppDimens.carouselItemWidth(
+      context,
+      fraction: 0.56,
+      minWidth: 195,
+      maxWidth: 255,
+    );
+    final itemHeight = AppDimens.mediaHeight(
+      context,
+      fraction: 0.30,
+      minHeight: 236,
+      maxHeight: 278,
+    );
 
     if (_loadingRecommendedProperties) {
       return SizedBox(
         height: itemHeight,
-        child: ListView.builder(
-          key: const ValueKey('properties_loading'),
+        child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: 3,
-          padding: kPaddingH16,
-          itemBuilder: (_, __) => const Padding(
-            padding: EdgeInsets.only(right: itemSpacing),
-            child: SizedBox(
-                width: itemWidth, child: PropertySummaryCardSkeleton()),
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, __) => SizedBox(
+            width: itemWidth,
+            child: const PropertySummaryCardSkeleton(),
           ),
         ),
       );
     }
 
     if (_recommendedPropertiesError != null) {
-      return SizedBox(
-        height: itemHeight,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.home_outlined,
-              size: 48,
-              color: kGrey500,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Unable to Load Properties',
-              style: GoogleFonts.roboto(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: kDarkTextColor,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              getErrorMessage(_recommendedPropertiesError),
-              style: const TextStyle(color: kGrey600, fontSize: 14),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+      return _InlineError(
+        message: _recommendedPropertiesError!,
+        onRetry: () => _fetchRecommendedProperties(_latitude, _longitude),
       );
     }
 
     final properties = _recommendedProperties.take(8).toList();
     if (properties.isEmpty) {
-      return const SizedBox(
-        height: itemHeight,
-        child: Center(child: Text('No recommended properties found.')),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Center(
+          child: Text(
+            'No recommended properties nearby yet.',
+            style: AppTextStyles.bodyMedium,
+          ),
+        ),
       );
     }
 
-    return Column(
-      children: [
-        SizedBox(
-          height: itemHeight,
-          child: ListView.builder(
-            key: ValueKey('properties_${properties.length}'),
-            controller: _recommendedPropertiesController,
-            scrollDirection: Axis.horizontal,
-            itemCount: properties.length,
-            padding: kPaddingH16,
-            itemBuilder: (context, i) {
-              // Bounds checking
-              if (i < 0 || i >= properties.length) {
-                return const SizedBox.shrink();
-              }
-
-              final property = properties[i];
-
-              return Padding(
-                padding: const EdgeInsets.only(right: itemSpacing),
-                child: SizedBox(
-                  width: itemWidth,
-                  child: PropertySummaryCard(
-                    key: ValueKey('property_${property.id}'),
-                    property: property,
-                    onRemove: (p1) {},
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        SizedBox(height: kSizedBoxH16),
-        if (properties.length > 1)
-          DotsIndicator(
-            itemCount: properties.length,
-            activeIndex: _recommendedPage,
-            activeColor: kPrimaryColorDark,
-            inactiveColor: kGrey300,
-          ),
-      ],
+    return SizedBox(
+      height: itemHeight,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: properties.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (context, i) {
+          final property = properties[i];
+          return SizedBox(
+            width: itemWidth,
+            child: PropertySummaryCard(
+              key: ValueKey('property_${property.id}'),
+              property: property,
+              onRemove: (_) {},
+            ),
+          );
+        },
+      ),
     );
   }
 
-  Widget _newListingsWidget() {
-    const itemWidth = 300.0;
-    const itemHeight = 160.0;
-    const itemSpacing = 12.0;
+  Widget _buildNewListingsSection() {
+    final itemWidth = AppDimens.carouselItemWidth(
+      context,
+      fraction: 0.76,
+      minWidth: 255,
+      maxWidth: 340,
+    );
+    final itemHeight = AppDimens.mediaHeight(
+      context,
+      fraction: 0.16,
+      minHeight: 128,
+      maxHeight: 156,
+    );
 
     if (_loadingNewListings) {
       return SizedBox(
         height: itemHeight,
-        child: ListView.builder(
-          key: const ValueKey('listings_loading'),
+        child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          itemCount: 3,
-          padding: kPaddingH16,
-          itemBuilder: (_, __) => const Padding(
-            padding: EdgeInsets.only(right: itemSpacing),
-            child:
-                SizedBox(width: itemWidth, child: PropertyListItemSkeleton()),
+          itemCount: 2,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, __) => SizedBox(
+            width: itemWidth,
+            child: const PropertyListItemSkeleton(),
           ),
         ),
       );
     }
 
     if (_newListingsError != null) {
-      return SizedBox(
-        height: itemHeight,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.new_releases_outlined,
-              size: 48,
-              color: kGrey500,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Unable to Load New Listings',
-              style: GoogleFonts.roboto(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: kDarkTextColor,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              getErrorMessage(_newListingsError),
-              style: const TextStyle(color: kGrey600, fontSize: 14),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+      return _InlineError(
+        message: _newListingsError!,
+        onRetry: () => _fetchNewListings(_latitude, _longitude),
       );
     }
 
     final listings = _newListings.take(8).toList();
     if (listings.isEmpty) {
-      return const SizedBox(
-        height: itemHeight,
-        child: Center(child: Text('No new listings found.')),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Center(
+          child: Text(
+            'No new listings nearby yet.',
+            style: AppTextStyles.bodyMedium,
+          ),
+        ),
       );
     }
 
-    return Column(
-      children: [
-        SizedBox(
-          height: itemHeight,
-          child: ListView.builder(
-            key: ValueKey('listings_${listings.length}'),
-            controller: _newListingsController,
-            scrollDirection: Axis.horizontal,
-            itemCount: listings.length,
-            padding: kPaddingH16,
-            itemBuilder: (context, i) {
-              // Bounds checking
-              if (i < 0 || i >= listings.length) {
-                return const SizedBox.shrink();
-              }
-
-              final listing = listings[i];
-              final isBookmarked = _bookmarkStates[listing.propertyId] ?? false;
-
-              return Padding(
-                padding: const EdgeInsets.only(right: itemSpacing),
-                child: GestureDetector(
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => PropertyDetailsScreen(property: listing),
-                    ),
-                  ),
-                  child: SizedBox(
-                    width: itemWidth,
-                    child: PropertyListItem(
-                      key: ValueKey('listing_${listing.id}'),
-                      property: ListedProperty.fromProperty(listing,
-                          isBookmarked: isBookmarked),
-                      onBookmarkTap: () => _toggleBookmark(listing.propertyId),
-                    ),
-                  ),
+    return SizedBox(
+      height: itemHeight,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: listings.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (context, i) {
+          final listing = listings[i];
+          final isBookmarked = _bookmarkStates[listing.propertyId] ?? false;
+          return GestureDetector(
+            onTap: () => AppNavigator.push(
+              context,
+              PropertyDetailsScreen(property: listing),
+            ),
+            child: SizedBox(
+              width: itemWidth,
+              child: PropertyListItem(
+                key: ValueKey('listing_${listing.id}'),
+                property: ListedProperty.fromProperty(
+                  listing,
+                  isBookmarked: isBookmarked,
                 ),
-              );
-            },
-          ),
-        ),
-        SizedBox(height: kSizedBoxH16),
-        if (listings.length > 1)
-          DotsIndicator(
-            itemCount: listings.length,
-            activeIndex: _newListingsPage,
-            activeColor: kPrimaryColorDark,
-            inactiveColor: kGrey300,
-          ),
-      ],
+                onBookmarkTap: () => _toggleBookmark(listing.propertyId),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
 
-class DotsIndicator extends StatelessWidget {
-  final int itemCount;
-  final int activeIndex;
-  final Color activeColor;
-  final Color inactiveColor;
+class _InlineError extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
 
-  const DotsIndicator({
-    super.key,
-    required this.itemCount,
-    required this.activeIndex,
-    required this.activeColor,
-    required this.inactiveColor,
-  });
+  const _InlineError({required this.message, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
-    // Ensure activeIndex is within valid bounds
-    if (itemCount == 0) return const SizedBox.shrink();
-    final safeActiveIndex = activeIndex.clamp(0, itemCount - 1);
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(itemCount, (i) {
-        final active = i == safeActiveIndex;
-        return AnimatedContainer(
-          duration: kDuration200ms,
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          width: active ? 10 : 8,
-          height: active ? 10 : 8,
-          decoration: BoxDecoration(
-            color: active ? activeColor : inactiveColor,
-            shape: BoxShape.circle,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        children: [
+          Text(
+            message,
+            style: AppTextStyles.bodyMedium,
+            textAlign: TextAlign.center,
           ),
-        );
-      }),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded, size: 16),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
     );
   }
 }

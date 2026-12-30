@@ -38,6 +38,13 @@ class NotificationService {
   StreamController<List<NotificationModel>>? _notificationsController;
   Timer? _pollingTimer;
   String? _token;
+  List<NotificationModel> _cachedNotifications = [];
+  int _currentPage = 1;
+  int _lastPage = 1;
+  bool _isLoadingMore = false;
+
+  bool get hasMore => _currentPage < _lastPage;
+  bool get isLoadingMore => _isLoadingMore;
 
   // Stream controller for unread notifications count
   StreamController<int>? _unreadCountController;
@@ -102,37 +109,45 @@ class NotificationService {
 
   // Internal fetch logic used by both stream and one-time fetch for notifications list
   Future<List<NotificationModel>> _internalFetchNotifications(
-      String token) async {
-    debugPrint('🔔 Fetching notifications from: $_baseUrl/notifications');
-    debugPrint(
-        '🔔 Auth token: ${token.substring(0, 20)}...'); // Show first 20 chars
+    String token, {
+    int page = 1,
+  }) async {
+    final headers = await _buildHeaders(token);
+    final response = await _safeRequest(
+      request: () => _client.get(
+        Uri.parse('$_baseUrl/notifications?page=$page'),
+        headers: headers,
+      ),
+    );
 
+    final Map<String, dynamic> responseData =
+        _decodeJson(response.body, (json) => json);
+    _currentPage = (responseData['current_page'] as num?)?.toInt() ?? page;
+    _lastPage = (responseData['last_page'] as num?)?.toInt() ?? 1;
+    final List<dynamic> data = responseData['data'] as List<dynamic>? ?? [];
+    return data.map((json) => NotificationModel.fromJson(json)).toList();
+  }
+
+  Future<void> loadMoreNotifications() async {
+    if (_token == null || _isLoadingMore || !hasMore) return;
+    if (_notificationsController == null || _notificationsController!.isClosed) {
+      return;
+    }
+
+    _isLoadingMore = true;
     try {
-      final headers = await _buildHeaders(token);
-      debugPrint('🔔 Request headers prepared');
-
-      final response = await _safeRequest(
-        request: () => _client.get(
-          Uri.parse('$_baseUrl/notifications'),
-          headers: headers,
-        ),
-      );
-
-      // debugPrint(
-      //     '🔔 Notifications API response status: ${response.statusCode}');
-      // debugPrint('🔔 Notifications API response body: ${response.body}');
-
-      final Map<String, dynamic> responseData =
-          _decodeJson(response.body, (json) => json);
-      final List<dynamic> data = responseData['data'];
-
-      // debugPrint('🔔 Number of notifications received: ${data.length}');
-
-      return data.map((json) => NotificationModel.fromJson(json)).toList();
-    } catch (e, stackTrace) {
-      debugPrint('❌ Error fetching notifications: $e');
-      debugPrint('❌ Stack trace: $stackTrace');
-      rethrow;
+      final nextItems =
+          await _internalFetchNotifications(_token!, page: _currentPage + 1);
+      final existingIds = _cachedNotifications.map((n) => n.id).toSet();
+      final fresh =
+          nextItems.where((n) => !existingIds.contains(n.id)).toList();
+      _cachedNotifications = [..._cachedNotifications, ...fresh];
+      if (!_notificationsController!.isClosed) {
+        _notificationsController!.add(List.from(_cachedNotifications));
+      }
+    } catch (_) {
+    } finally {
+      _isLoadingMore = false;
     }
   }
 
@@ -168,9 +183,10 @@ class NotificationService {
       return;
     }
     try {
-      final notifications = await _internalFetchNotifications(_token!);
+      final notifications = await _internalFetchNotifications(_token!, page: 1);
+      _cachedNotifications = notifications;
       if (!_notificationsController!.isClosed) {
-        _notificationsController!.add(notifications);
+        _notificationsController!.add(List.from(_cachedNotifications));
       }
     } catch (e) {
       if (!_notificationsController!.isClosed) {
@@ -287,8 +303,12 @@ class NotificationService {
 
   void dispose() {
     _pollingTimer?.cancel();
+    _pollingTimer = null;
     _notificationsController?.close();
+    _notificationsController = null;
     _unreadCountPollingTimer?.cancel();
+    _unreadCountPollingTimer = null;
     _unreadCountController?.close();
+    _unreadCountController = null;
   }
 }

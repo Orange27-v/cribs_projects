@@ -1,11 +1,17 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
+
 import 'package:cribs_arena/constants.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
 import 'package:cribs_arena/models/agent.dart';
+import 'package:cribs_arena/screens/agents/agent_card.dart';
 import 'package:cribs_arena/services/agent_service.dart';
-import 'package:cribs_arena/screens/agents/agent_card.dart'; // Reusing existing AgentCard
-import 'package:cribs_arena/screens/agents/agent_card_skeleton.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/shimmer_box.dart';
+import 'package:cribs_arena/widgets/state_views.dart';
 import 'package:cribs_arena/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AllAgentsScreen extends StatefulWidget {
   final double userLatitude;
@@ -22,13 +28,12 @@ class AllAgentsScreen extends StatefulWidget {
 }
 
 class _AllAgentsScreenState extends State<AllAgentsScreen> {
+  final AgentService _agentService = AgentService();
+
   List<Agent> _agents = [];
-  List<Agent> _originalAgents = []; // Added for search functionality
+  List<Agent> _originalAgents = [];
   bool _isLoading = true;
   String _error = '';
-  String searchQuery = ''; // Added for search functionality
-
-  final AgentService _agentService = AgentService();
 
   @override
   void initState() {
@@ -37,22 +42,26 @@ class _AllAgentsScreenState extends State<AllAgentsScreen> {
   }
 
   Future<void> _fetchNearbyAgents() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _error = '';
     });
+
     try {
       final fetchedAgents = await _agentService.findNearbyAgents(
         widget.userLatitude,
         widget.userLongitude,
-        50.0, // Same radius as in MyFeedScreen
+        50.0,
       );
+      if (!mounted) return;
       setState(() {
         _agents = fetchedAgents;
-        _originalAgents = fetchedAgents; // Populate original list
+        _originalAgents = fetchedAgents;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = getErrorMessage(e);
         _isLoading = false;
@@ -60,14 +69,12 @@ class _AllAgentsScreenState extends State<AllAgentsScreen> {
     }
   }
 
-  // Added for search functionality
   void _filterAgents(String query) {
+    final q = query.trim().toLowerCase();
     setState(() {
-      searchQuery = query;
-      if (query.isEmpty) {
+      if (q.isEmpty) {
         _agents = _originalAgents;
       } else {
-        final q = query.toLowerCase();
         _agents = _originalAgents
             .where((agent) =>
                 agent.fullName.toLowerCase().contains(q) ||
@@ -80,153 +87,78 @@ class _AllAgentsScreenState extends State<AllAgentsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kWhite, // Changed to kWhite for consistency
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // header with back
-            Padding(
-              padding: kPaddingFromLTRB16_16_16_8,
-              child: GestureDetector(
-                onTap: () => Navigator.pop(context),
-                child: Row(
-                  children: [
-                    const Icon(Icons.arrow_back,
-                        color: kPrimaryColor, size: kIconSize24),
-                    const SizedBox(width: kSizedBoxW8),
-                    Text(
-                      kBackText,
-                      style: GoogleFonts.roboto(
-                        color: kPrimaryColor,
-                        fontSize: kFontSize16,
-                        fontWeight: FontWeight.w500,
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          const AppHeaderBar(title: 'Nearby Agents'),
+          Container(
+            color: AppColors.surface,
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.screenPaddingH,
+              10,
+              AppDimens.screenPaddingH,
+              12,
+            ),
+            child: TextField(
+              onChanged: _filterAgents,
+              style: AppTextStyles.bodyLarge,
+              decoration: const InputDecoration(
+                hintText: kSearchAgentHint,
+                prefixIcon: Icon(FeatherIcons.search, size: 19),
+              ),
+            ),
+          ),
+          const Divider(height: 0.5, thickness: 0.5),
+          Expanded(
+            child: _isLoading
+                ? LayoutBuilder(
+                    builder: (context, constraints) => GridView.builder(
+                      padding: AppDimens.adaptiveScreenInsets(context),
+                      gridDelegate: AppDimens.responsiveGridForWidth(
+                        context,
+                        constraints.maxWidth -
+                            (AppDimens.horizontalPadding(context) * 2),
+                        minTileWidth: 165,
+                        baseAspectRatio: 0.78,
                       ),
+                      itemCount: 6,
+                      itemBuilder: (_, __) => const SkeletonAgentCard(),
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: kSizedBoxH12),
-
-            // title
-            Padding(
-              padding: kPaddingH16,
-              child: Text(
-                kAllAgentsTitle, // Using new constant
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize16,
-                  fontWeight: FontWeight.w400,
-                  color: kDarkTextColor,
-                  letterSpacing: 0.4,
-                ),
-              ),
-            ),
-            const SizedBox(
-                height:
-                    kSizedBoxH8), // Commented out as in recommended_property_screen.dart
-
-            // search
-            Padding(
-              padding: kPaddingH16,
-              child: TextField(
-                style: GoogleFonts.roboto(color: kDarkTextColor),
-                onChanged: _filterAgents, // Using new filter method
-                decoration: InputDecoration(
-                  hintText: kSearchAgentHint, // Using new constant
-                  hintStyle: GoogleFonts.roboto(color: kGrey500),
-                  prefixIcon: const Icon(Icons.search, color: kGrey500),
-                  filled: true,
-                  fillColor: kGrey100,
-                  contentPadding: kPaddingV14,
-                  border: const OutlineInputBorder(
-                    borderRadius: kRadius12,
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: kSizedBoxH12),
-
-            // Agents Grid
-            Expanded(
-              child: CustomRefreshIndicator(
-                onRefresh: _fetchNearbyAgents,
-                child: _isLoading
-                    ? Padding(
-                        padding: const EdgeInsets.all(kSizedBoxW10),
-                        child: GridView.builder(
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: kSizedBoxW14,
-                            mainAxisSpacing: kSizedBoxH14,
-                            childAspectRatio: 0.72,
-                          ),
-                          itemCount: 6,
-                          itemBuilder: (context, index) {
-                            return const AgentCardSkeleton();
-                          },
-                        ),
+                  )
+                : _error.isNotEmpty
+                    ? ErrorStateView(
+                        message: _error,
+                        onRetry: _fetchNearbyAgents,
                       )
-                    : _error.isNotEmpty
-                        ? SingleChildScrollView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            child: SizedBox(
-                              height: MediaQuery.of(context).size.height * 0.6,
-                              child: Center(child: Text(_error)),
-                            ),
+                    : _agents.isEmpty
+                        ? const EmptyStateView(
+                            icon: FeatherIcons.users,
+                            title: 'No agents found nearby',
+                            subtitle: 'Try another search query or check back soon.',
                           )
-                        : _agents.isEmpty
-                            ? SingleChildScrollView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                child: SizedBox(
-                                  height:
-                                      MediaQuery.of(context).size.height * 0.6,
-                                  child: Center(
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        const CircleImageContainer(
-                                          imagePath:
-                                              'assets/images/magnifier.png',
-                                          size: 100,
-                                        ),
-                                        const SizedBox(height: 20),
-                                        Text(
-                                          'No agents found near you.',
-                                          style: GoogleFonts.roboto(
-                                            fontSize: 16,
-                                            color: kGrey,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                        : RefreshIndicator(
+                            color: AppColors.primary,
+                            onRefresh: _fetchNearbyAgents,
+                            child: LayoutBuilder(
+                              builder: (context, constraints) =>
+                                  GridView.builder(
+                                padding: AppDimens.adaptiveScreenInsets(context),
+                                gridDelegate: AppDimens.responsiveGridForWidth(
+                                  context,
+                                  constraints.maxWidth -
+                                      (AppDimens.horizontalPadding(context) *
+                                          2),
+                                  minTileWidth: 165,
+                                  baseAspectRatio: 0.78,
                                 ),
-                              )
-                            : Padding(
-                                padding: const EdgeInsets.all(kSizedBoxW10),
-                                child: GridView.builder(
-                                  gridDelegate:
-                                      const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
-                                    crossAxisSpacing: kSizedBoxW14,
-                                    mainAxisSpacing: kSizedBoxH14,
-                                    childAspectRatio: 0.80,
-                                  ),
-                                  itemCount: _agents.length,
-                                  itemBuilder: (context, index) {
-                                    final agent = _agents[index];
-                                    return AgentCard(agent: agent);
-                                  },
-                                ),
+                                itemCount: _agents.length,
+                                itemBuilder: (_, i) =>
+                                    AgentCard(agent: _agents[i]),
                               ),
-              ),
-            ),
-          ],
-        ),
+                            ),
+                          ),
+          ),
+        ],
       ),
     );
   }

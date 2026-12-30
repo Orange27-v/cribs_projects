@@ -12,7 +12,7 @@ class FullScreenImageViewer extends StatefulWidget {
   });
 
   @override
-  _FullScreenImageViewerState createState() => _FullScreenImageViewerState();
+  State<FullScreenImageViewer> createState() => _FullScreenImageViewerState();
 }
 
 class _FullScreenImageViewerState extends State<FullScreenImageViewer> {

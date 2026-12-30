@@ -166,7 +166,7 @@ class _PropertyListWidgetState extends State<PropertyListWidget> {
         padding: kPaddingH16,
         child: Text(
           widget.title,
-          style: GoogleFonts.roboto(
+          style: GoogleFonts.urbanist(
             fontSize: kFontSize18,
             fontWeight: FontWeight.w400,
             color: kBlack87,
@@ -184,10 +184,10 @@ class _PropertyListWidgetState extends State<PropertyListWidget> {
         child: TextField(
           onChanged: _isLoading ? null : _filterProperties,
           enabled: !_isLoading,
-          style: GoogleFonts.roboto(color: kBlack87, fontSize: kFontSize14),
+          style: GoogleFonts.urbanist(color: kBlack87, fontSize: kFontSize14),
           decoration: InputDecoration(
             hintText: widget.searchHint,
-            hintStyle: GoogleFonts.roboto(color: kGrey, fontSize: kFontSize14),
+            hintStyle: GoogleFonts.urbanist(color: kGrey, fontSize: kFontSize14),
             prefixIcon:
                 const Icon(Icons.search, color: kGrey, size: kIconSize22),
             filled: true,
@@ -262,7 +262,7 @@ class _PropertyListWidgetState extends State<PropertyListWidget> {
             const SizedBox(height: 20),
             Text(
               kNoPropertiesFoundText,
-              style: GoogleFonts.roboto(
+              style: GoogleFonts.urbanist(
                 fontSize: kFontSize18,
                 fontWeight: FontWeight.w500,
                 color: kBlack54,
@@ -271,7 +271,7 @@ class _PropertyListWidgetState extends State<PropertyListWidget> {
             const SizedBox(height: kSizedBoxH8),
             Text(
               kAdjustSearchCriteriaText,
-              style: GoogleFonts.roboto(fontSize: kFontSize14, color: kGrey),
+              style: GoogleFonts.urbanist(fontSize: kFontSize14, color: kGrey),
             ),
           ],
         ),

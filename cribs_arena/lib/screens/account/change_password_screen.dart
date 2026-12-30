@@ -1,11 +1,14 @@
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/services/user_service.dart';
 import 'package:cribs_arena/utils/snackbar_helper.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/settings_kit.dart';
+import 'package:cribs_arena/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flash/flash.dart';
 import 'package:flutter/material.dart';
-
-import 'package:cribs_arena/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
-import 'package:cribs_arena/services/user_service.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -33,121 +36,144 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   }
 
   Future<void> _handleChangePassword() async {
-    // 1. Client-side validation
     if (_currentPasswordController.text.isEmpty ||
         _newPasswordController.text.isEmpty ||
         _confirmNewPasswordController.text.isEmpty) {
-      SnackbarHelper.showError(context, 'All fields are required.',
-          position: FlashPosition.bottom);
+      SnackbarHelper.showError(
+        context,
+        'All fields are required.',
+        position: FlashPosition.bottom,
+      );
       return;
     }
 
     if (_newPasswordController.text != _confirmNewPasswordController.text) {
-      SnackbarHelper.showError(context, 'New passwords do not match.',
-          position: FlashPosition.bottom);
+      SnackbarHelper.showError(
+        context,
+        'New passwords do not match.',
+        position: FlashPosition.bottom,
+      );
       return;
     }
 
     if (_newPasswordController.text.length < 6) {
       SnackbarHelper.showError(
-          context, 'Password must be at least 6 characters long.',
-          position: FlashPosition.bottom);
+        context,
+        'Password must be at least 6 characters long.',
+        position: FlashPosition.bottom,
+      );
       return;
     }
 
     if (_newPasswordController.text == _currentPasswordController.text) {
       SnackbarHelper.showError(
-          context, 'New password cannot be the same as the current password.',
-          position: FlashPosition.bottom);
+        context,
+        'New password cannot match your current password.',
+        position: FlashPosition.bottom,
+      );
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
-      // 2. Update password in backend
       await _userService.updatePassword(
         _currentPasswordController.text,
         _newPasswordController.text,
         _confirmNewPasswordController.text,
       );
-
-      // 3. Show success and navigate back
       if (!mounted) return;
-      SnackbarHelper.showSuccess(context, 'Password updated successfully!',
-          position: FlashPosition.bottom);
+      SnackbarHelper.showSuccess(
+        context,
+        'Password updated successfully!',
+        position: FlashPosition.bottom,
+      );
       Navigator.of(context).pop();
     } catch (e) {
+      if (!mounted) return;
       String errorMessage = e.toString().replaceFirst('Exception: ', '');
       if (errorMessage.contains('wrong-password')) {
         errorMessage = 'Incorrect current password.';
       } else if (errorMessage.contains('weak-password')) {
         errorMessage = 'The new password is too weak.';
       }
-      SnackbarHelper.showError(context, errorMessage,
-          position: FlashPosition.bottom);
+      SnackbarHelper.showError(
+        context,
+        errorMessage,
+        position: FlashPosition.bottom,
+      );
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: const PrimaryAppBar(
-        title: Text('Change Password'),
-      ),
-      body: SingleChildScrollView(
-        padding: kPaddingAll16,
-        child: CardContainer(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Update your password',
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize18,
-                  fontWeight: FontWeight.bold,
-                  color: kBlack,
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          const AppHeaderBar(title: 'Change Password'),
+          Expanded(
+            child: ListView(
+              padding: AppDimens.screenInsets,
+              children: [
+                SettingsGroup(
+                  label: 'Update Credentials',
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const IconTile(
+                              icon: FeatherIcons.lock,
+                              size: 34,
+                              iconSize: 16,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Choose a strong password with at least 6 characters.',
+                                style: AppTextStyles.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        CustomPasswordField(
+                          controller: _currentPasswordController,
+                          labelText: 'Current Password',
+                          hintText: 'Enter current password',
+                        ),
+                        const SizedBox(height: 14),
+                        CustomPasswordField(
+                          controller: _newPasswordController,
+                          labelText: 'New Password',
+                          hintText: 'Enter new password',
+                        ),
+                        const SizedBox(height: 14),
+                        CustomPasswordField(
+                          controller: _confirmNewPasswordController,
+                          labelText: 'Confirm New Password',
+                          hintText: 'Confirm new password',
+                        ),
+                        const SizedBox(height: 22),
+                        PrimaryButton(
+                          text: 'Update Password',
+                          isLoading: _isLoading,
+                          onPressed: _isLoading ? null : _handleChangePassword,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: kSizedBoxH24),
-              CustomPasswordField(
-                controller: _currentPasswordController,
-                labelText: 'Current Password',
-                hintText: 'Enter your current password',
-              ),
-              const SizedBox(height: kSizedBoxH16),
-              CustomPasswordField(
-                controller: _newPasswordController,
-                labelText: 'New Password',
-                hintText: 'Enter your new password',
-              ),
-              const SizedBox(height: kSizedBoxH16),
-              CustomPasswordField(
-                controller: _confirmNewPasswordController,
-                labelText: 'Confirm New Password',
-                hintText: 'Confirm your new password',
-              ),
-              const SizedBox(height: kSizedBoxH24),
-              _buildChangePasswordButton(),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
-    );
-  }
-
-  Widget _buildChangePasswordButton() {
-    return PrimaryButton(
-      text: 'Change Password',
-      isLoading: _isLoading,
-      onPressed: _handleChangePassword,
     );
   }
 }

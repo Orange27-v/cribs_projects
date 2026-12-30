@@ -188,9 +188,33 @@ class PropertyService {
     }
   }
 
-  Future<PropertyListResponse> getAllProperties({int page = 1}) async {
+  Future<PropertyListResponse> getAllProperties({
+    int page = 1,
+    int perPage = 20,
+    String? search,
+    String? listingType,
+    String? propertyType,
+    int? minBeds,
+    int? minBaths,
+    double? minPrice,
+    double? maxPrice,
+  }) async {
     try {
-      final response = await _get('/properties?page=$page');
+      final queryParams = <String, String>{
+        'page': '$page',
+        'per_page': '$perPage',
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+        if (listingType != null && listingType.isNotEmpty)
+          'listing_type': listingType,
+        if (propertyType != null && propertyType.isNotEmpty)
+          'type': propertyType,
+        if (minBeds != null && minBeds > 0) 'beds': '$minBeds',
+        if (minBaths != null && minBaths > 0) 'baths': '$minBaths',
+        if (minPrice != null) 'min_price': '$minPrice',
+        if (maxPrice != null) 'max_price': '$maxPrice',
+      };
+      final queryString = Uri(queryParameters: queryParams).query;
+      final response = await _get('/properties?$queryString');
       final data = _decodeJson<PropertyListResponse>(
         response.body,
         (json) {
@@ -203,6 +227,7 @@ class PropertyService {
               data: propertiesList,
               currentPage: pagination?['current_page'] as int? ?? 1,
               lastPage: pagination?['last_page'] as int? ?? 1,
+              total: pagination?['total'] as int? ?? propertiesList.length,
             );
           }
           throw NetworkException(
@@ -212,6 +237,40 @@ class PropertyService {
         },
       );
       return data;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<PropertyListResponse> getPropertiesByAgentIdPaginated(
+    String agentId, {
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    try {
+      final response =
+          await _get('/agents/$agentId/properties?page=$page&per_page=$perPage');
+      return _decodeJson<PropertyListResponse>(
+        response.body,
+        (json) {
+          if (json is Map<String, dynamic>) {
+            final propertiesList = (json['data'] as List)
+                .map((e) => Property.fromJson(e))
+                .toList();
+            final pagination = json['pagination'] as Map<String, dynamic>?;
+            return PropertyListResponse(
+              data: propertiesList,
+              currentPage: pagination?['current_page'] as int? ?? 1,
+              lastPage: pagination?['last_page'] as int? ?? 1,
+              total: pagination?['total'] as int? ?? propertiesList.length,
+            );
+          }
+          throw NetworkException(
+            'Unexpected JSON format for agent properties list',
+            NetworkErrorType.serverError,
+          );
+        },
+      );
     } catch (e) {
       rethrow;
     }
@@ -293,11 +352,13 @@ class PropertyListResponse {
   final List<Property> data;
   final int currentPage;
   final int lastPage;
+  final int total;
 
   PropertyListResponse({
     required this.data,
     required this.currentPage,
     required this.lastPage,
+    this.total = 0,
   });
 
   bool get hasNextPage => currentPage < lastPage;

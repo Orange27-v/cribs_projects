@@ -1,7 +1,10 @@
-// lib/screen/user/user_widgets/navigation_tabs_widget.dart
 import 'package:flutter/material.dart';
-import '../../../constants.dart'; // Adjust path as necessary
 
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_dimens.dart';
+import '../../../widgets/segmented_pill_bar.dart';
+
+/// Clean segmented pill tab switcher delegating to unified [SegmentedPillBar].
 class NavigationTabsWidget extends StatelessWidget {
   final int currentTabIndex;
   final GlobalKey tabBarKey;
@@ -18,62 +21,30 @@ class NavigationTabsWidget extends StatelessWidget {
     required this.onTabChanged,
   });
 
-  // Helper method for individual tabs (now part of this widget)
-  Widget _buildTab(String title, int index) {
-    final isSelected = currentTabIndex == index;
-    return GestureDetector(
-      onTap: () => onTabChanged(index),
-      child: Container(
-        alignment: Alignment.center,
-        padding: kPaddingH4V8,
-        decoration: BoxDecoration(
-          color: isSelected ? kGrey100Opacity06 : Colors.transparent,
-          borderRadius: kRadius8,
-        ),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: kFontSize16,
-            fontWeight: FontWeight.w500,
-            color: isSelected ? kPrimaryColor : kBlack,
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: kPaddingH16,
-      child: Stack(
-        alignment: Alignment.bottomLeft,
-        children: [
-          SizedBox(
-            height: kSizedBoxH40,
-            child: Row(
-              key: tabBarKey,
-              children: [
-                Expanded(child: _buildTab(kSearchText, 0)),
-                Expanded(child: _buildTab(kMyFeedText, 1)),
-              ],
-            ),
+    return Container(
+      key: tabBarKey,
+      color: AppColors.surface,
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.screenPaddingH,
+        8,
+        AppDimens.screenPaddingH,
+        10,
+      ),
+      child: SegmentedPillBar(
+        items: const [
+          SegmentTabItem(
+            label: 'Explore Map',
+            icon: Icons.map_outlined,
           ),
-          AnimatedPositioned(
-            duration: kDuration300ms,
-            curve: Curves.easeOutCubic,
-            left: indicatorLeft,
-            width: indicatorWidth,
-            height: kSizedBoxH3,
-            bottom: kSizedBoxH0,
-            child: Container(
-              decoration: BoxDecoration(
-                color: kPrimaryColor,
-                borderRadius: kRadius2,
-              ),
-            ),
+          SegmentTabItem(
+            label: 'My Feed',
+            icon: Icons.explore_outlined,
           ),
         ],
+        selectedIndex: currentTabIndex,
+        onChanged: onTabChanged,
       ),
     );
   }

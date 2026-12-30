@@ -57,13 +57,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   final prefs = await SharedPreferences.getInstance();
                   await prefs.setBool('onboarded_user', true);
 
-                  if (mounted) {
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(
-                        builder: (context) => const MainLayout(),
-                      ),
-                    );
-                  }
+                  if (!context.mounted) return;
+                  Navigator.of(context).pushReplacement(
+                    MaterialPageRoute(
+                      builder: (context) => const MainLayout(),
+                    ),
+                  );
                 },
               ),
               const Spacer(flex: 3),

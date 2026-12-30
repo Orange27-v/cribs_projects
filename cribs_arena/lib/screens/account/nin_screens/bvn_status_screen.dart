@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
 import 'package:flutter/material.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
 import 'package:cribs_arena/services/bvn_service.dart';
 import 'package:cribs_arena/screens/account/widgets/pending_status_widget.dart';
 import 'package:cribs_arena/screens/account/widgets/bvn_status_widget.dart';
@@ -244,19 +245,24 @@ class _BvnStatusScreenState extends State<BvnStatusScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: const PrimaryAppBar(
-        title: Text('BVN VERIFICATION STATUS'),
-      ),
-      body: Padding(
-        padding: kPaddingAll16,
-        child: _isLoading || _verificationStatus == null
-            ? PendingStatusWidget(
-                message: _errorMessage ?? 'Checking BVN verification status...')
-            : BvnStatusWidget(
-                responsePayload: _verificationStatus!,
-                onRetry: _handleRetry,
-              ),
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          const AppHeaderBar(title: 'BVN Verification Status'),
+          Expanded(
+            child: Padding(
+              padding: AppDimens.screenInsets,
+              child: _isLoading || _verificationStatus == null
+                  ? PendingStatusWidget(
+                      message: _errorMessage ??
+                          'Checking BVN verification status...')
+                  : BvnStatusWidget(
+                      responsePayload: _verificationStatus!,
+                      onRetry: _handleRetry,
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }

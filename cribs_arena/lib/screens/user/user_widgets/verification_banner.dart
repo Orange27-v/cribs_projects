@@ -1,12 +1,18 @@
+import 'dart:async';
+
+import 'package:cribs_arena/provider/user_provider.dart';
+import 'package:cribs_arena/screens/account/bvn_verification_screen.dart';
+import 'package:cribs_arena/screens/account/nin_screens/nin_verification_details_screen.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:marquee/marquee.dart';
 import 'package:provider/provider.dart';
-import 'package:cribs_arena/provider/user_provider.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:cribs_arena/screens/account/nin_screens/nin_verification_details_screen.dart';
-import 'package:cribs_arena/screens/account/bvn_verification_screen.dart';
-import 'dart:async';
 
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_dimens.dart';
+import '../../../core/constants/app_text_styles.dart';
+
+/// Continuously scrolling verification ticker shown at the top of HomeScreen.
 class VerificationBanner extends StatefulWidget {
   const VerificationBanner({super.key});
 
@@ -25,18 +31,10 @@ class _VerificationBannerState extends State<VerificationBanner> {
   }
 
   void _dismissBanner() {
-    setState(() {
-      _isDismissed = true;
-    });
-
-    // Set a timer to show the banner again after 5 minutes
-    _timer?.cancel(); // Cancel any existing timer
+    setState(() => _isDismissed = true);
+    _timer?.cancel();
     _timer = Timer(const Duration(minutes: 5), () {
-      if (mounted) {
-        setState(() {
-          _isDismissed = false;
-        });
-      }
+      if (mounted) setState(() => _isDismissed = false);
     });
   }
 
@@ -44,139 +42,95 @@ class _VerificationBannerState extends State<VerificationBanner> {
   Widget build(BuildContext context) {
     if (_isDismissed) return const SizedBox.shrink();
 
-    final userProvider = Provider.of<UserProvider>(context);
-    final user = userProvider.user;
-
-    // Check verification status
-    // Database fields: nin_verification and bvn_verification are integers (0 = not verified, 1 = verified)
+    final user = context.watch<UserProvider>().user;
     final bool isNinVerified = (user?['nin_verification'] ?? 0) == 1;
     final bool isBvnVerified = (user?['bvn_verification'] ?? 0) == 1;
 
-    // If both are verified, don't show the banner
     if (isNinVerified && isBvnVerified) {
       return const SizedBox.shrink();
     }
 
-    // Determine the message based on verification status
-    String message;
-    if (!isNinVerified && !isBvnVerified) {
-      message =
-          'Verify your NIN and BVN to unlock all features and gain trust from agents';
-    } else if (isNinVerified && !isBvnVerified) {
-      message =
-          'Great! Your NIN is verified. Now verify your BVN to complete your profile';
-    } else {
-      message =
-          'Verify your BVN and NIN to unlock all features and gain trust from agents';
-    }
+    final String message = !isNinVerified && !isBvnVerified
+        ? 'Verify your NIN and BVN to unlock all features and gain trust from agents'
+        : !isNinVerified
+            ? 'Verify your NIN to unlock full access and gain trust from agents'
+            : 'Great! Your NIN is verified. Complete BVN verification to finish your profile';
 
-    return GestureDetector(
-      onTap: () {
-        // Navigate to appropriate verification screen
-        if (!isNinVerified) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const NinVerificationDetailsScreen(),
-            ),
-          );
-        } else if (!isBvnVerified) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const BvnVerificationScreen(),
-            ),
-          );
-        }
-      },
-      child: Container(
-        margin: const EdgeInsets.symmetric(
-            horizontal: kSizedBoxH16, vertical: kSizedBoxH8),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              kLightBlue.withValues(alpha: 0.1),
-              kPrimaryColor.withValues(alpha: 0.1),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: kRadius8,
-          border: Border.all(
-            color: kLightBlue.withValues(alpha: 0.3),
-            width: kStrokeWidth1_5,
-          ),
+    return Container(
+      margin: EdgeInsets.fromLTRB(
+        AppDimens.horizontalPadding(context),
+        6,
+        AppDimens.horizontalPadding(context),
+        4,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(AppDimens.radiusSmall + 2),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.25),
+          width: AppDimens.borderWidth,
         ),
-        child: ClipRRect(
-          borderRadius: kRadius8,
-          child: SizedBox(
-            height: 25,
-            child: Row(
-              children: [
-                // Verification Icon
-                Container(
-                  width: 25,
-                  height: 25,
-                  decoration: BoxDecoration(
-                    color: kLightBlue.withValues(alpha: 0.2),
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(8),
-                      bottomLeft: Radius.circular(8),
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.verified_user,
-                    color: kPrimaryColor,
-                    size: 16,
-                  ),
-                ),
-                // Marquee Text
-                Expanded(
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: kSizedBoxH8),
-                    child: Marquee(
-                      text: message,
-                      style: const TextStyle(
-                        fontSize: kFontSize10,
-                        fontWeight: FontWeight.w500,
-                        color: kPrimaryColor,
-                      ),
-                      scrollAxis: Axis.horizontal,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      blankSpace: kSizedBoxW50,
-                      velocity: 30.0,
-                      pauseAfterRound: const Duration(seconds: 2),
-                      startPadding: kSizedBoxW10,
-                      accelerationDuration: const Duration(seconds: 1),
-                      accelerationCurve: Curves.linear,
-                      decelerationDuration: const Duration(milliseconds: 500),
-                      decelerationCurve: Curves.easeOut,
-                    ),
-                  ),
-                ),
-                // Dismiss Button
-                GestureDetector(
-                  onTap: _dismissBanner,
-                  child: Container(
-                    width: 25,
-                    height: 25,
-                    decoration: BoxDecoration(
-                      color: Colors.transparent,
-                      borderRadius: const BorderRadius.only(
-                        topRight: Radius.circular(8),
-                        bottomRight: Radius.circular(8),
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.close,
-                      color: kPrimaryColor,
-                      size: 14,
-                    ),
-                  ),
-                ),
-              ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppDimens.radiusSmall + 2),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => !isNinVerified
+                  ? const NinVerificationDetailsScreen()
+                  : const BvnVerificationScreen(),
             ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            children: [
+              const Icon(
+                FeatherIcons.shield,
+                size: 15,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SizedBox(
+                  height: 20,
+                  child: Marquee(
+                    text: message,
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.primaryDark,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11.5,
+                    ),
+                    scrollAxis: Axis.horizontal,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    blankSpace: 48.0,
+                    velocity: 32.0,
+                    pauseAfterRound: const Duration(seconds: 2),
+                    startPadding: 8.0,
+                    accelerationDuration: const Duration(milliseconds: 800),
+                    accelerationCurve: Curves.linear,
+                    decelerationDuration: const Duration(milliseconds: 400),
+                    decelerationCurve: Curves.easeOut,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: _dismissBanner,
+                borderRadius: BorderRadius.circular(12),
+                child: const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Icon(
+                    FeatherIcons.x,
+                    size: 14,
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -1,34 +1,43 @@
-import 'package:cribs_arena/screens/chat/conversation.dart';
-
-import 'package:cribs_arena/services/chat_service.dart';
-import 'package:provider/provider.dart';
-import 'package:cribs_arena/provider/user_provider.dart';
-import 'package:cribs_arena/utils/snackbar_helper.dart';
-import 'package:cribs_arena/utils/error_handler.dart';
-import 'package:flash/flash.dart';
-import 'package:cribs_arena/models/agent.dart';
-import 'package:cribs_arena/screens/agents/agent_profile_bottom_sheet.dart';
-import 'package:cribs_arena/services/update_inspection_services.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
-import 'package:cribs_arena/models/property.dart'; // Import the Property model
-import 'package:cribs_arena/utils/string_extensions.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/core/navigation/app_navigator.dart';
+import 'package:cribs_arena/core/utils/formatters.dart';
 import 'package:cribs_arena/helpers/chat_helper.dart';
+import 'package:cribs_arena/models/agent.dart';
+import 'package:cribs_arena/models/property.dart';
+import 'package:cribs_arena/provider/user_provider.dart';
+import 'package:cribs_arena/screens/agents/agent_profile_bottom_sheet.dart';
+import 'package:cribs_arena/screens/chat/conversation.dart';
+import 'package:cribs_arena/screens/review/review_screen.dart';
+import 'package:cribs_arena/services/chat_service.dart';
+import 'package:cribs_arena/services/update_inspection_services.dart';
+import 'package:cribs_arena/utils/error_handler.dart';
+import 'package:cribs_arena/utils/snackbar_helper.dart';
+import 'package:cribs_arena/utils/string_extensions.dart';
+import 'package:cribs_arena/widgets/app_network_image.dart';
+import 'package:cribs_arena/widgets/content_card.dart';
+import 'package:cribs_arena/widgets/status_badge.dart';
+import 'package:cribs_arena/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flash/flash.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
+/// Clean, scannable appointment card showing agent, property, schedule, fee,
+/// and contextual actions without hiding key details behind an accordion.
 class ScheduleCard extends StatefulWidget {
   final dynamic booking;
   final VoidCallback? onStatusChanged;
   final UpdateInspectionService updateInspectionService;
 
-  const ScheduleCard(
-      {super.key,
-      required this.booking,
-      this.onStatusChanged,
-      required this.updateInspectionService});
+  const ScheduleCard({
+    super.key,
+    required this.booking,
+    this.onStatusChanged,
+    required this.updateInspectionService,
+  });
 
   @override
   State<ScheduleCard> createState() => ScheduleCardState();
@@ -44,11 +53,17 @@ class ScheduleCardState extends State<ScheduleCard> {
     _booking = widget.booking;
   }
 
+  @override
+  void didUpdateWidget(covariant ScheduleCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.booking != oldWidget.booking) {
+      _booking = widget.booking;
+    }
+  }
+
   Future<void> _cancelBooking(String reason) async {
     if (!mounted) return;
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
       await widget.updateInspectionService.cancelInspection(
@@ -57,28 +72,28 @@ class ScheduleCardState extends State<ScheduleCard> {
       );
       if (mounted) {
         widget.onStatusChanged?.call();
-        SnackbarHelper.showInfo(context, 'Booking status updated to Cancelled.',
-            position: FlashPosition.bottom);
+        SnackbarHelper.showInfo(
+          context,
+          'Appointment cancelled.',
+          position: FlashPosition.bottom,
+        );
       }
     } catch (e) {
       if (mounted) {
-        SnackbarHelper.showError(context, ErrorHandler.getErrorMessage(e),
-            position: FlashPosition.bottom);
+        SnackbarHelper.showError(
+          context,
+          ErrorHandler.getErrorMessage(e),
+          position: FlashPosition.bottom,
+        );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _completeBooking() async {
     if (!mounted) return;
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
       await widget.updateInspectionService.completeInspection(
@@ -86,28 +101,28 @@ class ScheduleCardState extends State<ScheduleCard> {
       );
       if (mounted) {
         widget.onStatusChanged?.call();
-        SnackbarHelper.showInfo(context, 'Booking status updated to Completed.',
-            position: FlashPosition.bottom);
+        SnackbarHelper.showSuccess(
+          context,
+          'Appointment marked as completed.',
+          position: FlashPosition.bottom,
+        );
       }
     } catch (e) {
       if (mounted) {
-        SnackbarHelper.showError(context, ErrorHandler.getErrorMessage(e),
-            position: FlashPosition.bottom);
+        SnackbarHelper.showError(
+          context,
+          ErrorHandler.getErrorMessage(e),
+          position: FlashPosition.bottom,
+        );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _rescheduleBooking(DateTime newDate, TimeOfDay newTime) async {
     if (!mounted) return;
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
       await widget.updateInspectionService.rescheduleInspection(
@@ -117,67 +132,62 @@ class ScheduleCardState extends State<ScheduleCard> {
       );
       if (mounted) {
         widget.onStatusChanged?.call();
-        SnackbarHelper.showInfo(context, 'Reschedule Complete',
-            position: FlashPosition.bottom);
+        SnackbarHelper.showSuccess(
+          context,
+          'Appointment rescheduled.',
+          position: FlashPosition.bottom,
+        );
       }
     } catch (e) {
       if (mounted) {
-        SnackbarHelper.showError(context, ErrorHandler.getErrorMessage(e),
-            position: FlashPosition.bottom);
+        SnackbarHelper.showError(
+          context,
+          ErrorHandler.getErrorMessage(e),
+          position: FlashPosition.bottom,
+        );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _startOrNavigateToChat() async {
-    if (!mounted) return;
-    setState(() {
-      _isLoading = true;
-    });
+    if (!mounted || _booking['agent'] == null) return;
+    setState(() => _isLoading = true);
 
     try {
       final userProvider = Provider.of<UserProvider>(context, listen: false);
       final currentUser = userProvider.user;
-      final agent = Agent.fromJson(_booking['agent']);
-
       if (currentUser == null) {
-        throw Exception('User not logged in');
+        throw Exception('Please log in to message the agent.');
       }
 
-      // Get user_id and validate
       final rawUserId = currentUser['user_id'];
       if (rawUserId == null) {
         throw Exception('User ID not found. Please log in again.');
       }
 
-      final userId = 'user_$rawUserId'; // Add user_ prefix for MongoDB format
+      final agent = Agent.fromJson(_booking['agent']);
+      final userId = 'user_$rawUserId';
       final agentId = 'agent_${agent.agentId}';
 
-      final chatService = ChatService();
-      // Create prefilled message with booking details
       final property = _booking['property'];
-      final propertyTitle = property?['title'] ?? 'the property';
-      final bookingDate = _booking['booking_date'] != null
-          ? DateFormat('MMM d, yyyy')
-              .format(DateTime.parse(_booking['booking_date']))
+      final propertyTitle = property?['title']?.toString() ?? 'the property';
+      final rawDate = _booking['inspection_date'] ?? _booking['booking_date'];
+      final bookingDate = rawDate != null
+          ? DateFormat('MMM d, yyyy').format(DateTime.parse(rawDate.toString()))
           : '';
 
-      final userAvatarUrl =
-          ChatHelper.getFullImageUrl(currentUser['profile_picture_url']);
+      final userAvatarUrl = ChatHelper.getFullImageUrl(
+        currentUser['profile_picture_url']?.toString(),
+      );
       final agentAvatarUrl = ChatHelper.getFullImageUrl(agent.profileImage);
 
-      debugPrint('👤 User avatar URL: $userAvatarUrl');
-      debugPrint('👨‍💼 Agent avatar URL: $agentAvatarUrl');
-
+      final chatService = ChatService();
       final conversationId = await chatService.findOrCreateConversation(
         userId: userId,
         agentId: agentId,
-        userName: currentUser['full_name'] ?? 'You',
+        userName: currentUser['full_name']?.toString() ?? 'You',
         userAvatar: userAvatarUrl,
         agentName: agent.fullName,
         agentAvatar: agentAvatarUrl,
@@ -190,424 +200,387 @@ class ScheduleCardState extends State<ScheduleCard> {
 
       if (mounted) {
         final prefilledMessage = bookingDate.isNotEmpty
-            ? 'Hi! I have a booking for $propertyTitle on $bookingDate. '
-            : 'Hi! I have a booking for $propertyTitle. ';
+            ? 'Hi! Regarding my inspection for $propertyTitle on $bookingDate.'
+            : 'Hi! Regarding my inspection for $propertyTitle.';
 
-        Navigator.push(
+        AppNavigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) => ConversationScreen(
-              conversationId: conversationId,
-              otherParticipantId: agentId,
-              agentName: agent.fullName,
-              agentImageUrl: agentAvatarUrl,
-              initialMessage: prefilledMessage,
-            ),
+          ConversationScreen(
+            conversationId: conversationId,
+            otherParticipantId: agentId,
+            agentName: agent.fullName,
+            agentImageUrl: agentAvatarUrl,
+            initialMessage: prefilledMessage,
           ),
         );
       }
     } catch (e) {
       if (mounted) {
-        SnackbarHelper.showError(context, ErrorHandler.getErrorMessage(e),
-            position: FlashPosition.bottom);
+        SnackbarHelper.showError(
+          context,
+          ErrorHandler.getErrorMessage(e),
+          position: FlashPosition.bottom,
+        );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  (Color, Color, IconData) _statusStyle(String status) {
+    return switch (status) {
+      'completed' => (
+          AppColors.success,
+          AppColors.successLight,
+          FeatherIcons.checkCircle,
+        ),
+      'cancelled' => (
+          AppColors.danger,
+          AppColors.dangerLight,
+          FeatherIcons.xCircle,
+        ),
+      'rescheduled' => (
+          AppColors.warning,
+          AppColors.warningLight,
+          FeatherIcons.clock,
+        ),
+      _ => (
+          AppColors.primary,
+          AppColors.primaryLight,
+          FeatherIcons.calendar,
+        ),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: const BoxDecoration(
-        color: kWhite,
-        borderRadius: kRadius12,
-      ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          key: ValueKey(widget.booking['id']),
-          tilePadding: const EdgeInsets.all(10),
-          title: _buildTitle(),
-          children: <Widget>[
-            _buildExpandedContent(),
-          ],
-        ),
-      ),
-    );
-  }
+    final agentMap = _booking['agent'];
+    final Agent? agent = agentMap != null ? Agent.fromJson(agentMap) : null;
+    final agentName = (agent != null && agent.fullName.isNotEmpty)
+        ? agent.fullName
+        : 'Unknown Agent';
+    final agentSubtitle = (agent?.area?.isNotEmpty == true)
+        ? agent!.area!
+        : 'Property Inspection';
 
-  Widget _buildTitle() {
-    final agentData = _booking['agent'];
-    if (agentData == null) {
-      // Handle case where agent data is missing
-      return Row(children: [
-        CircleAvatar(
-          radius: 28,
-          backgroundColor: kGrey100,
-        ),
-        SizedBox(width: MediaQuery.of(context).size.width < 380 ? 8 : 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Unknown Agent',
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize16,
-                  fontWeight: FontWeight.w500,
-                  color: kBlack,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 8),
-              _buildStatusTags(),
-              const SizedBox(height: 8),
-              _buildDateTimeAndAmount(),
-            ],
-          ),
-        ),
-      ]);
+    final status =
+        (_booking['status']?.toString() ?? 'scheduled').toLowerCase();
+    final (statusColor, statusBg, statusIcon) = _statusStyle(status);
+
+    final rawDate = _booking['inspection_date']?.toString();
+    DateTime? parsedDate;
+    if (rawDate != null && rawDate.isNotEmpty) {
+      parsedDate = DateTime.tryParse(rawDate);
     }
-    final Agent agent = Agent.fromJson(agentData);
-    final agentName = agent.fullName;
-    final agentImage = (agent.profileImage.isNotEmpty)
-        ? NetworkImage(ChatHelper.getFullImageUrl(agent.profileImage))
-        : const AssetImage('assets/images/default_profile.jpg')
-            as ImageProvider;
+    final formattedDate =
+        parsedDate != null ? DateFormat('EEE, d MMM').format(parsedDate) : 'TBD';
+    final formattedTime =
+        parsedDate != null ? DateFormat('h:mm a').format(parsedDate) : 'TBD';
+    final amountNum = num.tryParse(_booking['amount']?.toString() ?? '0') ?? 0;
 
-    return Row(
-      children: [
-        GestureDetector(
-          onTap: () {
-            showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: Colors.transparent,
-              builder: (context) => AgentProfileBottomSheet(agent: agent),
-            );
-          },
-          child: CircleAvatar(
-            radius: 28,
-            backgroundImage: agentImage,
-            backgroundColor: kGrey100,
-          ),
-        ),
-        SizedBox(width: MediaQuery.of(context).size.width < 380 ? 8 : 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                agentName,
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize16,
-                  fontWeight: FontWeight.w500,
-                  color: kBlack,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 8),
-              _buildStatusTags(),
-              const SizedBox(height: 8),
-              _buildDateTimeAndAmount(),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+    final propertyData = _booking['property'];
+    final Property? property =
+        propertyData != null ? Property.fromJson(propertyData) : null;
 
-  Widget _buildStatusTags() {
-    final status = _booking['status']?.toLowerCase() ?? 'scheduled';
-
-    Color statusColor;
-    Color statusBgColor;
-    Color statusBorderColor;
-
-    switch (status) {
-      case 'completed':
-        statusColor = Colors.green.shade700;
-        statusBgColor = Colors.green.shade50;
-        statusBorderColor = Colors.green.shade200;
-        break;
-      case 'cancelled':
-        statusColor = Colors.red.shade700;
-        statusBgColor = Colors.red.shade50;
-        statusBorderColor = Colors.red.shade200;
-        break;
-      case 'rescheduled':
-        statusColor = Colors.orange.shade700;
-        statusBgColor = Colors.orange.shade50;
-        statusBorderColor = Colors.orange.shade200;
-        break;
-      default: // scheduled
-        statusColor = Colors.blue.shade700;
-        statusBgColor = Colors.blue.shade50;
-        statusBorderColor = Colors.blue.shade200;
-    }
-
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            decoration: BoxDecoration(
-              color: kPrimaryColor.withValues(alpha: 0.1),
-              borderRadius: kRadius16,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ContentCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. Agent + Status Badge header
+            Row(
               children: [
-                SvgPicture.asset(
-                  "assets/icons/eye.svg",
-                  height: 12,
-                  width: 12,
-                  colorFilter:
-                      const ColorFilter.mode(kPrimaryColor, BlendMode.srcIn),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    "House Inspection",
-                    style: GoogleFonts.roboto(
-                      fontSize: kFontSize8,
-                      fontWeight: FontWeight.w500,
-                      color: kPrimaryColor,
+                GestureDetector(
+                  onTap: agent == null
+                      ? null
+                      : () => showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (_) =>
+                                AgentProfileBottomSheet(agent: agent),
+                          ),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.surfaceSubtle,
+                      border: Border.all(
+                        color: AppColors.border,
+                        width: AppDimens.borderWidth,
+                      ),
                     ),
-                    overflow: TextOverflow.ellipsis,
+                    clipBehavior: Clip.antiAlias,
+                    child: AppNetworkImage.avatar(
+                      imagePath: agent?.profileImage,
+                      width: 44,
+                      height: 44,
+                    ),
                   ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        agentName,
+                        style: AppTextStyles.h3.copyWith(fontSize: 15),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        agentSubtitle,
+                        style: AppTextStyles.bodySmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                StatusBadge(
+                  text: capitalizeString(status),
+                  color: statusColor,
+                  backgroundColor: statusBg,
+                  icon: statusIcon,
                 ),
               ],
             ),
-          ),
-        ),
-        SizedBox(width: MediaQuery.of(context).size.width < 380 ? 4 : 8),
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: statusBgColor,
-              borderRadius: kRadius16,
-              border: Border.all(
-                color: statusBorderColor,
-                width: 1,
+
+            const SizedBox(height: 12),
+
+            // 2. Scannable Schedule & Property Summary Box
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(AppDimens.radius),
+                border: Border.all(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (property != null) ...[
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: AppColors.border,
+                              width: AppDimens.borderWidth,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: property.images.isNotEmpty
+                              ? AppNetworkImage(
+                                  imagePath: property.images.first,
+                                  width: 34,
+                                  height: 34,
+                                )
+                              : const Icon(
+                                  FeatherIcons.home,
+                                  size: 16,
+                                  color: AppColors.primary,
+                                ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                property.title.isNotEmpty
+                                    ? property.title
+                                    : 'Property Inspection',
+                                style:
+                                    AppTextStyles.h3.copyWith(fontSize: 13.5),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (property.address?.isNotEmpty == true)
+                                Text(
+                                  property.address!,
+                                  style: AppTextStyles.bodySmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Divider(height: 0.5, thickness: 0.5),
+                    ),
+                  ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              FeatherIcons.calendar,
+                              size: 14,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              formattedDate,
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              FeatherIcons.clock,
+                              size: 14,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              formattedTime,
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          AppFormatters.formatNaira(amountNum),
+                          style: AppTextStyles.h3.copyWith(
+                            fontSize: 14,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            child: Center(
-              child: Text(
-                capitalizeString(status),
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize8,
-                  color: statusColor,
-                  fontWeight: FontWeight.w500,
+
+            const SizedBox(height: 12),
+
+            // 3. Clear Contextual Actions
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 6),
+                child: Center(child: CustomLoadingIndicator()),
+              )
+            else if (status == 'cancelled') ...[
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerLight,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
                 ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDateTimeAndAmount() {
-    final inspectionDateTime = DateTime.parse(_booking['inspection_date']);
-    final amount = _booking['amount'] ?? 0;
-    final formattedDate = DateFormat('E, d MMM').format(inspectionDateTime);
-    final formattedTime = DateFormat('h:mm a').format(inspectionDateTime);
-
-    return Row(
-      children: [
-        SvgPicture.asset(
-          "assets/icons/calender.svg",
-          height: 16,
-          width: 16,
-          colorFilter: const ColorFilter.mode(kGrey, BlendMode.srcIn),
-        ),
-        const SizedBox(width: 5),
-        Flexible(
-          flex: 3,
-          child: Text(
-            '$formattedDate, $formattedTime',
-            style: GoogleFonts.roboto(fontSize: kFontSize10, color: kBlack54),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        SizedBox(width: MediaQuery.of(context).size.width < 380 ? 4 : 12),
-        SvgPicture.asset(
-          "assets/icons/coin-alt.svg",
-          height: 16,
-          width: 16,
-          colorFilter: const ColorFilter.mode(kPrimaryColor, BlendMode.srcIn),
-        ),
-        const SizedBox(width: 5),
-        Flexible(
-          flex: 2,
-          child: Text(
-            '$nairaSymbol $amount',
-            style: kNairaSymbolTextStyle,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildExpandedContent() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 16),
-          _buildPropertyInfo(),
-          const SizedBox(height: 16),
-          _buildActionButtons(),
-          const SizedBox(height: 16),
-          _buildFooterActions(),
-          const SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPropertyInfo() {
-    final propertyData = _booking['property'];
-    if (propertyData == null) {
-      return Container(); // Return an empty container or a placeholder
-    }
-    final property = Property.fromJson(propertyData); // Cast to Property model
-    final title =
-        property.title.isNotEmpty ? property.title : 'Unknown Property';
-    final address =
-        property.address?.isNotEmpty == true ? property.address! : 'No address';
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: kGrey100,
-        borderRadius: kRadius12,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              SvgPicture.asset(
-                "assets/icons/house.svg",
-                height: 16,
-                width: 16,
-                colorFilter: const ColorFilter.mode(kBlack, BlendMode.srcIn),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: GoogleFonts.roboto(
-                  fontWeight: FontWeight.w500,
-                  fontSize: kFontSize14,
+                child: Text(
+                  'Reason: ${_booking['reason_cancellation'] ?? 'No reason provided.'}',
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.danger,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
+              ),
+              if (agent != null) ...[
+                const SizedBox(height: 8),
+                _CardPillAction(
+                  icon: FeatherIcons.messageCircle,
+                  label: 'Message Agent',
+                  color: AppColors.primary,
+                  onTap: _startOrNavigateToChat,
+                ),
+              ],
+            ] else if (status == 'completed') ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (agent != null)
+                    _CardPillAction(
+                      icon: FeatherIcons.star,
+                      label: 'Write Review',
+                      color: AppColors.primary,
+                      onTap: () => AppNavigator.push(
+                        context,
+                        ReviewScreen(
+                          agentId: agent.agentId,
+                          agentName: agent.fullName,
+                          agentImageUrl: agent.profileImage,
+                        ),
+                      ),
+                    ),
+                  if (agent != null)
+                    _CardPillAction(
+                      icon: FeatherIcons.messageCircle,
+                      label: 'Message Agent',
+                      color: AppColors.textSecondary,
+                      onTap: _startOrNavigateToChat,
+                    ),
+                ],
+              ),
+            ] else ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (agent != null)
+                    _CardPillAction(
+                      icon: FeatherIcons.messageCircle,
+                      label: 'Message',
+                      color: AppColors.primary,
+                      onTap: _startOrNavigateToChat,
+                    ),
+                  _CardPillAction(
+                    icon: FeatherIcons.clock,
+                    label: 'Reschedule',
+                    color: AppColors.primaryDark,
+                    onTap: () => _showRescheduleModal(context),
+                  ),
+                  _CardPillAction(
+                    icon: FeatherIcons.check,
+                    label: 'Complete',
+                    color: AppColors.success,
+                    onTap: () => _showCompleteModal(context),
+                  ),
+                  _CardPillAction(
+                    icon: FeatherIcons.x,
+                    label: 'Cancel',
+                    color: AppColors.danger,
+                    onTap: () => _showCancelModal(context),
+                  ),
+                ],
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(left: 32.0),
-            child: Text(
-              address,
-              style: GoogleFonts.roboto(fontSize: kFontSize12, color: kBlack54),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
-
-  Widget _buildActionButtons() {
-    return _ActionButton(
-      icon: "assets/icons/chat.svg",
-      label: "Chat",
-      onTap: _startOrNavigateToChat,
-    );
-  }
-
-  Widget _buildFooterActions() {
-    final status = _booking['status']?.toLowerCase() ?? 'scheduled';
-
-    if (_isLoading) {
-      return const Center(child: CustomLoadingIndicator());
-    }
-
-    if (status == 'cancelled') {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(8),
-        child: Text(
-          'Cancelled: ${_booking['reason_cancellation'] ?? 'No reason provided.'}',
-          style: GoogleFonts.roboto(color: Colors.red, fontSize: kFontSize12),
-        ),
-      );
-    }
-
-    if (status == 'completed') {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          _FooterAction(
-            text: "Completed",
-            color: Colors.green,
-            iconWidget: SvgPicture.asset(
-              'assets/icons/success.svg',
-              height: 16,
-              width: 16,
-            ),
-            onTap: () {}, // No action, just for display
-          ),
-        ],
-      );
-    }
-
-    // Default state (e.g., 'scheduled' or 'rescheduled')
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: _FooterAction(
-            text: "Cancel",
-            color: Colors.red,
-            icon: Icons.close,
-            onTap: () => _showCancelModal(context),
-          ),
-        ),
-        Expanded(
-          child: _FooterAction(
-            text: "Complete",
-            color: Colors.lightGreen,
-            icon: Icons.check,
-            onTap: () => _showCompleteModal(context),
-          ),
-        ),
-        Expanded(
-          child: _FooterAction(
-            text: "Reschedule",
-            color: kPrimaryColor,
-            icon: Icons.schedule,
-            onTap: () => _showRescheduleModal(context),
-          ),
-        ),
-      ],
     );
   }
 
@@ -629,43 +602,40 @@ class ScheduleCardState extends State<ScheduleCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Cancel Appointment',
-                    style: kTitleStyle.copyWith(fontSize: kFontSize18)),
-                const SizedBox(height: kSizedBoxH16),
+                Text('Cancel Appointment', style: AppTextStyles.h3),
+                const SizedBox(height: 14),
                 LabeledTextField(
                   controller: reasonController,
                   label: 'Reason for cancellation',
                   hintText: 'Enter reason (optional)',
                   maxLines: 3,
                 ),
-                const SizedBox(height: kSizedBoxH24),
+                const SizedBox(height: 20),
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedActionButton(
-                        text: 'Cancel',
+                      child: OutlinedButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        borderColor: kPrimaryColor,
-                        textColor: kPrimaryColor,
-                        borderRadius: 32.0,
+                        child: const Text('Keep'),
                       ),
                     ),
-                    const SizedBox(width: kSizedBoxW12),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: isCancelling
                           ? const Center(child: CustomLoadingIndicator())
-                          : PrimaryButton(
-                              text: 'Confirm Cancellation',
+                          : ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.danger,
+                                foregroundColor: AppColors.textInverse,
+                              ),
                               onPressed: () async {
-                                setModalState(() {
-                                  isCancelling = true;
-                                });
+                                setModalState(() => isCancelling = true);
                                 await _cancelBooking(reasonController.text);
-                                if (mounted) {
+                                if (context.mounted) {
                                   Navigator.of(context).pop();
                                 }
                               },
-                              backgroundColor: kRed,
+                              child: const Text('Confirm Cancel'),
                             ),
                     ),
                   ],
@@ -694,86 +664,99 @@ class ScheduleCardState extends State<ScheduleCard> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Reschedule Appointment',
-                  style: kTitleStyle.copyWith(fontSize: kFontSize18)),
-              const SizedBox(height: kSizedBoxH20),
-              ListTile(
-                title: Text(selectedDate == null
-                    ? 'Select Date'
-                    : DateFormat('E, d MMM yyyy').format(selectedDate!)),
-                trailing: SvgPicture.asset(
-                  kCalendarIconPath,
-                  height: kIconSize24,
-                  width: kIconSize24,
-                  colorFilter:
-                      const ColorFilter.mode(kPrimaryColor, BlendMode.srcIn),
+              Text('Reschedule Appointment', style: AppTextStyles.h3),
+              const SizedBox(height: 16),
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(AppDimens.radius),
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
                 ),
-                onTap: () async {
-                  final pickedDate = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime.now(),
-                    firstDate: DateTime.now(),
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
-                  );
-                  if (pickedDate != null) {
-                    setModalState(() {
-                      selectedDate = pickedDate;
-                    });
-                  }
-                },
+                child: Column(
+                  children: [
+                    ListTile(
+                      title: Text(
+                        selectedDate == null
+                            ? 'Select Date'
+                            : DateFormat('E, d MMM yyyy').format(selectedDate!),
+                        style: AppTextStyles.bodyLarge,
+                      ),
+                      trailing: const Icon(
+                        FeatherIcons.calendar,
+                        size: 18,
+                        color: AppColors.primary,
+                      ),
+                      onTap: () async {
+                        final pickedDate = await showDatePicker(
+                          context: context,
+                          initialDate: DateTime.now(),
+                          firstDate: DateTime.now(),
+                          lastDate:
+                              DateTime.now().add(const Duration(days: 365)),
+                        );
+                        if (pickedDate != null) {
+                          setModalState(() => selectedDate = pickedDate);
+                        }
+                      },
+                    ),
+                    const Divider(height: 0.5, thickness: 0.5),
+                    ListTile(
+                      title: Text(
+                        selectedTime == null
+                            ? 'Select Time'
+                            : selectedTime!.format(context),
+                        style: AppTextStyles.bodyLarge,
+                      ),
+                      trailing: const Icon(
+                        FeatherIcons.clock,
+                        size: 18,
+                        color: AppColors.primary,
+                      ),
+                      onTap: () async {
+                        final pickedTime = await showTimePicker(
+                          context: context,
+                          initialTime: TimeOfDay.now(),
+                        );
+                        if (pickedTime != null) {
+                          setModalState(() => selectedTime = pickedTime);
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
-              const Divider(),
-              ListTile(
-                title: Text(selectedTime == null
-                    ? 'Select Time'
-                    : selectedTime!.format(context)),
-                trailing: const Icon(Icons.access_time, color: kPrimaryColor),
-                onTap: () async {
-                  final pickedTime = await showTimePicker(
-                    context: context,
-                    initialTime: TimeOfDay.now(),
-                  );
-                  if (pickedTime != null) {
-                    setModalState(() {
-                      selectedTime = pickedTime;
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: kSizedBoxH24),
+              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedActionButton(
-                      text: 'Cancel',
+                    child: OutlinedButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      borderColor: kPrimaryColor,
-                      textColor: kPrimaryColor,
-                      borderRadius: 32.0,
+                      child: const Text('Cancel'),
                     ),
                   ),
-                  const SizedBox(width: kSizedBoxW12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: isRescheduling
                         ? const Center(child: CustomLoadingIndicator())
-                        : PrimaryButton(
-                            text: 'Confirm Reschedule',
+                        : ElevatedButton(
                             onPressed:
                                 (selectedDate != null && selectedTime != null)
                                     ? () async {
-                                        setModalState(() {
-                                          isRescheduling = true;
-                                        });
+                                        setModalState(
+                                            () => isRescheduling = true);
                                         await _rescheduleBooking(
                                           selectedDate!,
                                           selectedTime!,
                                         );
-                                        if (mounted) {
+                                        if (context.mounted) {
                                           Navigator.of(context).pop();
                                         }
                                       }
                                     : null,
-                            backgroundColor: kPrimaryColor,
+                            child: const Text('Reschedule'),
                           ),
                   ),
                 ],
@@ -790,8 +773,8 @@ class ScheduleCardState extends State<ScheduleCard> {
 
     CustomBottomSheet.show(
       context: context,
-      initialChildSize: 0.3,
-      maxChildSize: 0.4,
+      initialChildSize: 0.34,
+      maxChildSize: 0.45,
       minChildSize: 0.25,
       child: StatefulBuilder(
         builder: (BuildContext context, StateSetter setModalState) {
@@ -799,40 +782,38 @@ class ScheduleCardState extends State<ScheduleCard> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Mark as Complete',
-                  style: kTitleStyle.copyWith(fontSize: kFontSize18)),
-              const SizedBox(height: kSizedBoxH16),
+              Text('Mark as Complete', style: AppTextStyles.h3),
+              const SizedBox(height: 10),
               Text(
-                  'Are you sure you want to mark this appointment as complete?',
-                  style: kSubtitleStyle.copyWith(fontSize: kFontSize14)),
-              const SizedBox(height: kSizedBoxH24),
+                'Are you sure you want to mark this appointment as complete?',
+                style: AppTextStyles.bodyMedium,
+              ),
+              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedActionButton(
-                      text: 'Cancel',
+                    child: OutlinedButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      borderColor: kPrimaryColor,
-                      textColor: kPrimaryColor,
-                      borderRadius: 32.0,
+                      child: const Text('Cancel'),
                     ),
                   ),
-                  const SizedBox(width: kSizedBoxW12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: isCompleting
                         ? const Center(child: CustomLoadingIndicator())
-                        : PrimaryButton(
-                            text: 'Confirm',
+                        : ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.success,
+                              foregroundColor: AppColors.textInverse,
+                            ),
                             onPressed: () async {
-                              setModalState(() {
-                                isCompleting = true;
-                              });
+                              setModalState(() => isCompleting = true);
                               await _completeBooking();
-                              if (mounted) {
+                              if (context.mounted) {
                                 Navigator.of(context).pop();
                               }
                             },
-                            backgroundColor: kGreen,
+                            child: const Text('Confirm'),
                           ),
                   ),
                 ],
@@ -845,91 +826,51 @@ class ScheduleCardState extends State<ScheduleCard> {
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  final String icon;
+class _CardPillAction extends StatelessWidget {
+  final IconData icon;
   final String label;
+  final Color color;
   final VoidCallback onTap;
 
-  const _ActionButton({
+  const _CardPillAction({
     required this.icon,
     required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: kRadius12,
-      child: Container(
-        height: kSizedBoxH48,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: const BoxDecoration(
-          color: kLightBlue,
-          borderRadius: kRadius12,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SvgPicture.asset(
-              icon,
-              height: 18,
-              width: 18,
-              colorFilter:
-                  const ColorFilter.mode(kPrimaryColor, BlendMode.srcIn),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize14,
-                fontWeight: FontWeight.w500,
-                color: kPrimaryColor,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FooterAction extends StatelessWidget {
-  final String text;
-  final Color color;
-  final IconData? icon;
-  final Widget? iconWidget;
-  final VoidCallback onTap;
-
-  const _FooterAction({
-    required this.text,
     required this.color,
-    this.icon,
-    this.iconWidget,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: kRadius8,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            iconWidget ?? Icon(icon, size: 16, color: color),
-            const SizedBox(width: 4),
-            Text(
-              text,
-              style: GoogleFonts.roboto(
-                color: color,
-                fontSize: kFontSize10,
-                fontWeight: FontWeight.w500,
-              ),
+    return Material(
+      color: color.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+            border: Border.all(
+              color: color.withValues(alpha: 0.25),
+              width: AppDimens.borderWidth,
             ),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13.5, color: color),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: AppTextStyles.caption.copyWith(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,11 +1,16 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 
-import 'package:cribs_arena/constants.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
 import 'package:cribs_arena/screens/schedule/schedule_card.dart';
 import 'package:cribs_arena/services/booking_service.dart';
 import 'package:cribs_arena/services/update_inspection_services.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/segmented_pill_bar.dart';
+import 'package:cribs_arena/widgets/state_views.dart';
 import 'package:cribs_arena/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class MyScheduleScreen extends StatefulWidget {
   const MyScheduleScreen({super.key});
@@ -14,19 +19,27 @@ class MyScheduleScreen extends StatefulWidget {
   State<MyScheduleScreen> createState() => _MyScheduleScreenState();
 }
 
-class _MyScheduleScreenState extends State<MyScheduleScreen>
-    with TickerProviderStateMixin {
-  late TabController _tabController;
+class _MyScheduleScreenState extends State<MyScheduleScreen> {
   final BookingService _bookingService = BookingService();
   final UpdateInspectionService _updateInspectionService =
       UpdateInspectionService();
 
+  int _selectedTabIndex = 0;
   bool _isLoading = true;
   String? _error;
   List<dynamic> _todayBookings = [];
   List<dynamic> _upcomingBookings = [];
   List<dynamic> _pastBookings = [];
-  String _selectedFilter = "All appointments";
+  String _selectedFilter = 'All';
+
+  static const List<String> _filters = [
+    'All',
+    'Scheduled',
+    'Confirmed',
+    'Completed',
+    'Cancelled',
+    'No show',
+  ];
 
   @override
   void initState() {
@@ -34,315 +47,200 @@ class _MyScheduleScreenState extends State<MyScheduleScreen>
     _fetchBookings();
   }
 
-  Future<void> _fetchBookings() async {
-    try {
-      final bookings = await _bookingService.getMyBookings();
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-
-      setState(() {
-        // Filter and sort by created_at (most recent first)
-        _todayBookings = bookings.where((b) {
-          final date = DateTime.parse(b['inspection_date']);
-          final normalizedBookingDate =
-              DateTime(date.year, date.month, date.day);
-          return normalizedBookingDate == today;
-        }).toList()
-          ..sort((a, b) {
-            final aCreated =
-                DateTime.parse(a['created_at'] ?? a['inspection_date']);
-            final bCreated =
-                DateTime.parse(b['created_at'] ?? b['inspection_date']);
-            return bCreated.compareTo(aCreated); // Most recent first
-          });
-
-        _upcomingBookings = bookings.where((b) {
-          final date = DateTime.parse(b['inspection_date']);
-          final normalizedBookingDate =
-              DateTime(date.year, date.month, date.day);
-          return normalizedBookingDate.isAfter(today);
-        }).toList()
-          ..sort((a, b) {
-            final aCreated =
-                DateTime.parse(a['created_at'] ?? a['inspection_date']);
-            final bCreated =
-                DateTime.parse(b['created_at'] ?? b['inspection_date']);
-            return bCreated.compareTo(aCreated); // Most recent first
-          });
-
-        _pastBookings = bookings.where((b) {
-          final date = DateTime.parse(b['inspection_date']);
-          final normalizedBookingDate =
-              DateTime(date.year, date.month, date.day);
-          return normalizedBookingDate.isBefore(today);
-        }).toList()
-          ..sort((a, b) {
-            final aCreated =
-                DateTime.parse(a['created_at'] ?? a['inspection_date']);
-            final bCreated =
-                DateTime.parse(b['created_at'] ?? b['inspection_date']);
-            return bCreated.compareTo(aCreated); // Most recent first
-          });
-
-        _tabController = TabController(length: tabs.length, vsync: this);
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
-    }
-  }
-
-  final List<String> tabs = ["Today", "Upcoming", "Past"];
-
   @override
   void dispose() {
-    _tabController.dispose();
     _updateInspectionService.dispose();
     super.dispose();
   }
 
-  List<dynamic> _filterBookings(List<dynamic> bookings) {
-    if (_selectedFilter == "All appointments") {
-      return bookings;
+  Future<void> _fetchBookings() async {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final bookings = await _bookingService.getMyBookings();
+      if (!mounted) return;
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+
+      DateTime parseCreated(dynamic b) {
+        final raw = (b['created_at'] ?? b['inspection_date'])?.toString() ?? '';
+        return DateTime.tryParse(raw) ?? DateTime.fromMillisecondsSinceEpoch(0);
+      }
+
+      DateTime parseInspectionDay(dynamic b) {
+        final raw = b['inspection_date']?.toString() ?? '';
+        final parsed = DateTime.tryParse(raw) ?? now;
+        return DateTime(parsed.year, parsed.month, parsed.day);
+      }
+
+      final todayList = <dynamic>[];
+      final upcomingList = <dynamic>[];
+      final pastList = <dynamic>[];
+
+      for (final b in bookings) {
+        final day = parseInspectionDay(b);
+        if (day == today) {
+          todayList.add(b);
+        } else if (day.isAfter(today)) {
+          upcomingList.add(b);
+        } else {
+          pastList.add(b);
+        }
+      }
+
+      int sortRecent(dynamic a, dynamic b) =>
+          parseCreated(b).compareTo(parseCreated(a));
+      todayList.sort(sortRecent);
+      upcomingList.sort(sortRecent);
+      pastList.sort(sortRecent);
+
+      setState(() {
+        _todayBookings = todayList;
+        _upcomingBookings = upcomingList;
+        _pastBookings = pastList;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = getErrorMessage(e);
+        _isLoading = false;
+      });
     }
-    final selectedFilter = _selectedFilter.toLowerCase();
+  }
+
+  List<dynamic> _filterBookings(List<dynamic> bookings) {
+    if (_selectedFilter == 'All') return bookings;
+    final target = _selectedFilter.toLowerCase();
     return bookings.where((booking) {
       final status =
           (booking['status'] as String? ?? 'scheduled').toLowerCase();
-      if (selectedFilter == "confirmed") {
-        return status == "scheduled";
-      }
-      if (selectedFilter == "no show") {
-        return status == "no_show" || status == "no show";
-      }
-      return status == selectedFilter;
+      if (target == 'confirmed') return status == 'scheduled';
+      if (target == 'no show') return status == 'no_show' || status == 'no show';
+      return status == target;
     }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CustomLoadingIndicator()),
-      );
-    }
+    final todayFiltered = _filterBookings(_todayBookings);
+    final upcomingFiltered = _filterBookings(_upcomingBookings);
+    final pastFiltered = _filterBookings(_pastBookings);
 
-    if (_error != null) {
-      return Scaffold(
-        body: Center(child: Text(_error!)),
-      );
-    }
-
-    final filteredTodayBookings = _filterBookings(_todayBookings);
-    final filteredUpcomingBookings = _filterBookings(_upcomingBookings);
-    final filteredPastBookings = _filterBookings(_pastBookings);
-
-    final tabCounts = [
-      filteredTodayBookings.length,
-      filteredUpcomingBookings.length,
-      filteredPastBookings.length
-    ];
+    final activeList = switch (_selectedTabIndex) {
+      0 => todayFiltered,
+      1 => upcomingFiltered,
+      _ => pastFiltered,
+    };
 
     return Scaffold(
-      backgroundColor: kGrey100,
-      appBar: const PrimaryAppBar(
-        title: Text('My Schedule'),
-      ),
-      body: SafeArea(
-        child: CustomRefreshIndicator(
-          onRefresh: _fetchBookings,
-          child: CustomScrollView(
-            slivers: [
-              const SliverToBoxAdapter(
-                child: SizedBox(height: 16),
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          AppHeaderBar(
+            title: 'My Schedule',
+            bottom: SegmentedPillBar(
+              padding: const EdgeInsets.fromLTRB(
+                AppDimens.screenPaddingH,
+                0,
+                AppDimens.screenPaddingH,
+                10,
               ),
-              // Dropdown Filter Section
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16.0, vertical: 8.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          "Filter appointments:",
-                          style: TextStyle(
-                            fontSize: kFontSize14,
-                            fontWeight: FontWeight.w500,
-                            color: kBlack54,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: const BoxDecoration(
-                            color: kWhite,
-                            borderRadius: kRadius8,
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              dropdownColor: kWhite,
-                              value: _selectedFilter,
-                              isExpanded: true,
-                              isDense: true,
-                              style: GoogleFonts.roboto(
-                                fontSize: kFontSize14,
-                                color: kBlack,
-                              ),
-                              icon: const Icon(Icons.keyboard_arrow_down,
-                                  size: kIconSize20),
-                              items: <String>[
-                                "All appointments",
-                                "Scheduled",
-                                "Confirmed",
-                                "Completed",
-                                "Cancelled",
-                                "No show"
-                              ].map<DropdownMenuItem<String>>((String value) {
-                                return DropdownMenuItem<String>(
-                                  value: value,
-                                  child: Text(value),
-                                );
-                              }).toList(),
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() {
-                                    _selectedFilter = value;
-                                  });
-                                }
-                                debugPrint("Selected: $value");
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              items: [
+                SegmentTabItem(
+                  label: 'Today',
+                  badgeCount: todayFiltered.length,
                 ),
-              ),
-
-              // Tabs
-              SliverToBoxAdapter(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: kWhite,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: TabBar(
-                    controller: _tabController,
-                    indicatorColor: kPrimaryColor,
-                    labelColor: kPrimaryColor,
-                    unselectedLabelColor: kGrey,
-                    dividerColor: Colors.transparent,
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    tabs: List.generate(tabs.length, (index) {
-                      return Tab(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                tabs[index],
-                                style: const TextStyle(fontSize: kFontSize12),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (tabCounts[index] > 0) ...[
-                              const SizedBox(width: 4),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: kPrimaryColor,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  tabCounts[index].toString(),
-                                  style: const TextStyle(
-                                      color: kWhite, fontSize: kFontSize10),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                    }),
-                  ),
+                SegmentTabItem(
+                  label: 'Upcoming',
+                  badgeCount: upcomingFiltered.length,
                 ),
-              ),
-
-              const SliverToBoxAdapter(
-                child: SizedBox(height: 16),
-              ),
-
-              // Tab Views
-              SliverFillRemaining(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _buildBookingList(filteredTodayBookings),
-                    _buildBookingList(filteredUpcomingBookings),
-                    _buildBookingList(filteredPastBookings,
-                        noDataMessage: "No past appointments"),
-                  ],
+                SegmentTabItem(
+                  label: 'Past',
+                  badgeCount: pastFiltered.length,
                 ),
-              ),
-            ],
+              ],
+              selectedIndex: _selectedTabIndex,
+              onChanged: (i) => setState(() => _selectedTabIndex = i),
+            ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBookingList(List<dynamic> bookings,
-      {String noDataMessage = "No appointments"}) {
-    if (bookings.isEmpty) {
-      return Container(
-        alignment: Alignment.center,
-        padding: const EdgeInsets.only(bottom: 150.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircleImageContainer(
-              imagePath: 'assets/images/magnifier.png',
-              size: 100,
-            ),
-            const SizedBox(height: 20),
-            Text(
-              noDataMessage,
-              style: const TextStyle(
-                fontSize: kFontSize16,
-                color: kGrey,
-                fontWeight: FontWeight.w500,
+          Container(
+            color: AppColors.surface,
+            height: 46,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimens.screenPaddingH,
+                vertical: 7,
               ),
+              itemCount: _filters.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, index) {
+                final filter = _filters[index];
+                final selected = filter == _selectedFilter;
+                return ChoiceChip(
+                  label: Text(filter),
+                  selected: selected,
+                  onSelected: (_) => setState(() => _selectedFilter = filter),
+                  selectedColor: AppColors.primaryLight,
+                  backgroundColor: AppColors.surface,
+                  side: BorderSide(
+                    color: selected ? AppColors.primary : AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
+                  labelStyle: AppTextStyles.caption.copyWith(
+                    color:
+                        selected ? AppColors.primary : AppColors.textSecondary,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  showCheckmark: false,
+                );
+              },
             ),
-          ],
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: bookings.length,
-      itemBuilder: (context, index) {
-        return ScheduleCard(
-          booking: bookings[index],
-          onStatusChanged: _fetchBookings,
-          updateInspectionService: _updateInspectionService,
-        );
-      },
+          ),
+          const Divider(height: 0.5, thickness: 0.5),
+          Expanded(
+            child: _isLoading
+                ? const LoadingIndicatorView(message: 'Loading inspections...')
+                : _error != null
+                    ? ErrorStateView(
+                        message: _error!,
+                        onRetry: _fetchBookings,
+                      )
+                    : activeList.isEmpty
+                        ? EmptyStateView(
+                            icon: FeatherIcons.calendar,
+                            title: _selectedTabIndex == 2
+                                ? 'No past appointments'
+                                : 'No appointments scheduled',
+                            subtitle:
+                                'Property inspections you book will appear here.',
+                          )
+                        : RefreshIndicator(
+                            color: AppColors.primary,
+                            onRefresh: _fetchBookings,
+                            child: ListView.builder(
+                              padding: AppDimens.screenInsets,
+                              itemCount: activeList.length,
+                              itemBuilder: (_, index) => ScheduleCard(
+                                booking: activeList[index],
+                                onStatusChanged: _fetchBookings,
+                                updateInspectionService:
+                                    _updateInspectionService,
+                              ),
+                            ),
+                          ),
+          ),
+        ],
+      ),
     );
   }
 }

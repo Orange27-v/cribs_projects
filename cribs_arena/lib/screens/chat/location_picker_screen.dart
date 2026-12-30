@@ -1,8 +1,14 @@
-import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:cribs_arena/constants.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/core/constants/map_constants.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/content_card.dart';
 import 'package:cribs_arena/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as latlong;
 
 class LocationPickerScreen extends StatefulWidget {
@@ -14,10 +20,10 @@ class LocationPickerScreen extends StatefulWidget {
 
 class _LocationPickerScreenState extends State<LocationPickerScreen> {
   GoogleMapController? _mapController;
-  LatLng? _pickedLocation;
-  LatLng?
-      _currentPosition; // Changed to nullable - will be set when location is fetched
+  LatLng _pickedLocation = MapConstants.defaultCenter;
+  LatLng? _currentPosition;
   bool _isLoading = true;
+  String? _locationNotice;
 
   @override
   void initState() {
@@ -25,27 +31,41 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     _getCurrentLocation();
   }
 
+  @override
+  void dispose() {
+    _mapController?.dispose();
+    super.dispose();
+  }
+
   Future<void> _getCurrentLocation() async {
+    setState(() {
+      _isLoading = true;
+      _locationNotice = null;
+    });
+
     try {
-      // Check if location services are enabled
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         if (mounted) {
-          setState(() => _isLoading = false);
-          _showLocationError(
-              'Location services are disabled. Please enable them.');
+          setState(() {
+            _isLoading = false;
+            _locationNotice =
+                'Location services are disabled. Tap the map to choose a spot.';
+          });
         }
         return;
       }
 
-      // Check location permissions
-      LocationPermission permission = await Geolocator.checkPermission();
+      var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
           if (mounted) {
-            setState(() => _isLoading = false);
-            _showLocationError('Location permission denied.');
+            setState(() {
+              _isLoading = false;
+              _locationNotice =
+                  'Location permission denied. Tap the map to choose a spot.';
+            });
           }
           return;
         }
@@ -53,326 +73,305 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
 
       if (permission == LocationPermission.deniedForever) {
         if (mounted) {
-          setState(() => _isLoading = false);
-          _showLocationError(
-              'Location permission permanently denied. Please enable in settings.');
+          setState(() {
+            _isLoading = false;
+            _locationNotice =
+                'Location permission permanently denied. Tap the map to drop a pin.';
+          });
         }
         return;
       }
 
-      // Get current position
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
         ),
       );
 
-      if (mounted) {
-        setState(() {
-          _currentPosition = LatLng(position.latitude, position.longitude);
-          _pickedLocation = _currentPosition;
-          _isLoading = false;
-        });
+      if (!mounted) return;
+      final current = LatLng(position.latitude, position.longitude);
+      setState(() {
+        _currentPosition = current;
+        _pickedLocation = current;
+        _isLoading = false;
+      });
 
-        // Animate camera to current location
-        _mapController?.animateCamera(
-          CameraUpdate.newLatLngZoom(_currentPosition!, 50),
-        );
-      }
+      _mapController?.animateCamera(
+        CameraUpdate.newLatLngZoom(current, MapConstants.focusedZoom),
+      );
     } catch (e) {
       debugPrint('Error getting location: $e');
       if (mounted) {
-        setState(() => _isLoading = false);
-        _showLocationError('Failed to get current location: ${e.toString()}');
+        setState(() {
+          _isLoading = false;
+          _locationNotice = 'Tap anywhere on the map to adjust the pin.';
+        });
       }
     }
   }
 
-  void _showLocationError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red,
-        action: SnackBarAction(
-          label: 'Retry',
-          textColor: Colors.white,
-          onPressed: () {
-            setState(() => _isLoading = true);
-            _getCurrentLocation();
-          },
-        ),
-      ),
+  String _formatCoordinates(LatLng coords) =>
+      '${coords.latitude.toStringAsFixed(5)}, ${coords.longitude.toStringAsFixed(5)}';
+
+  String _calculateDistance() {
+    if (_currentPosition == null) return '';
+    const distCalc = latlong.Distance();
+    final meters = distCalc(
+      latlong.LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+      latlong.LatLng(_pickedLocation.latitude, _pickedLocation.longitude),
     );
+    if (meters < 1000) {
+      return '${meters.toStringAsFixed(0)} m from current position';
+    }
+    return '${(meters / 1000).toStringAsFixed(2)} km from current position';
+  }
+
+  void _centerOnCurrentLocation() {
+    if (_currentPosition == null) {
+      _getCurrentLocation();
+      return;
+    }
+    setState(() => _pickedLocation = _currentPosition!);
+    _mapController?.animateCamera(
+      CameraUpdate.newLatLngZoom(_currentPosition!, MapConstants.focusedZoom),
+    );
+  }
+
+  void _confirmSelection() {
+    Navigator.of(context).pop(_pickedLocation);
   }
 
   @override
   Widget build(BuildContext context) {
+    final distanceLabel = _calculateDistance();
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pick Location'),
-        backgroundColor: kPrimaryColor,
-        foregroundColor: kWhite,
-        actions: [
-          if (_pickedLocation != null)
-            IconButton(
-              icon: const Icon(Icons.check),
-              onPressed: () {
-                // Convert to latlong.LatLng for consistency with conversation.dart
-                final location = latlong.LatLng(
-                  _pickedLocation!.latitude,
-                  _pickedLocation!.longitude,
-                );
-                Navigator.pop(context, location);
-              },
-              tooltip: 'Confirm location',
-            ),
-        ],
-      ),
-      body: _currentPosition == null
-          ? Container(
-              color: Colors.black.withValues(alpha: 0.3),
-              child: const Center(
-                child: CustomLoadingIndicator(
-                  color: kPrimaryColor,
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          AppHeaderBar(
+            title: 'Pick Location',
+            actions: [
+              TextButton.icon(
+                onPressed: _confirmSelection,
+                icon: const Icon(FeatherIcons.check, size: 17),
+                label: const Text('Send'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.primary,
                 ),
               ),
-            )
-          : Stack(
+            ],
+          ),
+          Expanded(
+            child: Stack(
               children: [
                 GoogleMap(
                   initialCameraPosition: CameraPosition(
-                    target: _currentPosition!,
-                    zoom: 15,
+                    target: _pickedLocation,
+                    zoom: MapConstants.defaultZoom,
                   ),
-                  onMapCreated: (controller) {
-                    _mapController = controller;
-                    // Set initial picked location to current position
-                    if (_pickedLocation == null && _currentPosition != null) {
-                      setState(() {
-                        _pickedLocation = _currentPosition;
-                      });
-                    }
+                  onMapCreated: (controller) => _mapController = controller,
+                  onTap: (position) =>
+                      setState(() => _pickedLocation = position),
+                  markers: {
+                    Marker(
+                      markerId: const MarkerId('selected_location'),
+                      position: _pickedLocation,
+                      draggable: true,
+                      onDragEnd: (newPosition) =>
+                          setState(() => _pickedLocation = newPosition),
+                    ),
                   },
-                  onTap: (position) {
-                    setState(() {
-                      _pickedLocation = position;
-                    });
-                    // Show feedback
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Location selected: ${position.latitude.toStringAsFixed(6)}, ${position.longitude.toStringAsFixed(6)}',
-                        ),
-                        duration: const Duration(seconds: 1),
-                        backgroundColor: kPrimaryColor,
-                      ),
-                    );
-                  },
-                  onCameraMove: (position) {
-                    // Update picked location to map center when dragging
-                    if (mounted) {
-                      setState(() {
-                        _pickedLocation = position.target;
-                      });
-                    }
-                  },
-                  markers: _pickedLocation != null
-                      ? {
-                          Marker(
-                            markerId: const MarkerId('selected_location'),
-                            position: _pickedLocation!,
-                            icon: BitmapDescriptor.defaultMarkerWithHue(
-                              BitmapDescriptor.hueRed,
-                            ),
-                            infoWindow: InfoWindow(
-                              title: 'Selected Location',
-                              snippet:
-                                  '${_pickedLocation!.latitude.toStringAsFixed(6)}, ${_pickedLocation!.longitude.toStringAsFixed(6)}',
-                            ),
-                          ),
-                        }
-                      : {},
-                  myLocationEnabled: true,
-                  myLocationButtonEnabled: true,
+                  myLocationEnabled: _currentPosition != null,
+                  myLocationButtonEnabled: false,
                   zoomControlsEnabled: false,
                   mapToolbarEnabled: false,
                 ),
-                // Center crosshair
-                if (!_isLoading)
-                  Center(
-                    child: Icon(
-                      Icons.add,
-                      size: 40,
-                      color: kPrimaryColor.withValues(alpha: 0.7),
-                    ),
-                  ),
-                // Loading indicator
-                if (_isLoading)
-                  Container(
-                    color: Colors.black.withValues(alpha: 0.3),
-                    child: const Center(
-                      child: CustomLoadingIndicator(
-                        color: kPrimaryColor,
+
+                // Top notice pill
+                Positioned(
+                  top: 12,
+                  left: 16,
+                  right: 16,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface.withValues(alpha: 0.96),
+                      borderRadius: BorderRadius.circular(AppDimens.radius),
+                      border: Border.all(
+                        color: AppColors.border,
+                        width: AppDimens.borderWidth,
                       ),
                     ),
-                  ),
-                // Send Location Button
-                if (_pickedLocation != null && !_isLoading)
-                  Positioned(
-                    bottom: 20,
-                    left: 20,
-                    right: 20,
-                    child: PrimaryButton(
-                      text: 'Send Location',
-                      icon: const Icon(Icons.send, color: kWhite, size: 20),
-                      onPressed: () {
-                        // Convert to latlong.LatLng for consistency
-                        final location = latlong.LatLng(
-                          _pickedLocation!.latitude,
-                          _pickedLocation!.longitude,
-                        );
-                        Navigator.pop(context, location);
-                      },
-                    ),
-                  ),
-                // Instructions
-                if (!_isLoading)
-                  Positioned(
-                    top: 20,
-                    left: 20,
-                    right: 20,
-                    child: Container(
-                      padding: kPaddingAll12,
-                      decoration: BoxDecoration(
-                        color: kWhite,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.1),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.info_outline,
-                              color: kPrimaryColor, size: 20),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Tap on the map to select a location',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: kBlack87,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                // Map Controls (Center + Zoom)
-                if (!_isLoading)
-                  Positioned(
-                    bottom: _pickedLocation != null ? 100 : 30,
-                    right: 16,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Row(
                       children: [
-                        // Center to My Location Button
-                        Material(
-                          color: kWhite,
-                          shape: const CircleBorder(),
-                          elevation: 3,
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () async {
-                              if (_currentPosition != null) {
-                                _mapController?.animateCamera(
-                                  CameraUpdate.newLatLngZoom(
-                                      _currentPosition!, 15),
-                                );
-                              } else {
-                                // Retry getting location
-                                setState(() => _isLoading = true);
-                                await _getCurrentLocation();
-                              }
-                            },
-                            child: const Padding(
-                              padding: kPaddingAll5,
-                              child: Icon(
-                                Icons.my_location,
-                                color: kPrimaryColor,
-                                size: 18,
-                              ),
+                        const Icon(
+                          FeatherIcons.info,
+                          size: 16,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _locationNotice ??
+                                'Tap map or drag pin to set meeting location',
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        // Zoom Controls
-                        Material(
-                          color: kWhite,
-                          borderRadius: BorderRadius.circular(20),
-                          elevation: 3,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              InkWell(
-                                borderRadius: const BorderRadius.vertical(
-                                  top: Radius.circular(20),
-                                ),
-                                onTap: () {
-                                  _mapController?.animateCamera(
-                                    CameraUpdate.zoomIn(),
-                                  );
-                                },
-                                child: const Padding(
-                                  padding: kPaddingAll5,
-                                  child: Icon(
-                                    Icons.add,
-                                    color: kPrimaryColor,
-                                    size: 18,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                height: 1,
-                                width: 20,
-                                color: kGrey400,
-                              ),
-                              InkWell(
-                                borderRadius: const BorderRadius.vertical(
-                                  bottom: Radius.circular(20),
-                                ),
-                                onTap: () {
-                                  _mapController?.animateCamera(
-                                    CameraUpdate.zoomOut(),
-                                  );
-                                },
-                                child: const Padding(
-                                  padding: kPaddingAll5,
-                                  child: Icon(
-                                    Icons.remove,
-                                    color: kPrimaryColor,
-                                    size: 22,
-                                  ),
-                                ),
-                              ),
-                            ],
+                        if (_locationNotice != null)
+                          TextButton(
+                            onPressed: _getCurrentLocation,
+                            style: TextButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            child: const Text('Retry'),
                           ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Map zoom & center controls
+                Positioned(
+                  right: 16,
+                  bottom: 168,
+                  child: Column(
+                    children: [
+                      _MapControlButton(
+                        icon: FeatherIcons.crosshair,
+                        onTap: _centerOnCurrentLocation,
+                      ),
+                      const SizedBox(height: 8),
+                      _MapControlButton(
+                        icon: FeatherIcons.plus,
+                        onTap: () =>
+                            _mapController?.animateCamera(CameraUpdate.zoomIn()),
+                      ),
+                      const SizedBox(height: 8),
+                      _MapControlButton(
+                        icon: FeatherIcons.minus,
+                        onTap: () =>
+                            _mapController?.animateCamera(CameraUpdate.zoomOut()),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Bottom selected coordinate summary & Send CTA
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 20,
+                  child: ContentCard(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(
+                                    AppDimens.radiusSmall),
+                              ),
+                              child: const Icon(
+                                FeatherIcons.mapPin,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Selected Pin',
+                                    style: AppTextStyles.h3
+                                        .copyWith(fontSize: 14.5),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _formatCoordinates(_pickedLocation),
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                        color: AppColors.textSecondary),
+                                  ),
+                                  if (distanceLabel.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      distanceLabel,
+                                      style: AppTextStyles.caption.copyWith(
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          onPressed: _confirmSelection,
+                          icon: const Icon(FeatherIcons.send, size: 16),
+                          label: const Text('Send Location'),
                         ),
                       ],
                     ),
                   ),
+                ),
+
+                if (_isLoading)
+                  Positioned.fill(
+                    child: Container(
+                      color: AppColors.surface.withValues(alpha: 0.55),
+                      child: const Center(child: CustomLoadingIndicator()),
+                    ),
+                  ),
               ],
             ),
+          ),
+        ],
+      ),
     );
   }
+}
+
+class _MapControlButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _MapControlButton({required this.icon, required this.onTap});
 
   @override
-  void dispose() {
-    _mapController?.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Icon(icon, size: 18, color: AppColors.textPrimary),
+        ),
+      ),
+    );
   }
 }

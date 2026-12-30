@@ -1,151 +1,166 @@
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/widgets/content_card.dart';
+import 'package:cribs_arena/widgets/status_badge.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:table_calendar/table_calendar.dart';
-import 'package:cribs_arena/constants.dart';
 import 'package:intl/intl.dart';
+import 'package:table_calendar/table_calendar.dart';
 
 class CalendarWidget extends StatefulWidget {
   final Function(DateTime) onDateSelected;
+  final DateTime? initialDate;
 
-  const CalendarWidget({super.key, required this.onDateSelected});
+  const CalendarWidget({
+    super.key,
+    required this.onDateSelected,
+    this.initialDate,
+  });
 
   @override
   State<CalendarWidget> createState() => _CalendarWidgetState();
 }
 
 class _CalendarWidgetState extends State<CalendarWidget> {
-  DateTime _focusedDay = DateTime.now();
+  late DateTime _focusedDay;
   DateTime? _selectedDay;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDay = widget.initialDate;
+    _focusedDay = widget.initialDate ?? DateTime.now();
+  }
 
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
     final isSmallDevice = screenHeight < 700;
 
-    return Container(
-      padding: EdgeInsets.all(MediaQuery.of(context).size.width * 0.04),
-      decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: kRadius24,
-      ),
-      child: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            /// Header Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Select date',
-                        style: kCalendarSubTitleStyle,
-                      ),
-                      const SizedBox(height: 4),
-                      if (_selectedDay != null)
-                        Text(
-                          DateFormat('EEE, MMM d').format(_selectedDay!),
-                          style: kCalendarTitleStyle,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                    ],
-                  ),
+    return ContentCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                FeatherIcons.calendar,
+                size: 16,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Choose Inspection Date',
+                  style: AppTextStyles.h3.copyWith(fontSize: 15),
                 ),
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(Icons.edit_outlined, color: kPrimaryColor),
+              ),
+              if (_selectedDay != null)
+                StatusBadge(
+                  text: DateFormat('EEE, MMM d').format(_selectedDay!),
+                  color: AppColors.primary,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Divider(height: 0.5, thickness: 0.5),
+          const SizedBox(height: 8),
+          TableCalendar(
+            focusedDay: _focusedDay,
+            firstDay: DateTime.now(),
+            lastDay: DateTime.utc(2100, 12, 31),
+            rowHeight: isSmallDevice ? 38 : 44,
+            daysOfWeekHeight: isSmallDevice ? 22 : 28,
+            sixWeekMonthsEnforced: false,
+            selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+            onDaySelected: (selectedDay, focusedDay) {
+              setState(() {
+                _selectedDay = selectedDay;
+                _focusedDay = focusedDay;
+              });
+              widget.onDateSelected(selectedDay);
+            },
+            onPageChanged: (focusedDay) => _focusedDay = focusedDay,
+            enabledDayPredicate: (day) {
+              return !day.isBefore(
+                DateTime.now().subtract(const Duration(days: 1)),
+              );
+            },
+            headerStyle: HeaderStyle(
+              formatButtonVisible: false,
+              titleCentered: true,
+              leftChevronIcon: const Icon(
+                FeatherIcons.chevronLeft,
+                size: 18,
+                color: AppColors.textPrimary,
+              ),
+              rightChevronIcon: const Icon(
+                FeatherIcons.chevronRight,
+                size: 18,
+                color: AppColors.textPrimary,
+              ),
+              headerPadding: const EdgeInsets.symmetric(vertical: 4),
+              titleTextFormatter: (date, locale) =>
+                  DateFormat.yMMMM(locale).format(date),
+              titleTextStyle: AppTextStyles.h3.copyWith(fontSize: 15),
+            ),
+            calendarStyle: CalendarStyle(
+              selectedDecoration: const BoxDecoration(
+                color: AppColors.primary,
+                shape: BoxShape.circle,
+              ),
+              todayDecoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.primary,
+                  width: 1,
+                ),
+              ),
+              todayTextStyle: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w700,
+              ),
+              cellMargin: const EdgeInsets.all(3),
+              defaultTextStyle: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textPrimary,
+              ),
+              weekendTextStyle: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  FeatherIcons.info,
+                  color: AppColors.primary,
+                  size: 15,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Pick a day that works well for your schedule.',
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.primaryDark,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
               ],
             ),
-
-            Divider(height: isSmallDevice ? 16 : 32),
-
-            /// Calendar
-            TableCalendar(
-              focusedDay: _focusedDay,
-              firstDay: DateTime.now(),
-              lastDay: DateTime.utc(2100, 12, 31),
-              rowHeight: isSmallDevice ? 38 : 52,
-              daysOfWeekHeight: isSmallDevice ? 20 : 32,
-              sixWeekMonthsEnforced: false,
-              selectedDayPredicate: (day) {
-                return isSameDay(_selectedDay, day);
-              },
-              onDaySelected: (selectedDay, focusedDay) {
-                setState(() {
-                  _selectedDay = selectedDay;
-                  _focusedDay = focusedDay;
-                });
-                widget.onDateSelected(selectedDay);
-              },
-              onPageChanged: (focusedDay) {
-                _focusedDay = focusedDay;
-              },
-              enabledDayPredicate: (day) {
-                return !day
-                    .isBefore(DateTime.now().subtract(const Duration(days: 1)));
-              },
-              headerStyle: HeaderStyle(
-                formatButtonVisible: false,
-                titleCentered: true,
-                leftChevronIcon: const Icon(Icons.chevron_left),
-                rightChevronIcon: const Icon(Icons.chevron_right),
-                headerPadding: const EdgeInsets.symmetric(vertical: 0),
-                titleTextFormatter: (date, locale) =>
-                    DateFormat.yMMMM(locale).format(date),
-                titleTextStyle: GoogleFonts.roboto(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              calendarStyle: CalendarStyle(
-                selectedDecoration: const BoxDecoration(
-                  color: kPrimaryColor,
-                  shape: BoxShape.circle,
-                ),
-                todayDecoration: BoxDecoration(
-                  color: kPrimaryColor.withValues(alpha: 0.5),
-                  shape: BoxShape.circle,
-                ),
-                cellMargin: const EdgeInsets.all(4),
-                defaultTextStyle: const TextStyle(fontSize: 14),
-                weekendTextStyle: const TextStyle(fontSize: 14),
-              ),
-            ),
-
-            SizedBox(height: isSmallDevice ? 8 : 16),
-
-            /// Info Banner
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: kPrimaryColorOpacity005,
-                borderRadius: kRadius12,
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline,
-                      color: kPrimaryColor, size: 20),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Ensure to pick a date & time suitable for you',
-                      style: kCalendarInfoTextStyle.copyWith(
-                        color: Colors.black87,
-                      ),
-                      maxLines: 2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

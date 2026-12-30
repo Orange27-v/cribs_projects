@@ -70,3 +70,9 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 }
+
+configurations.all {
+    resolutionStrategy {
+        force("com.android.billingclient:billing:9.1.0")
+    }
+}

@@ -1,14 +1,19 @@
-import 'package:cribs_arena/models/property.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:cribs_arena/services/property_service.dart';
-import 'package:cribs_arena/services/new_listing_service.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cribs_arena/constants.dart';
-import 'package:cribs_arena/screens/property/property_details_screen.dart';
-import 'package:cribs_arena/screens/property/widgets/property_summary_card.dart';
-import 'package:cribs_arena/screens/property/widgets/property_summary_card_skeleton.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+
+import 'package:cribs_arena/constants.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/core/constants/map_constants.dart';
+import 'package:cribs_arena/models/property.dart';
+import 'package:cribs_arena/screens/property/widgets/property_summary_card.dart';
+import 'package:cribs_arena/services/new_listing_service.dart';
+import 'package:cribs_arena/services/property_service.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/shimmer_box.dart';
+import 'package:cribs_arena/widgets/state_views.dart';
+import 'package:cribs_arena/widgets/widgets.dart';
 
 class NewListingsScreen extends StatefulWidget {
   final List<String> agentIds;
@@ -29,6 +34,7 @@ class NewListingsScreen extends StatefulWidget {
 class _NewListingsScreenState extends State<NewListingsScreen> {
   final PropertyService _propertyService = PropertyService();
   final NewListingService _newListingService = NewListingService();
+
   String _searchQuery = '';
   List<Property> _listings = [];
   bool _isLoading = true;
@@ -43,12 +49,12 @@ class _NewListingsScreenState extends State<NewListingsScreen> {
   @override
   void dispose() {
     _propertyService.dispose();
+    _newListingService.dispose();
     super.dispose();
   }
 
   Future<void> _fetchNewListings() async {
     if (!mounted) return;
-
     setState(() {
       _isLoading = true;
       _error = null;
@@ -56,37 +62,38 @@ class _NewListingsScreenState extends State<NewListingsScreen> {
 
     try {
       List<Property> listings = [];
-
       if (widget.agentIds.isNotEmpty) {
-        List<Property> combinedListings = [];
-        for (String agentId in widget.agentIds) {
+        final combined = <Property>[];
+        for (final agentId in widget.agentIds) {
           final agentListings = await _propertyService
               .getNewPropertiesByAgentId(agentId)
               .timeout(const Duration(seconds: 15));
-          combinedListings.addAll(agentListings);
+          combined.addAll(agentListings);
         }
-
-        combinedListings.sort((a, b) {
+        combined.sort((a, b) {
           if (a.createdAt == null && b.createdAt == null) return 0;
           if (a.createdAt == null) return 1;
           if (b.createdAt == null) return -1;
           return b.createdAt!.compareTo(a.createdAt!);
         });
-
-        listings = combinedListings;
+        listings = combined;
       } else {
-        double? lat = widget.latitude;
-        double? lon = widget.longitude;
+        double lat = widget.latitude ?? MapConstants.defaultCenter.latitude;
+        double lon = widget.longitude ?? MapConstants.defaultCenter.longitude;
 
-        if (lat == null || lon == null) {
-          Position position = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.high,
-              timeLimit: Duration(seconds: 10),
-            ),
-          );
-          lat = position.latitude;
-          lon = position.longitude;
+        if (widget.latitude == null || widget.longitude == null) {
+          try {
+            final pos = await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.high,
+                timeLimit: Duration(seconds: 10),
+              ),
+            );
+            lat = pos.latitude;
+            lon = pos.longitude;
+          } catch (_) {
+            // Keep default coordinates.
+          }
         }
 
         listings = await _newListingService
@@ -94,184 +101,111 @@ class _NewListingsScreenState extends State<NewListingsScreen> {
             .timeout(const Duration(seconds: 15));
       }
 
-      if (mounted) {
-        setState(() {
-          _listings = listings;
-          _isLoading = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _listings = listings;
+        _isLoading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = getErrorMessage(e);
-          _isLoading = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _error = getErrorMessage(e);
+        _isLoading = false;
+      });
     }
-  }
-
-  void _filterProperties(String query) {
-    setState(() {
-      _searchQuery = query;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kGrey100,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: kPaddingFromLTRB16_16_16_8,
-              child: GestureDetector(
-                onTap: () => Navigator.pop(context),
-                child: Row(
-                  children: [
-                    const Icon(Icons.arrow_back,
-                        color: kPrimaryColor, size: kIconSize24),
-                    const SizedBox(width: kSizedBoxW8),
-                    Text(
-                      kBackText,
-                      style: GoogleFonts.roboto(
-                        color: kPrimaryColor,
-                        fontSize: kFontSize16,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: kSizedBoxH12),
-            Padding(
-              padding: kPaddingH16,
-              child: Text(
-                kNewListingsTitle,
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize16,
-                  fontWeight: FontWeight.w400,
-                  color: kDarkTextColor,
-                  letterSpacing: 0.4,
-                ),
-              ),
-            ),
-            const SizedBox(height: kSizedBoxH8),
-            Padding(
-              padding: kPaddingH16,
-              child: TextField(
-                style: GoogleFonts.roboto(color: kDarkTextColor),
-                onChanged: _filterProperties,
-                decoration: InputDecoration(
-                  hintText: kSearchPropertyHint,
-                  hintStyle: GoogleFonts.roboto(color: kGrey500),
-                  prefixIcon: const Icon(Icons.search, color: kGrey500),
-                  filled: true,
-                  fillColor: kWhite,
-                  contentPadding: kPaddingV14,
-                  border: const OutlineInputBorder(
-                    borderRadius: kRadius12,
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: kSizedBoxH12),
-            Expanded(
-              child: _isLoading
-                  ? GridView.builder(
-                      padding: kPaddingH16,
-                      itemCount: 6,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 16,
-                        mainAxisSpacing: 16,
-                        childAspectRatio: 0.8,
-                      ),
-                      itemBuilder: (context, index) {
-                        return const PropertySummaryCardSkeleton();
-                      },
-                    )
-                  : _error != null
-                      ? NetworkErrorWidget(
-                          errorMessage: _error,
-                          onRefresh: _fetchNewListings,
-                        )
-                      : _buildListingsContent(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildListingsContent() {
-    final filteredListings = _searchQuery.isEmpty
+    final q = _searchQuery.toLowerCase();
+    final filtered = q.isEmpty
         ? _listings
         : _listings
-            .where((property) =>
-                property.title
-                    .toLowerCase()
-                    .contains(_searchQuery.toLowerCase()) ||
-                property.location
-                    .toLowerCase()
-                    .contains(_searchQuery.toLowerCase()) ||
-                property.type
-                    .toLowerCase()
-                    .contains(_searchQuery.toLowerCase()))
+            .where((p) =>
+                p.title.toLowerCase().contains(q) ||
+                p.location.toLowerCase().contains(q) ||
+                p.type.toLowerCase().contains(q))
             .toList();
 
-    if (filteredListings.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircleImageContainer(
-              imagePath: 'assets/images/magnifier.png',
-              size: 100,
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          const AppHeaderBar(title: 'New Listings'),
+          Container(
+            color: AppColors.surface,
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.screenPaddingH,
+              10,
+              AppDimens.screenPaddingH,
+              12,
             ),
-            const SizedBox(height: 20),
-            Text(
-              'No new listings found.',
-              style: GoogleFonts.roboto(
-                fontSize: 16,
-                color: kGrey,
+            child: TextField(
+              onChanged: (v) => setState(() => _searchQuery = v.trim()),
+              style: AppTextStyles.bodyLarge,
+              decoration: const InputDecoration(
+                hintText: kSearchPropertyHint,
+                prefixIcon: Icon(Icons.search_rounded, size: 20),
               ),
             ),
-          ],
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: _fetchNewListings,
-      child: GridView.builder(
-        padding: kPaddingH16,
-        itemCount: filteredListings.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-          childAspectRatio: 0.8,
-        ),
-        itemBuilder: (context, index) {
-          final property = filteredListings[index];
-          return GestureDetector(
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => PropertyDetailsScreen(property: property),
-              ),
-            ),
-            child: PropertySummaryCard(
-              property: property,
-              onRemove: (_) {},
-            ),
-          );
-        },
+          ),
+          const Divider(height: 0.5, thickness: 0.5),
+          Expanded(
+            child: _isLoading
+                ? LayoutBuilder(
+                    builder: (context, constraints) => GridView.builder(
+                      padding: AppDimens.adaptiveScreenInsets(context),
+                      itemCount: 6,
+                      gridDelegate: AppDimens.responsiveGridForWidth(
+                        context,
+                        constraints.maxWidth -
+                            (AppDimens.horizontalPadding(context) * 2),
+                        minTileWidth: 170,
+                        baseAspectRatio: 0.74,
+                      ),
+                      itemBuilder: (_, __) => const SkeletonPropertyCard(),
+                    ),
+                  )
+                : _error != null
+                    ? ErrorStateView(
+                        message: _error!,
+                        onRetry: _fetchNewListings,
+                      )
+                    : filtered.isEmpty
+                        ? EmptyStateView(
+                            icon: Icons.apartment_outlined,
+                            title: _searchQuery.isNotEmpty
+                                ? 'No matching listings'
+                                : 'No new listings yet',
+                            subtitle: _searchQuery.isNotEmpty
+                                ? 'Try adjusting your search query.'
+                                : 'New listings near you will appear here.',
+                          )
+                        : RefreshIndicator(
+                            color: AppColors.primary,
+                            onRefresh: _fetchNewListings,
+                            child: LayoutBuilder(
+                              builder: (context, constraints) =>
+                                  GridView.builder(
+                                padding: AppDimens.adaptiveScreenInsets(context),
+                                itemCount: filtered.length,
+                                gridDelegate: AppDimens.responsiveGridForWidth(
+                                  context,
+                                  constraints.maxWidth -
+                                      (AppDimens.horizontalPadding(context) *
+                                          2),
+                                  minTileWidth: 170,
+                                  baseAspectRatio: 0.74,
+                                ),
+                                itemBuilder: (_, i) => PropertySummaryCard(
+                                  property: filtered[i],
+                                  onRemove: (_) {},
+                                ),
+                              ),
+                            ),
+                          ),
+          ),
+        ],
       ),
     );
   }

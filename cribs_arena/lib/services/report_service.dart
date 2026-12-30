@@ -1,34 +1,62 @@
-import 'package:http/http.dart' as http;
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:cribs_arena/constants.dart';
 import 'package:cribs_arena/services/user_auth_service.dart';
+import 'package:http/http.dart' as http;
 
 class ReportService {
-  final String _baseUrl = kBaseUrl;
-  final UserAuthService _authService = UserAuthService();
+  static const Duration _timeout = Duration(seconds: 15);
 
+  final http.Client _client;
+  final UserAuthService _authService;
+
+  ReportService({
+    http.Client? client,
+    UserAuthService? authService,
+  })  : _client = client ?? http.Client(),
+        _authService = authService ?? UserAuthService();
+
+  /// Submits a moderation report against an agent via the authenticated user endpoint
+  /// (`POST /api/user/agents/{agentId}/reports` -> `ReviewController@storeReport`).
   Future<http.Response> submitReport({
-    required int agentId,
+    required Object agentId,
     required String issue,
     String? details,
   }) async {
     final token = await _authService.getToken();
-    if (token == null) {
-      throw Exception('Authentication token not found.');
+    if (token == null || token.isEmpty) {
+      throw Exception('Please log in to submit a report.');
     }
 
-    final url = Uri.parse('$_baseUrl/agents/$agentId/report');
+    final url = Uri.parse('$kUserBaseUrl/agents/$agentId/reports');
     final headers = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
       'Authorization': 'Bearer $token',
     };
+    final trimmedDetails = details?.trim();
     final body = jsonEncode({
-      'issue': issue,
-      'details': details,
+      'issue': issue.trim(),
+      if (trimmedDetails != null && trimmedDetails.isNotEmpty)
+        'details': trimmedDetails,
     });
 
-    final response = await http.post(url, headers: headers, body: body);
-    return response;
+    try {
+      return await _client
+          .post(url, headers: headers, body: body)
+          .timeout(_timeout);
+    } on SocketException {
+      throw Exception('No internet connection');
+    } on TimeoutException {
+      throw Exception('Request timed out. Please try again.');
+    } catch (e) {
+      throw Exception('Failed to submit report: $e');
+    }
+  }
+
+  void dispose() {
+    _client.close();
   }
 }

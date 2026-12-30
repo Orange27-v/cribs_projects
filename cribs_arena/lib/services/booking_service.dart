@@ -181,7 +181,7 @@ class BookingService {
       '$kBaseUrl/general/platform-fee',
       method: 'GET',
       authenticated: false,
-    );
+    ).timeout(const Duration(seconds: 4));
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);

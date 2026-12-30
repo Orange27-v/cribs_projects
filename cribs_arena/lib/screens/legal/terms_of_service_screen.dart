@@ -81,7 +81,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
             const SizedBox(height: 16),
             Text(
               'No Content Available',
-              style: GoogleFonts.roboto(
+              style: GoogleFonts.urbanist(
                 fontSize: 18,
                 fontWeight: FontWeight.w500,
                 color: Colors.grey.shade800,
@@ -91,7 +91,7 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
             Text(
               'Please ensure the backend server is running and serving the legal documents correctly.',
               textAlign: TextAlign.center,
-              style: GoogleFonts.roboto(
+              style: GoogleFonts.urbanist(
                 fontSize: 14,
                 color: Colors.grey.shade600,
               ),
@@ -121,30 +121,30 @@ class _TermsOfServiceScreenState extends State<TermsOfServiceScreen> {
                 vertical: 10,
               ),
               styleSheet: MarkdownStyleSheet(
-                p: GoogleFonts.roboto(
+                p: GoogleFonts.urbanist(
                   fontSize: 15,
                   height: 1.55,
                   color: Colors.grey.shade900,
                 ),
-                h1: GoogleFonts.roboto(
+                h1: GoogleFonts.urbanist(
                   fontSize: 26,
                   fontWeight: FontWeight.w700,
                   height: 2,
                   color: kPrimaryColor,
                 ),
-                h2: GoogleFonts.roboto(
+                h2: GoogleFonts.urbanist(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                   height: 2,
                   color: Colors.grey.shade800,
                 ),
-                h3: GoogleFonts.roboto(
+                h3: GoogleFonts.urbanist(
                   fontSize: 20,
                   fontWeight: FontWeight.w500,
                   height: 1.8,
                   color: Colors.grey.shade800,
                 ),
-                listBullet: GoogleFonts.roboto(
+                listBullet: GoogleFonts.urbanist(
                   fontSize: 15,
                   height: 1.5,
                   color: Colors.grey.shade900,

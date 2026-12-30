@@ -22,7 +22,7 @@ class SnackbarHelper {
     context.showSuccessBar(
       content: Text(
         message,
-        style: GoogleFonts.roboto(
+        style: GoogleFonts.urbanist(
           fontSize: kFontSize14,
           fontWeight: FontWeight.w500,
         ),
@@ -46,7 +46,7 @@ class SnackbarHelper {
     context.showErrorBar(
       content: Text(
         message,
-        style: GoogleFonts.roboto(
+        style: GoogleFonts.urbanist(
           fontSize: kFontSize14,
           fontWeight: FontWeight.w500,
         ),
@@ -70,7 +70,7 @@ class SnackbarHelper {
     context.showInfoBar(
       content: Text(
         message,
-        style: GoogleFonts.roboto(
+        style: GoogleFonts.urbanist(
           fontSize: kFontSize14,
           fontWeight: FontWeight.w500,
         ),
@@ -104,7 +104,7 @@ class SnackbarHelper {
             ),
             content: Text(
               message,
-              style: GoogleFonts.roboto(
+              style: GoogleFonts.urbanist(
                 fontSize: kFontSize14,
                 fontWeight: FontWeight.w500,
                 color: kOrange600,

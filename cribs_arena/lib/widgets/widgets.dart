@@ -1,10 +1,15 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../constants.dart';
+import '../core/constants/app_colors.dart';
+import '../core/constants/app_dimens.dart';
+import '../core/constants/app_text_styles.dart';
+import '../core/utils/formatters.dart';
+import 'app_header_bar.dart';
+import 'settings_kit.dart';
 
 export 'loading_overlay.dart';
 
@@ -21,11 +26,14 @@ class CircleImageContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: kCircleBg.withValues(alpha: 0.8),
+        color: AppColors.primaryLight,
         shape: BoxShape.circle,
-        boxShadow: kCircleBoxShadow,
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
-      padding: kPaddingAll32,
+      padding: const EdgeInsets.all(24),
       child: Image.asset(
         imagePath,
         height: size,
@@ -59,35 +67,42 @@ class PrimaryButton extends StatelessWidget {
       child: ElevatedButton(
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: backgroundColor ?? kPrimaryColor,
-          shape: const RoundedRectangleBorder(
-            borderRadius: kRadius32,
+          backgroundColor: backgroundColor ?? AppColors.primary,
+          foregroundColor: AppColors.textInverse,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
           ),
-          elevation: kSizedBoxH2,
-          padding: kPaddingZero,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
         ),
         child: isLoading
             ? const CustomLoadingIndicator(
-                size: 24,
-                strokeWidth: 2.5,
-                color: kWhite,
+                size: 22,
+                strokeWidth: 2.2,
+                color: AppColors.textInverse,
                 backgroundColor: Colors.transparent,
               )
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    text,
-                    style: const TextStyle(
-                      fontSize: kFontSize14,
-                      fontWeight: FontWeight.w500,
-                      color: kWhite,
+                  Flexible(
+                    child: Text(
+                      text,
+                      style: AppTextStyles.button.copyWith(
+                        color: AppColors.textInverse,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   if (icon != null) ...[
-                    const SizedBox(width: kSizedBoxW10),
-                    icon!,
+                    const SizedBox(width: 8),
+                    IconTheme.merge(
+                      data: const IconThemeData(color: AppColors.textInverse),
+                      child: icon!,
+                    ),
                   ],
                 ],
               ),
@@ -394,31 +409,50 @@ class CustomTextField extends StatelessWidget {
       enabled: enabled, // Use the enabled parameter here
       decoration: InputDecoration(
         hintText: hintText,
-        labelText: labelText,
-        border: const OutlineInputBorder(
-          borderRadius: kRadius8,
+        labelText: labelText != null && labelText!.isNotEmpty ? labelText : null,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
+          ),
         ),
-        enabledBorder: const OutlineInputBorder(
-          borderRadius: kRadius8,
-          borderSide: BorderSide(color: kGrey300, width: kStrokeWidth1_5),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.border,
+            width: AppDimens.borderWidth,
+          ),
         ),
-        focusedBorder: const OutlineInputBorder(
-          borderRadius: kRadius8,
-          borderSide: BorderSide(color: kPrimaryColor, width: kStrokeWidth2),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.primary,
+            width: 1.5,
+          ),
         ),
-        errorBorder: const OutlineInputBorder(
-          borderRadius: kRadius8,
-          borderSide: BorderSide(color: kRed, width: kStrokeWidth1_5),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.danger,
+            width: 1.0,
+          ),
         ),
-        focusedErrorBorder: const OutlineInputBorder(
-          borderRadius: kRadius8,
-          borderSide: BorderSide(color: kRed, width: kStrokeWidth2),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          borderSide: const BorderSide(
+            color: AppColors.danger,
+            width: 1.5,
+          ),
         ),
-        contentPadding: kPaddingAll16,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
         prefixIcon: prefixIcon != null ? Icon(prefixIcon) : null,
         suffixIcon: suffixIcon,
-        filled: filled,
-        fillColor: fillColor,
+        filled: true,
+        fillColor: fillColor ?? AppColors.surface,
       ),
     );
   }
@@ -637,24 +671,24 @@ class VerifiedBadge extends StatelessWidget {
     return Container(
       padding: kPaddingH8V4,
       decoration: BoxDecoration(
-        color: Colors.green.shade100,
+        color: AppColors.successLight,
         borderRadius: kRadius12,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SvgPicture.asset(
-            'assets/icons/success.svg',
-            height: kIconSize16,
-            width: kIconSize16,
+          const Icon(
+            FeatherIcons.checkCircle,
+            size: 13,
+            color: AppColors.success,
           ),
-          const SizedBox(width: kSizedBoxW4),
+          const SizedBox(width: 4),
           Text(
             'Verified',
-            style: TextStyle(
-              color: Colors.green.shade700,
-              fontSize: kFontSize8,
-              fontWeight: FontWeight.w500,
+            style: AppTextStyles.caption.copyWith(
+              color: AppColors.success,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -750,17 +784,16 @@ class ViewAgentProfileButton extends StatelessWidget {
             elevation: kElevation8,
             shadowColor: kPrimaryColorOpacity03,
           ),
-          child: Row(
+          child: const Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              SvgPicture.asset(
-                'assets/icons/profile_user.svg',
-                height: kIconSize20,
-                width: kIconSize20,
-                colorFilter: const ColorFilter.mode(kWhite, BlendMode.srcIn),
+              Icon(
+                FeatherIcons.user,
+                size: 18,
+                color: kWhite,
               ),
-              const SizedBox(width: kSizedBoxW8),
-              const Text(
+              SizedBox(width: kSizedBoxW8),
+              Text(
                 kViewAgentProfileText,
                 style: TextStyle(
                   color: kWhite,
@@ -837,11 +870,10 @@ class _AnimatedFloatingActionButtonState
     }
 
     if (widget.customSvgPath != null) {
-      return SvgPicture.asset(
-        widget.customSvgPath!,
-        height: kSizedBoxH20,
-        width: kSizedBoxW20,
-        colorFilter: const ColorFilter.mode(kWhite, BlendMode.srcIn),
+      return Icon(
+        featherIconForAssetPath(widget.customSvgPath!),
+        size: 18,
+        color: kWhite,
       );
     }
 
@@ -853,12 +885,11 @@ class _AnimatedFloatingActionButtonState
       );
     }
 
-    // Default SVG icon
-    return SvgPicture.asset(
-      kMapSearchIconPath,
-      height: kSizedBoxH20,
-      width: kSizedBoxW20,
-      colorFilter: const ColorFilter.mode(kWhite, BlendMode.srcIn),
+    // Default Feather icon
+    return Icon(
+      featherIconForAssetPath(kMapSearchIconPath),
+      size: 20,
+      color: kWhite,
     );
   }
 
@@ -988,49 +1019,41 @@ class PrimaryAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.title,
     this.actions,
     this.leading,
-    this.centerTitle = true,
+    this.centerTitle = false,
     this.backgroundColor,
     this.foregroundColor,
-    this.elevation = kElevation05,
+    this.elevation = 0,
     this.systemOverlayStyle,
   });
 
   @override
   Widget build(BuildContext context) {
-    final effectiveBackgroundColor = backgroundColor ?? kWhite;
-    final effectiveForegroundColor = foregroundColor ?? kPrimaryColor;
+    final effectiveBackgroundColor = backgroundColor ?? AppColors.surface;
+    final effectiveForegroundColor = foregroundColor ?? AppColors.textPrimary;
 
-    return AppBar(
-      backgroundColor: effectiveBackgroundColor,
-      foregroundColor: effectiveForegroundColor,
-      elevation: elevation,
-      scrolledUnderElevation:
-          elevation > 0 ? elevation + kSizedBoxH2 : kSizedBoxH0,
-      centerTitle: centerTitle,
-      title: title != null
+    return AppHeaderBar(
+      titleWidget: title != null
           ? DefaultTextStyle(
-              style: GoogleFonts.roboto(
+              style: AppTextStyles.headerTitle.copyWith(
                 color: effectiveForegroundColor,
-                fontWeight: FontWeight.bold,
-                fontSize: kFontSize18,
+                fontSize: 19,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               child: title!,
             )
           : null,
       leading: leading,
+      showBack: leading == null,
+      leadingIcon: FeatherIcons.arrowLeft,
+      centerTitle: centerTitle,
+      backgroundColor: effectiveBackgroundColor,
       actions: actions,
-      iconTheme: IconThemeData(color: effectiveForegroundColor),
-      systemOverlayStyle: systemOverlayStyle ??
-          SystemUiOverlayStyle(
-            statusBarColor: effectiveBackgroundColor,
-            statusBarIconBrightness: Brightness.dark, // For light backgrounds
-            statusBarBrightness: Brightness.light, // For iOS
-          ),
     );
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => const Size.fromHeight(58.0);
 }
 
 class EmptyStateWidget extends StatelessWidget {
@@ -1046,33 +1069,35 @@ class EmptyStateWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              color: kCircleBg.withValues(alpha: 0.8),
-              shape: BoxShape.circle,
-              boxShadow: kCircleBoxShadow,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
+                ),
+              ),
+              padding: const EdgeInsets.all(20),
+              child: Icon(
+                icon,
+                size: 40,
+                color: AppColors.primary,
+              ),
             ),
-            padding: kPaddingAll32,
-            child: Icon(
-              icon,
-              size: kSize60,
-              color: kPrimaryColor,
+            const SizedBox(height: 16),
+            Text(
+              message,
+              style: AppTextStyles.bodyMedium,
+              textAlign: TextAlign.center,
             ),
-          ),
-          const SizedBox(height: kSizedBoxH20),
-          Text(
-            message,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize12,
-              color: kGrey,
-              fontWeight: FontWeight.w400,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1177,7 +1202,7 @@ class NetworkErrorWidget extends StatelessWidget {
 
     return Center(
       child: Padding(
-        padding: kPaddingAll24,
+        padding: const EdgeInsets.all(24),
         child: CardContainer(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1185,46 +1210,41 @@ class NetworkErrorWidget extends StatelessWidget {
             children: [
               Container(
                 decoration: BoxDecoration(
-                  color: kCircleBg.withValues(alpha: 0.8),
+                  color: AppColors.primaryLight,
                   shape: BoxShape.circle,
-                  boxShadow: kCircleBoxShadow,
+                  border: Border.all(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidth,
+                  ),
                 ),
-                padding: kPaddingAll32,
+                padding: const EdgeInsets.all(20),
                 child: Icon(
                   icon ?? Icons.wifi_off_rounded,
-                  size: kSize60,
-                  color: kGrey500,
+                  size: 36,
+                  color: AppColors.primary,
                 ),
               ),
-              const SizedBox(height: kSizedBoxH24),
+              const SizedBox(height: 16),
               if (title != null) ...[
                 Text(
                   title!,
-                  style: GoogleFonts.roboto(
-                    fontSize: kFontSize18,
-                    fontWeight: FontWeight.bold,
-                    color: kDarkTextColor,
-                  ),
+                  style: AppTextStyles.h3.copyWith(fontSize: 17),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: kSizedBoxH12),
+                const SizedBox(height: 8),
               ],
               Text(
                 displayMessage,
-                style: GoogleFonts.roboto(
-                  fontSize: kFontSize14,
-                  color: kGrey600,
-                  height: 1.5,
-                ),
+                style: AppTextStyles.bodyMedium.copyWith(height: 1.5),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: kSizedBoxH32),
+              const SizedBox(height: 20),
               OutlinedActionButton(
-                text: 'Pull down to refresh',
-                icon: Icons.refresh,
+                text: 'Retry',
+                icon: Icons.refresh_rounded,
                 onPressed: onRefresh,
-                borderColor: kPrimaryColor,
-                textColor: kPrimaryColor,
+                borderColor: AppColors.primary,
+                textColor: AppColors.primary,
               ),
             ],
           ),
@@ -1236,14 +1256,16 @@ class NetworkErrorWidget extends StatelessWidget {
 
 class OptionTile extends StatelessWidget {
   final String svgPath;
+  final IconData? icon;
   final String title;
-  final String? subtitle; // Make subtitle optional
+  final String? subtitle;
   final VoidCallback? onTap;
   final Widget? trailing;
 
   const OptionTile({
     super.key,
-    required this.svgPath,
+    this.svgPath = '',
+    this.icon,
     required this.title,
     this.subtitle,
     this.onTap,
@@ -1252,67 +1274,64 @@ class OptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: subtitle != null
-            ? kSizedBoxH80
-            : kSizedBoxH48, // Adjust height based on subtitle
-        padding: kPaddingH16,
-        decoration: BoxDecoration(
-          color: onTap != null ? kWhite : kGrey100,
-          borderRadius: kRadius12,
-          boxShadow: onTap != null
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    offset: kOffset02,
-                    blurRadius: kBlurRadius6,
-                    spreadRadius: kSizedBoxH0,
-                  ),
-                ]
-              : [],
-        ),
-        child: Row(
-          children: [
-            SvgPicture.asset(svgPath,
-                colorFilter: ColorFilter.mode(
-                    onTap != null ? kPrimaryColor : kGrey, BlendMode.srcIn),
-                width: kSize24,
-                height: kSize24),
-            const SizedBox(width: kSizedBoxW12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.roboto(
-                      fontWeight: FontWeight.w500,
-                      fontSize: kFontSize14,
-                      color: onTap != null ? kBlack : kGrey,
-                    ),
-                  ),
-                  if (subtitle != null)
+    final enabled = onTap != null;
+    final resolvedIcon = icon ?? featherIconForAssetPath(svgPath);
+    return Material(
+      color: enabled ? AppColors.surface : AppColors.surfaceSubtle,
+      borderRadius: BorderRadius.circular(AppDimens.radius),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        child: Container(
+          constraints: BoxConstraints(minHeight: subtitle != null ? 68 : 52),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppDimens.radius),
+            border: Border.all(
+              color: AppColors.border,
+              width: AppDimens.borderWidth,
+            ),
+          ),
+          child: Row(
+            children: [
+              IconTile(
+                icon: resolvedIcon,
+                tone: enabled ? AppColors.primary : AppColors.textMuted,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      subtitle!,
-                      style: GoogleFonts.roboto(
-                        fontSize: kFontSize12,
-                        color: kGrey,
+                      title,
+                      style: AppTextStyles.bodyLarge.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: enabled
+                            ? AppColors.textPrimary
+                            : AppColors.textMuted,
                       ),
                     ),
-                ],
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: AppTextStyles.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
-            trailing ??
-                SvgPicture.asset('assets/icons/arrow_forward_ios.svg',
-                    colorFilter: ColorFilter.mode(
-                        onTap != null ? kGrey : kGrey.withValues(alpha: 0.5),
-                        BlendMode.srcIn),
-                    width: kIconSize16,
-                    height: kIconSize16),
-          ],
+              trailing ??
+                  Icon(
+                    FeatherIcons.chevronRight,
+                    color: enabled ? AppColors.textMuted : AppColors.border,
+                    size: 18,
+                  ),
+            ],
+          ),
         ),
       ),
     );
@@ -1326,7 +1345,7 @@ class CardContainer extends StatelessWidget {
   const CardContainer({
     super.key,
     required this.child,
-    this.padding = kPaddingAll20,
+    this.padding = const EdgeInsets.all(16),
   });
 
   @override
@@ -1334,16 +1353,12 @@ class CardContainer extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: kWhite,
-        borderRadius: kRadius8, // Using 12 to match OptionTile
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            offset: kOffset02,
-            blurRadius: kSizedBoxH2,
-            spreadRadius: kSizedBoxH0,
-          ),
-        ],
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: child,
     );
@@ -1659,18 +1674,15 @@ class SectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: margin,
-      padding: padding ?? kPaddingAll12,
+      padding: padding ?? const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: backgroundColor ?? kWhite,
-        borderRadius: borderRadius ?? kRadius12,
-        boxShadow: boxShadow ??
-            [
-              BoxShadow(
-                color: kBlack.withValues(alpha: 0.08),
-                blurRadius: kBlurRadius8,
-                offset: kOffset02,
-              ),
-            ],
+        color: backgroundColor ?? AppColors.surface,
+        borderRadius: borderRadius ?? BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
+        boxShadow: boxShadow,
       ),
       child: child,
     );
@@ -1678,7 +1690,6 @@ class SectionCard extends StatelessWidget {
 }
 
 /// 2. ListItemCard - Standard list item container
-/// Used for list items with consistent spacing and styling
 class ListItemCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -1699,10 +1710,14 @@ class ListItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final container = Container(
       margin: margin ?? const EdgeInsets.only(bottom: 12),
-      padding: padding ?? kPaddingAll16,
+      padding: padding ?? const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: backgroundColor ?? kWhite,
-        borderRadius: kRadius12,
+        color: backgroundColor ?? AppColors.surface,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
+        border: Border.all(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
       ),
       child: child,
     );
@@ -1710,7 +1725,7 @@ class ListItemCard extends StatelessWidget {
     if (onTap != null) {
       return InkWell(
         onTap: onTap,
-        borderRadius: kRadius12,
+        borderRadius: BorderRadius.circular(AppDimens.radius),
         child: container,
       );
     }
@@ -1719,8 +1734,7 @@ class ListItemCard extends StatelessWidget {
   }
 }
 
-/// 3. CircularIconButton - Circular button with icon
-/// Used for floating action buttons and icon buttons
+/// 3. CircularIconButton - Circular button with hairline border
 class CircularIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onPressed;
@@ -1744,18 +1758,23 @@ class CircularIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: backgroundColor ?? kWhite,
-      shape: const CircleBorder(),
-      elevation: elevation ?? 3,
+      color: backgroundColor ?? AppColors.surface,
+      shape: const CircleBorder(
+        side: BorderSide(
+          color: AppColors.border,
+          width: AppDimens.borderWidth,
+        ),
+      ),
+      elevation: 0,
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onPressed,
         child: Padding(
-          padding: EdgeInsets.all(padding ?? 5),
+          padding: EdgeInsets.all(padding ?? 7),
           child: Icon(
             icon,
-            color: iconColor ?? kPrimaryColor,
-            size: iconSize ?? kIconSize18,
+            color: iconColor ?? AppColors.primary,
+            size: iconSize ?? 18,
           ),
         ),
       ),
@@ -1764,7 +1783,6 @@ class CircularIconButton extends StatelessWidget {
 }
 
 /// 4. SectionHeader - Section title with consistent styling
-/// Used for section headers throughout the app
 class SectionHeader extends StatelessWidget {
   final String title;
   final EdgeInsetsGeometry? padding;
@@ -1782,18 +1800,18 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: padding ?? kPaddingOnlyLeft16Bottom8,
+      padding: padding ?? const EdgeInsets.only(left: 4, bottom: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             title.toUpperCase(),
             style: textStyle ??
-                GoogleFonts.roboto(
-                  fontSize: kFontSize12,
-                  fontWeight: FontWeight.w500,
-                  color: kGrey600,
-                  letterSpacing: 1.2,
+                AppTextStyles.caption.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                  letterSpacing: 0.7,
                 ),
           ),
           if (trailing != null) trailing!,
@@ -1948,10 +1966,10 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: padding ?? kPaddingH12V6,
+      padding: padding ?? const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: backgroundColor ?? kPrimaryColorOpacity01,
-        borderRadius: borderRadius ?? kRadius16,
+        color: backgroundColor ?? AppColors.primaryLight,
+        borderRadius: borderRadius ?? BorderRadius.circular(AppDimens.radiusPill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1959,17 +1977,16 @@ class StatusChip extends StatelessWidget {
           if (icon != null) ...[
             Icon(
               icon,
-              size: kIconSize12,
-              color: textColor ?? kPrimaryColor,
+              size: 12,
+              color: textColor ?? AppColors.primary,
             ),
             const SizedBox(width: 4),
           ],
           Text(
             label,
-            style: GoogleFonts.roboto(
-              fontSize: kFontSize10,
-              fontWeight: FontWeight.w500,
-              color: textColor ?? kPrimaryColor,
+            style: AppTextStyles.caption.copyWith(
+              fontWeight: FontWeight.w700,
+              color: textColor ?? AppColors.primary,
             ),
           ),
         ],
@@ -1979,7 +1996,6 @@ class StatusChip extends StatelessWidget {
 }
 
 /// 9. SettingsListTile - Consistent settings list item
-/// Used for settings and profile menu items
 class SettingsListTile extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -2004,38 +2020,34 @@ class SettingsListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: Container(
-        padding: kPaddingAll8,
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: iconBackgroundColor ?? kPrimaryColorOpacity01,
-          borderRadius: kRadius8,
+          color: iconBackgroundColor ?? AppColors.primaryLight,
+          borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
         ),
         child: Icon(
           icon,
-          color: iconColor ?? kPrimaryColor,
-          size: kIconSize20,
+          color: iconColor ?? AppColors.primary,
+          size: 20,
         ),
       ),
       title: Text(
         title,
-        style: GoogleFonts.roboto(
-          fontSize: kFontSize14,
-          fontWeight: FontWeight.w500,
-          color: kBlack87,
+        style: AppTextStyles.bodyLarge.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
         ),
       ),
       subtitle: subtitle != null
           ? Text(
               subtitle!,
-              style: GoogleFonts.roboto(
-                fontSize: kFontSize12,
-                color: kBlack54,
-              ),
+              style: AppTextStyles.bodySmall,
             )
           : null,
       trailing: trailing ??
           const Icon(
-            Icons.chevron_right,
-            color: kGrey400,
+            Icons.chevron_right_rounded,
+            color: AppColors.textMuted,
           ),
       onTap: onTap,
     );
@@ -2043,7 +2055,6 @@ class SettingsListTile extends StatelessWidget {
 }
 
 /// 10. InfoRow - Icon + text row pattern
-/// Used for displaying information with icons
 class InfoRow extends StatelessWidget {
   final IconData icon;
   final String text;
@@ -2074,17 +2085,16 @@ class InfoRow extends StatelessWidget {
       children: [
         Icon(
           icon,
-          size: iconSize ?? kIconSize16,
-          color: iconColor ?? kGrey,
+          size: iconSize ?? 15,
+          color: iconColor ?? AppColors.textMuted,
         ),
         SizedBox(width: spacing ?? 5),
         Flexible(
           child: Text(
             text,
             style: textStyle ??
-                GoogleFonts.roboto(
-                  fontSize: kFontSize12,
-                  color: textColor ?? kBlack54,
+                AppTextStyles.bodySmall.copyWith(
+                  color: textColor ?? AppColors.textSecondary,
                 ),
             overflow: TextOverflow.ellipsis,
           ),
@@ -2094,38 +2104,14 @@ class InfoRow extends StatelessWidget {
   }
 }
 
-/// Resolves an image URL based on the provided path and configuration.
-/// Handles both property images and general profile pictures.
+/// Resolves an image URL via [AppFormatters.resolveStorageUrl].
 String getResolvedImageUrl(String? path, {bool isProperty = false}) {
   if (path == null || path.isEmpty) return '';
-  if (path.startsWith('http')) return path;
-
-  // Clean the base URL to ensure no trailing slash
-  final String baseUrl = kMainBaseUrl.endsWith('/')
-      ? kMainBaseUrl.substring(0, kMainBaseUrl.length - 1)
-      : kMainBaseUrl;
-
-  String finalPath = path;
-
-  // Property-specific path prepending
-  if (isProperty) {
-    if (!finalPath.contains('/') && !finalPath.startsWith('property_images/')) {
-      finalPath = 'property_images/$finalPath';
-    }
+  String candidate = path;
+  if (isProperty && !candidate.contains('/') && !candidate.startsWith('http')) {
+    candidate = 'property_images/$candidate';
   }
-
-  // Ensure 'storage/' is present in the path if it's a relative path
-  if (!finalPath.startsWith('storage/') && !finalPath.startsWith('/storage/')) {
-    finalPath =
-        'storage/${finalPath.startsWith('/') ? finalPath.substring(1) : finalPath}';
-  }
-
-  // Join the base URL with the final path
-  if (finalPath.startsWith('/')) {
-    return '$baseUrl$finalPath';
-  } else {
-    return '$baseUrl/$finalPath';
-  }
+  return AppFormatters.resolveStorageUrl(candidate);
 }
 
 /// Returns an [ImageProvider] (either NetworkImage or AssetImage) for a given path.

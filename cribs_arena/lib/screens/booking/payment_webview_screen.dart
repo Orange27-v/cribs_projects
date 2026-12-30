@@ -1,6 +1,7 @@
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:cribs_arena/constants.dart';
+import 'package:cribs_arena/widgets/app_header_bar.dart';
 import 'package:cribs_arena/widgets/widgets.dart';
 
 class PaymentWebViewScreen extends StatefulWidget {
@@ -173,13 +174,10 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
       },
       child: Scaffold(
         backgroundColor: Colors.white,
-        appBar: PrimaryAppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.close, color: kPrimaryColor),
-            onPressed: _handleManualClose,
-          ),
-          backgroundColor: Colors.white,
-          elevation: 0,
+        appBar: AppHeaderBar(
+          title: 'Complete Payment',
+          leadingIcon: FeatherIcons.x,
+          onBack: _handleManualClose,
         ),
         body: Stack(
           children: [

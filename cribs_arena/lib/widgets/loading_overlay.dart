@@ -60,7 +60,7 @@ class LoadingOverlay extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text(
                   message!,
-                  style: GoogleFonts.roboto(
+                  style: GoogleFonts.urbanist(
                     color: Colors.white,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -111,7 +111,7 @@ class SimpleLoadingOverlay extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 message!,
-                style: GoogleFonts.roboto(
+                style: GoogleFonts.urbanist(
                   color: Colors.white,
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
@@ -155,7 +155,7 @@ class CenteredLoadingIndicator extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               message!,
-              style: GoogleFonts.roboto(
+              style: GoogleFonts.urbanist(
                 color: kGrey,
                 fontSize: 14,
                 fontWeight: FontWeight.w500,

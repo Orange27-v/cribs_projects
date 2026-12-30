@@ -3,13 +3,29 @@ const router = express.Router();
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 
-// Get all conversations for a user/agent
+// Get all conversations for a user/agent (supports optional ?paginated=1&page=1&limit=25)
 router.get('/:userId', async (req, res) => {
     try {
         const { userId } = req.params;
-        const conversations = await Conversation.find({
+        const { paginated, page, limit } = req.query;
+        const isPaginated = paginated === '1' || paginated === 'true';
+
+        let query = Conversation.find({
             participants: userId
         }).sort({ lastMessageTimestamp: -1 });
+
+        let total = 0;
+        let currentPage = 1;
+        let pageSize = 25;
+
+        if (isPaginated) {
+            currentPage = Math.max(parseInt(page, 10) || 1, 1);
+            pageSize = Math.min(Math.max(parseInt(limit, 10) || 25, 1), 100);
+            total = await Conversation.countDocuments({ participants: userId });
+            query = query.skip((currentPage - 1) * pageSize).limit(pageSize);
+        }
+
+        const conversations = await query;
 
         // Transform data for frontend
         const formattedConversations = conversations.map(conv => {
@@ -35,6 +51,16 @@ router.get('/:userId', async (req, res) => {
                 tags: conv.tags
             };
         });
+
+        if (isPaginated) {
+            return res.json({
+                conversations: formattedConversations,
+                page: currentPage,
+                limit: pageSize,
+                total,
+                hasMore: currentPage * pageSize < total,
+            });
+        }
 
         res.json(formattedConversations);
     } catch (error) {
