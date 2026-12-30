@@ -341,8 +341,10 @@ class AgentMarkerState extends State<AgentMarker>
     }
 
     final fullUrl = ChatHelper.getFullImageUrl(agent.profileImage);
-    debugPrint('Agent ${agent.id}: Resolved URL: $fullUrl');
-    return NetworkImage(fullUrl);
+    if (fullUrl.startsWith('http://') || fullUrl.startsWith('https://')) {
+      return NetworkImage(fullUrl);
+    }
+    return const AssetImage('assets/images/default_profile.jpg');
   }
 
   @override

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cribs_arena/app.dart';
 import 'package:cribs_arena/core/theme/app_theme.dart';
@@ -34,6 +36,7 @@ import 'package:cribs_arena/screens/property/property_details_screen.dart';
 import 'package:cribs_arena/screens/property/property_list_screen.dart';
 import 'package:cribs_arena/screens/property/recommended_property_screen.dart';
 import 'package:cribs_arena/screens/property/widgets/featured_property_card.dart';
+import 'package:cribs_arena/screens/property/widgets/full_screen_image_viewer.dart';
 import 'package:cribs_arena/screens/property/widgets/property_list_item.dart';
 import 'package:cribs_arena/screens/property/widgets/property_summary_card.dart';
 import 'package:cribs_arena/screens/review/report_screen.dart';
@@ -53,8 +56,10 @@ import 'package:cribs_arena/screens/settings/search_preferences_screen.dart';
 import 'package:cribs_arena/screens/support/customer_support_screen.dart';
 import 'package:cribs_arena/screens/support/help_faq_screen.dart';
 import 'package:cribs_arena/services/notification_service.dart';
+import 'package:cribs_arena/services/property_service.dart';
 import 'package:cribs_arena/services/report_service.dart';
 import 'package:cribs_arena/services/review_service.dart';
+import 'package:cribs_arena/services/saved_property_service.dart';
 import 'package:cribs_arena/services/socket_service.dart';
 import 'package:cribs_arena/services/update_inspection_services.dart';
 import 'package:cribs_arena/widgets/app_header_bar.dart';
@@ -63,6 +68,7 @@ import 'package:http/testing.dart';
 import 'package:cribs_arena/widgets/app_network_image.dart';
 import 'package:cribs_arena/widgets/segmented_pill_bar.dart';
 import 'package:cribs_arena/widgets/shimmer_box.dart';
+import 'package:cribs_arena/widgets/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -810,8 +816,30 @@ void main() {
           expect(find.text('Reschedule'), findsOneWidget);
           expect(find.text('Complete'), findsOneWidget);
           expect(find.text('Cancel'), findsOneWidget);
+
+          // Verify capsule pills are in a horizontal ScrollView row on same y axis
+          final msgTop = tester.getTopLeft(find.text('Message')).dy;
+          final cancelTop = tester.getTopLeft(find.text('Cancel')).dy;
+          expect(msgTop, equals(cancelTop));
+          final capsuleScroll = find.ancestor(
+            of: find.text('Message'),
+            matching: find.byType(SingleChildScrollView),
+          );
+          expect(
+            tester.widget<SingleChildScrollView>(capsuleScroll).scrollDirection,
+            Axis.horizontal,
+          );
           expect(tester.takeException(), isNull);
         }
+
+        // Verify tapping ScheduleCard opens Inspection Details modal bottom sheet
+        await tester.tap(find.text('Scheduled'));
+        await tester.pumpAndSettle();
+        expect(find.text('Inspection Details'), findsOneWidget);
+        expect(find.text('View property details'), findsOneWidget);
+        await tester.tap(find.text('View property details'));
+        await tester.pumpAndSettle();
+        expect(find.text('Property Details'), findsOneWidget);
 
         await tester.pumpWidget(_wrapWithApp(const SizedBox.shrink()));
         await tester.pump();
@@ -819,5 +847,382 @@ void main() {
         await tester.pump(const Duration(seconds: 4));
       },
     );
+
+    testWidgets(
+      'PropertyDetailsScreen guards placeholder full-screen tap with toast, opens viewer for real photos, and fills bookmark icon when saved',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.reset());
+
+        final userProvider = UserProvider();
+        userProvider.setUser(const {'id': 10, 'user_id': 973977});
+
+        // 1. Placeholder / empty images -> shows toast, does not open viewer
+        final noImageProperty = _sampleProperty().copyWith(images: <String>[]);
+        await tester.pumpWidget(_wrapWithApp(
+          PropertyDetailsScreen(property: noImageProperty),
+          userProvider: userProvider,
+        ));
+        await tester.pump();
+        await tester.tap(find.byType(PageView));
+        await tester.pump();
+        expect(find.byType(FullScreenImageViewer), findsNothing);
+        expect(
+          find.text('No property image available for full-screen view.'),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(seconds: 4));
+
+        // 2. Real image -> shows expand icon and opens FullScreenImageViewer
+        final realImageProperty = _sampleProperty().copyWith(
+          images: ['https://example.com/photo1.jpg'],
+        );
+        await HttpOverrides.runZoned(
+          () async {
+            await tester.pumpWidget(_wrapWithApp(
+              PropertyDetailsScreen(
+                key: const ValueKey('real_image_details'),
+                property: realImageProperty,
+              ),
+              userProvider: userProvider,
+            ));
+            await tester.pump();
+            expect(find.byIcon(FeatherIcons.maximize2), findsOneWidget);
+            await tester.tap(find.byIcon(FeatherIcons.maximize2));
+            await tester.pumpAndSettle();
+            expect(find.byType(FullScreenImageViewer), findsOneWidget);
+            expect(find.text('1 / 1'), findsOneWidget);
+            await tester.tap(find.byIcon(FeatherIcons.x));
+            await tester.pumpAndSettle();
+            expect(find.byType(FullScreenImageViewer), findsNothing);
+          },
+          createHttpClient: (_) => _MockPngHttpClient(),
+        );
+
+        // 3. Bookmark toggle fills icon when saved
+        SharedPreferences.setMockInitialValues({'auth_token': 'tok'});
+        bool isSavedRemote = true;
+        final mockSavedClient = MockClient((request) async {
+          if (request.url.path.endsWith('/is-saved')) {
+            return http.Response(
+              '{"data": {"is_saved": $isSavedRemote}}',
+              200,
+            );
+          }
+          if (request.url.path.endsWith('/unsave')) {
+            isSavedRemote = false;
+            return http.Response('{"message": "unsaved"}', 200);
+          }
+          isSavedRemote = true;
+          return http.Response('{"message": "saved"}', 200);
+        });
+        await tester.pumpWidget(_wrapWithApp(
+          PropertyDetailsScreen(
+            key: const ValueKey('bookmark_toggle_details'),
+            property: noImageProperty,
+            savedPropertyService:
+                SavedPropertyService(client: mockSavedClient),
+          ),
+          userProvider: userProvider,
+        ));
+        await tester.pump();
+        await tester.pump();
+        expect(find.byIcon(Icons.bookmark_rounded), findsOneWidget);
+        expect(find.byIcon(FeatherIcons.bookmark), findsNothing);
+        await tester.tap(find.byIcon(Icons.bookmark_rounded));
+        await tester.pump();
+        expect(find.byIcon(FeatherIcons.bookmark), findsOneWidget);
+        await tester.pump(const Duration(seconds: 4));
+
+        await tester.pumpWidget(_wrapWithApp(const SizedBox.shrink()));
+        await tester.pump();
+        NotificationService().dispose();
+        await tester.pump(const Duration(seconds: 4));
+      },
+    );
+
+    testWidgets(
+      'CustomLoadingIndicator and CustomLoadingSpinner render without white padding',
+      (tester) async {
+        await tester.pumpWidget(_wrapWithApp(
+          const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CustomLoadingIndicator(),
+              CustomLoadingSpinner(size: 36),
+            ],
+          ),
+        ));
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
+        expect(
+          find.descendant(
+            of: find.byType(CustomLoadingIndicator),
+            matching: find.byType(Container),
+          ),
+          findsNothing,
+        );
+        expect(
+          tester.getSize(find.byType(CustomLoadingIndicator).first),
+          const Size(28, 28),
+        );
+        expect(
+          tester.getSize(find.byType(CustomLoadingSpinner)),
+          const Size(36, 36),
+        );
+      },
+    );
+
+    testWidgets(
+      'SearchBarWidget, SearchScreen, and FilterBottomSheet support debouncing, auto-suggest, and initial filter persistence',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.reset());
+
+        // 1. SearchBarWidget debounces input cleanly
+        final barController = TextEditingController();
+        addTearDown(barController.dispose);
+        final debouncedQueries = <String>[];
+        await tester.pumpWidget(_wrapWithApp(
+          Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SearchBarWidget(
+                hintText: 'Search...',
+                controller: barController,
+                showFilterIcon: true,
+                hasActiveFilters: true,
+                activeFilterCount: 2,
+                debounceDuration: const Duration(milliseconds: 200),
+                onDebouncedChanged: debouncedQueries.add,
+              ),
+            ),
+          ),
+        ));
+        expect(find.text('2'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'l');
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.enterText(find.byType(TextField), 'le');
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.enterText(find.byType(TextField), 'lekki');
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(debouncedQueries, isEmpty);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(debouncedQueries, ['lekki']);
+
+        // 2. SearchScreen shows instant + remote debounced suggestions & debounces search
+        SharedPreferences.setMockInitialValues({'auth_token': 'tok'});
+        int suggestCalls = 0;
+        int searchCalls = 0;
+        final mockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/properties/suggestions')) {
+            suggestCalls++;
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'data': [
+                  {'text': 'Lekki Conservation Duplex', 'category': 'listing'},
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.path.endsWith('/properties')) {
+            searchCalls++;
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'data': [
+                  {
+                    'property_id': '88',
+                    'agent_id': '9',
+                    'title': 'Lekki Conservation Duplex',
+                    'location': 'Lekki Phase 1',
+                    'type': 'House',
+                    'listing_type': 'For Rent',
+                    'price': 5500000,
+                    'beds': 4,
+                    'baths': 4,
+                    'sqft': 2400,
+                    'description': 'Clean duplex',
+                    'images': [],
+                  }
+                ],
+                'pagination': {
+                  'current_page': 1,
+                  'last_page': 1,
+                  'total': 1,
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 200);
+        });
+        final propertyService = PropertyService(client: mockClient);
+
+        await tester.pumpWidget(_wrapWithApp(
+          SearchScreen(propertyService: propertyService),
+        ));
+        await tester.pump();
+
+        expect(find.text('Popular neighborhoods'), findsOneWidget);
+        expect(find.text('Browse by property type'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'lek');
+        await tester.pump();
+        expect(searchCalls, 0);
+        // Instant local suggestion match for 'lek'
+        expect(find.text('Area'), findsOneWidget);
+
+        // Tier 1 suggestion debounce (160ms) fires before full search (380ms)
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(suggestCalls, 1);
+        expect(searchCalls, 0);
+        expect(find.text('Listing'), findsOneWidget);
+
+        // Tier 2 full search debounce completes
+        await tester.pump(const Duration(milliseconds: 220));
+        await tester.pump();
+        expect(searchCalls, 1);
+        expect(find.text('1 found'), findsOneWidget);
+        expect(find.text('Lekki Conservation Duplex'), findsOneWidget);
+
+        // 3. FilterBottomSheet pre-populates initialFilters
+        Map<String, dynamic>? updatedFilters;
+        await tester.pumpWidget(_wrapWithApp(
+          Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  updatedFilters = await showModalBottomSheet<Map<String, dynamic>>(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => const FilterBottomSheet(
+                      initialFilters: {
+                        'transactionType': 'For Sale',
+                        'propertyType': 'Land',
+                      },
+                    ),
+                  );
+                },
+                child: const Text('Reopen Filters'),
+              ),
+            ),
+          ),
+        ));
+        await tester.tap(find.text('Reopen Filters'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Apply Filters'));
+        await tester.pumpAndSettle();
+        expect(updatedFilters?['transactionType'], 'For Sale');
+        expect(updatedFilters?['propertyType'], 'Land');
+      },
+    );
   });
+}
+
+class _MockPngHttpClient implements HttpClient {
+  static final List<int> _transparentPng = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  );
+
+  @override
+  bool autoUncompress = true;
+  @override
+  Duration? connectionTimeout;
+  @override
+  Duration idleTimeout = const Duration(seconds: 15);
+  @override
+  int? maxConnectionsPerHost;
+  @override
+  String? userAgent;
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async =>
+      openUrl('GET', url);
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    if (url.path.endsWith('.jpg')) {
+      return _MockPngHttpRequest(_transparentPng, 200);
+    }
+    if (url.path.contains('/properties/')) {
+      return _MockPngHttpRequest(
+        utf8.encode('{"is_saved": true, "saved": true, "message": "ok"}'),
+        200,
+      );
+    }
+    return _MockPngHttpRequest(utf8.encode('{}'), 400);
+  }
+
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) async => openUrl('POST', url);
+
+  @override
+  Future<HttpClientRequest> deleteUrl(Uri url) async => openUrl('DELETE', url);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockPngHttpRequest implements HttpClientRequest {
+  final List<int> _bytes;
+  final int _statusCode;
+  final HttpHeaders _headers = _MockHttpHeaders();
+
+  _MockPngHttpRequest(this._bytes, [this._statusCode = 200]);
+
+  @override
+  HttpHeaders get headers => _headers;
+
+  @override
+  Future<HttpClientResponse> close() async =>
+      _MockPngHttpResponse(_bytes, _statusCode);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockPngHttpResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  final List<int> _bytes;
+  final int _statusCode;
+  _MockPngHttpResponse(this._bytes, [this._statusCode = 200]);
+
+  @override
+  int get statusCode => _statusCode;
+
+  @override
+  int get contentLength => _bytes.length;
+
+  @override
+  HttpClientResponseCompressionState get compressionState =>
+      HttpClientResponseCompressionState.notCompressed;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    return Stream<List<int>>.fromIterable([_bytes]).listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockHttpHeaders implements HttpHeaders {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }

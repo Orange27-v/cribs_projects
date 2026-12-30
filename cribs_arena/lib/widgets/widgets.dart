@@ -697,8 +697,8 @@ class VerifiedBadge extends StatelessWidget {
   }
 }
 
-/// Custom loading indicator with primary color and white background
-/// Use this instead of CircularProgressIndicator for consistent branding
+/// Clean circular loading indicator without surrounding container padding.
+/// Use this instead of raw [CircularProgressIndicator] for consistent branding.
 class CustomLoadingIndicator extends StatelessWidget {
   final double size;
   final double strokeWidth;
@@ -707,32 +707,26 @@ class CustomLoadingIndicator extends StatelessWidget {
 
   const CustomLoadingIndicator({
     super.key,
-    this.size = 40.0,
-    this.strokeWidth = 4.0,
+    this.size = 28.0,
+    this.strokeWidth = 2.8,
     this.color,
     this.backgroundColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final Color resolvedColor = color ?? AppColors.primary;
+    final Color trackColor =
+        backgroundColor ?? resolvedColor.withValues(alpha: 0.16);
+
+    return SizedBox(
       width: size,
       height: size,
-      padding: const EdgeInsets.all(8.0),
-      decoration: BoxDecoration(
-        color: backgroundColor ?? kWhite,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
       child: CircularProgressIndicator(
         strokeWidth: strokeWidth,
-        valueColor: AlwaysStoppedAnimation<Color>(color ?? kPrimaryColor),
+        strokeCap: StrokeCap.round,
+        color: resolvedColor,
+        backgroundColor: trackColor,
       ),
     );
   }
@@ -1476,10 +1470,7 @@ class CustomRefreshIndicator extends StatelessWidget {
   }
 }
 
-/// Custom Loading Spinner Widget
-/// A reusable loading spinner with a modern, branded design
-/// that matches the app's design system.
-/// Features: kPrimaryColor spinner with kWhite background and shadow
+/// Alias for [CustomLoadingIndicator] kept for backwards compatibility.
 class CustomLoadingSpinner extends StatelessWidget {
   final Color? color;
   final double? size;
@@ -1496,27 +1487,11 @@ class CustomLoadingSpinner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double containerSize = size ?? 40.0;
-    return Container(
-      width: containerSize,
-      height: containerSize,
-      padding: const EdgeInsets.all(8.0),
-      decoration: BoxDecoration(
-        color: backgroundColor ?? kWhite,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: CircularProgressIndicator(
-        color: color ?? kPrimaryColor,
-        strokeWidth: strokeWidth ?? 3.0,
-        strokeCap: StrokeCap.round,
-      ),
+    return CustomLoadingIndicator(
+      size: size ?? 28.0,
+      strokeWidth: strokeWidth ?? 2.8,
+      color: color,
+      backgroundColor: backgroundColor,
     );
   }
 }
@@ -2106,28 +2081,34 @@ class InfoRow extends StatelessWidget {
 
 /// Resolves an image URL via [AppFormatters.resolveStorageUrl].
 String getResolvedImageUrl(String? path, {bool isProperty = false}) {
-  if (path == null || path.isEmpty) return '';
-  String candidate = path;
-  if (isProperty && !candidate.contains('/') && !candidate.startsWith('http')) {
-    candidate = 'property_images/$candidate';
-  }
-  return AppFormatters.resolveStorageUrl(candidate);
+  return AppFormatters.resolveStorageUrl(path, isProperty: isProperty);
 }
 
 /// Returns an [ImageProvider] (either NetworkImage or AssetImage) for a given path.
 /// Automatically handles default placeholders and URL resolution.
 ImageProvider getResolvedImageProvider(String? path,
     {bool isProperty = false}) {
-  if (path == null ||
-      path.isEmpty ||
-      path == 'default_profile.jpg' ||
-      path.contains('default_profile')) {
-    return const AssetImage('assets/images/default_profile.jpg');
+  final fallbackAsset = isProperty
+      ? 'assets/images/property_skeleton.jpg'
+      : 'assets/images/default_profile.jpg';
+
+  if (path == null || path.trim().isEmpty) {
+    return AssetImage(fallbackAsset);
   }
 
-  if (path.startsWith('assets/')) {
-    return AssetImage(path);
+  final trimmed = path.trim();
+  if (trimmed.contains('default_profile') ||
+      trimmed.contains('property_skeleton')) {
+    return AssetImage(fallbackAsset);
   }
 
-  return NetworkImage(getResolvedImageUrl(path, isProperty: isProperty));
+  final resolved = getResolvedImageUrl(trimmed, isProperty: isProperty);
+  if (resolved.startsWith('assets/')) {
+    return AssetImage(resolved);
+  }
+  if (!resolved.startsWith('http://') && !resolved.startsWith('https://')) {
+    return AssetImage(fallbackAsset);
+  }
+
+  return NetworkImage(resolved);
 }

@@ -40,12 +40,14 @@ class PropertyDetailsScreen extends StatefulWidget {
   final Property? property;
   final String? propertyId;
   final bool isOwner;
+  final SavedPropertyService? savedPropertyService;
 
   const PropertyDetailsScreen({
     super.key,
     this.property,
     this.propertyId,
     this.isOwner = false,
+    this.savedPropertyService,
   }) : assert(property != null || propertyId != null,
             'Either property or propertyId must be provided');
 
@@ -57,7 +59,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     with RouteAware {
   final PageController _pageController = PageController();
   final PropertyService _propertyService = PropertyService();
-  final SavedPropertyService _savedPropertyService = SavedPropertyService();
+  late final SavedPropertyService _savedPropertyService;
   final AuthService _authService = AuthService();
   final PropertyTrackingService _trackingService = PropertyTrackingService();
 
@@ -70,6 +72,8 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
   @override
   void initState() {
     super.initState();
+    _savedPropertyService =
+        widget.savedPropertyService ?? SavedPropertyService();
     if (widget.property != null) {
       _property = widget.property;
       _checkSavedStatus(widget.property!);
@@ -83,6 +87,14 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
       }
     } else if (widget.propertyId != null) {
       _fetchPropertyById(widget.propertyId!);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PropertyDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.property != oldWidget.property && widget.property != null) {
+      _property = widget.property;
     }
   }
 
@@ -459,9 +471,9 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
                 onPressed: () => _toggleSavedStatus(p),
                 tooltip: _isSaved ? 'Unsave' : 'Save',
                 icon: Icon(
-                  FeatherIcons.bookmark,
+                  _isSaved ? Icons.bookmark_rounded : FeatherIcons.bookmark,
                   color: _isSaved ? AppColors.primary : AppColors.textSecondary,
-                  size: 20,
+                  size: _isSaved ? 22 : 20,
                 ),
               ),
             ],
@@ -513,8 +525,20 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
     return 'Just now';
   }
 
+  bool _isPlaceholderImage(String path) {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) return true;
+    if (trimmed.startsWith('assets/') ||
+        trimmed.contains('property_skeleton')) {
+      return true;
+    }
+    final resolved = AppFormatters.resolveStorageUrl(trimmed);
+    return !resolved.startsWith('http');
+  }
+
   Widget _buildImageSlider(List<String> images, String listingType) {
-    final fullImageUrls = images
+    final viewableUrls = images
+        .where((img) => !_isPlaceholderImage(img))
         .map((img) => AppFormatters.resolveStorageUrl(img))
         .toList();
 
@@ -527,59 +551,93 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen>
           maxHeight: 320,
         ),
         child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppDimens.radius),
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: AppColors.border,
-              width: AppDimens.borderWidth,
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: AppColors.border,
+                width: AppDimens.borderWidth,
+              ),
             ),
-          ),
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: fullImageUrls.length,
-            itemBuilder: (context, index) {
-              final rawImg = images[index];
-              return GestureDetector(
-                onTap: () => AppNavigator.push(
-                  context,
-                  FullScreenImageViewer(
-                    images: fullImageUrls,
-                    initialIndex: index,
-                  ),
-                ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    AppNetworkImage(imagePath: rawImg),
-                    if (widget.isOwner)
-                      const Positioned(
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: images.length,
+              itemBuilder: (context, index) {
+                final rawImg = images[index];
+                final isPlaceholder =
+                    viewableUrls.isEmpty || _isPlaceholderImage(rawImg);
+
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (isPlaceholder) {
+                      SnackbarHelper.showInfo(
+                        context,
+                        'No property image available for full-screen view.',
+                        position: FlashPosition.bottom,
+                      );
+                      return;
+                    }
+                    final resolved = AppFormatters.resolveStorageUrl(rawImg);
+                    final targetIdx = viewableUrls.indexOf(resolved);
+                    AppNavigator.push(
+                      context,
+                      FullScreenImageViewer(
+                        images: viewableUrls,
+                        initialIndex: targetIdx >= 0 ? targetIdx : 0,
+                        propertyTitle: _property?.title,
+                      ),
+                    );
+                  },
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AppNetworkImage(imagePath: rawImg),
+                      if (widget.isOwner)
+                        const Positioned(
+                          top: 12,
+                          left: 12,
+                          child: StatusBadge(
+                            text: kOwnerText,
+                            icon: Icons.person_outline_rounded,
+                            backgroundColor: Colors.black54,
+                            color: AppColors.textInverse,
+                          ),
+                        ),
+                      Positioned(
                         top: 12,
-                        left: 12,
+                        right: 12,
                         child: StatusBadge(
-                          text: kOwnerText,
-                          icon: Icons.person_outline_rounded,
+                          text: listingType,
                           backgroundColor: Colors.black54,
                           color: AppColors.textInverse,
                         ),
                       ),
-                    Positioned(
-                      top: 12,
-                      right: 12,
-                      child: StatusBadge(
-                        text: listingType,
-                        backgroundColor: Colors.black54,
-                        color: AppColors.textInverse,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
+                      if (!isPlaceholder)
+                        Positioned(
+                          bottom: 10,
+                          right: 10,
+                          child: Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.52),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              FeatherIcons.maximize2,
+                              size: 14,
+                              color: AppColors.textInverse,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 

@@ -51,8 +51,7 @@ class PropertyTab extends StatelessWidget {
     }
 
     if (properties.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40),
+      return Center(
         child: EmptyStateView(
           icon: FeatherIcons.bookmark,
           title: 'No saved properties yet',

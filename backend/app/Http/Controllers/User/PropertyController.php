@@ -28,6 +28,7 @@ class PropertyController extends Controller
                     $like = '%' . $search . '%';
                     $q->where('title', 'like', $like)
                         ->orWhere('location', 'like', $like)
+                        ->orWhere('address', 'like', $like)
                         ->orWhere('type', 'like', $like)
                         ->orWhere('description', 'like', $like);
                 });
@@ -45,8 +46,16 @@ class PropertyController extends Controller
                 $query->where('beds', '>=', (int) $request->query('beds'));
             }
 
+            if ($request->filled('max_beds')) {
+                $query->where('beds', '<=', (int) $request->query('max_beds'));
+            }
+
             if ($request->filled('baths')) {
                 $query->where('baths', '>=', (int) $request->query('baths'));
+            }
+
+            if ($request->filled('max_baths')) {
+                $query->where('baths', '<=', (int) $request->query('max_baths'));
             }
 
             if ($request->filled('min_price')) {
@@ -77,6 +86,115 @@ class PropertyController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'An error occurred while loading properties. Please try again later.'
+            ], 500);
+        }
+    }
+
+    /**
+     * Lightweight autocomplete suggestions for property search.
+     * Query parameters: ?q=lekki&limit=8
+     */
+    public function suggestions(Request $request)
+    {
+        try {
+            $queryText = trim((string) $request->query('q', ''));
+            $limit = max(1, min((int) $request->query('limit', 8), 15));
+
+            $suggestions = [];
+            $seen = [];
+
+            $pushSuggestion = function (?string $value, string $category) use (&$suggestions, &$seen, $limit) {
+                if (count($suggestions) >= $limit) {
+                    return;
+                }
+                $clean = trim((string) $value);
+                if ($clean === '') {
+                    return;
+                }
+                $key = strtolower($clean);
+                if (isset($seen[$key])) {
+                    return;
+                }
+                $seen[$key] = true;
+                $suggestions[] = [
+                    'text' => $clean,
+                    'category' => $category,
+                ];
+            };
+
+            if ($queryText === '') {
+                $locations = Property::query()
+                    ->whereNotNull('location')
+                    ->where('location', '!=', '')
+                    ->select('location')
+                    ->distinct()
+                    ->limit($limit)
+                    ->pluck('location');
+
+                foreach ($locations as $loc) {
+                    $pushSuggestion($loc, 'area');
+                }
+
+                $types = Property::query()
+                    ->whereNotNull('type')
+                    ->where('type', '!=', '')
+                    ->select('type')
+                    ->distinct()
+                    ->limit(5)
+                    ->pluck('type');
+
+                foreach ($types as $t) {
+                    $pushSuggestion($t, 'type');
+                }
+            } else {
+                $like = '%' . $queryText . '%';
+
+                $locations = Property::query()
+                    ->where('location', 'like', $like)
+                    ->select('location')
+                    ->distinct()
+                    ->limit($limit)
+                    ->pluck('location');
+
+                foreach ($locations as $loc) {
+                    $pushSuggestion($loc, 'area');
+                }
+
+                $types = Property::query()
+                    ->where('type', 'like', $like)
+                    ->select('type')
+                    ->distinct()
+                    ->limit(4)
+                    ->pluck('type');
+
+                foreach ($types as $t) {
+                    $pushSuggestion($t, 'type');
+                }
+
+                if (count($suggestions) < $limit) {
+                    $titles = Property::query()
+                        ->where('title', 'like', $like)
+                        ->select('title')
+                        ->distinct()
+                        ->limit($limit - count($suggestions))
+                        ->pluck('title');
+
+                    foreach ($titles as $title) {
+                        $pushSuggestion($title, 'listing');
+                    }
+                }
+            }
+
+            return response()->json([
+                'status' => 'success',
+                'data' => $suggestions,
+            ], 200);
+        } catch (\Exception $e) {
+            Log::error('Failed to fetch property suggestions: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'data' => [],
+                'message' => 'Failed to fetch suggestions.',
             ], 500);
         }
     }

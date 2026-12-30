@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_dimens.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../widgets/app_network_image.dart';
 import '../../../widgets/status_badge.dart';
 import '../models/chat_models.dart';
 
@@ -42,7 +43,12 @@ class _PropertyMessageCardState extends State<PropertyMessageCard> {
     final property = widget.message.propertyData!;
     final images = property.images
         .map((img) => AppFormatters.resolveStorageUrl(img, isProperty: true))
-        .where((u) => u.isNotEmpty)
+        .where(
+          (u) =>
+              u.isNotEmpty &&
+              (u.startsWith('http://') || u.startsWith('https://')) &&
+              !u.contains('property_skeleton'),
+        )
         .toList();
 
     return Column(
@@ -78,10 +84,10 @@ class _PropertyMessageCardState extends State<PropertyMessageCard> {
                             setState(() => _currentIndex = i),
                         itemCount: images.length,
                         itemBuilder: (_, index) {
-                          return Image.network(
-                            images[index],
+                          return AppNetworkImage(
+                            imagePath: images[index],
+                            isProperty: true,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => _imagePlaceholder(),
                           );
                         },
                       )

@@ -279,7 +279,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       final String fullImageUrl =
           cleanPath.startsWith('http') ? cleanPath : '$kMainBaseUrl$cleanPath';
-      return NetworkImage(fullImageUrl);
+      if (fullImageUrl.startsWith('http://') ||
+          fullImageUrl.startsWith('https://')) {
+        return NetworkImage(fullImageUrl);
+      }
     }
     return const AssetImage('assets/images/default_profile.jpg');
   }

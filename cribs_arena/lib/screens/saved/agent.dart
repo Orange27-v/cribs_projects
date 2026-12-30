@@ -52,8 +52,7 @@ class AgentTab extends StatelessWidget {
     }
 
     if (agents.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40),
+      return Center(
         child: EmptyStateView(
           icon: FeatherIcons.users,
           title: 'No saved agents yet',

@@ -203,38 +203,60 @@ class _SavedPropertyScreenState extends State<SavedPropertyScreen> {
             ),
           ),
           Expanded(
-            child: RefreshIndicator(
-              color: AppColors.primary,
-              onRefresh: _fetchAll,
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: AppDimens.adaptiveScreenInsets(context),
-                child: Column(
-                  children: [
-                    _selectedTabIndex == 0
-                        ? AgentTab(
-                            agents: _savedAgents,
-                            isLoading: _isLoadingAgents,
-                            error: _agentsError,
-                            onRemove: _removeAgent,
-                            onRefresh: _fetchAll,
-                          )
-                        : PropertyTab(
-                            properties: _savedProperties,
-                            isLoading: _isLoadingProperties,
-                            error: _propertiesError,
-                            onRemove: _removeProperty,
-                            onRefresh: () => _fetchSavedProperties(page: 1),
-                          ),
-                    if (_selectedTabIndex == 1 && _isLoadingMoreProperties)
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final bool centerTabContent = _selectedTabIndex == 0
+                    ? (!_isLoadingAgents &&
+                        (_agentsError.isNotEmpty || _savedAgents.isEmpty))
+                    : (!_isLoadingProperties &&
+                        (_propertiesError.isNotEmpty ||
+                            _savedProperties.isEmpty));
+                final minContentHeight = (constraints.maxHeight -
+                        (AppDimens.screenPaddingV * 2))
+                    .clamp(0.0, double.infinity);
+
+                return RefreshIndicator(
+                  color: AppColors.primary,
+                  onRefresh: _fetchAll,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: AppDimens.adaptiveScreenInsets(context),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: minContentHeight),
+                      child: Column(
+                        mainAxisAlignment: centerTabContent
+                            ? MainAxisAlignment.center
+                            : MainAxisAlignment.start,
+                        children: [
+                          _selectedTabIndex == 0
+                              ? AgentTab(
+                                  agents: _savedAgents,
+                                  isLoading: _isLoadingAgents,
+                                  error: _agentsError,
+                                  onRemove: _removeAgent,
+                                  onRefresh: _fetchAll,
+                                )
+                              : PropertyTab(
+                                  properties: _savedProperties,
+                                  isLoading: _isLoadingProperties,
+                                  error: _propertiesError,
+                                  onRemove: _removeProperty,
+                                  onRefresh: () =>
+                                      _fetchSavedProperties(page: 1),
+                                ),
+                          if (_selectedTabIndex == 1 &&
+                              _isLoadingMoreProperties)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
                         child: LoadingIndicatorView(),
                       ),
-                  ],
-                ),
-              ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],

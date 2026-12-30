@@ -12,6 +12,7 @@ class AppNetworkImage extends StatelessWidget {
   final double? width;
   final double? height;
   final BorderRadius? borderRadius;
+  final bool isProperty;
 
   const AppNetworkImage({
     super.key,
@@ -21,6 +22,7 @@ class AppNetworkImage extends StatelessWidget {
     this.width,
     this.height,
     this.borderRadius,
+    this.isProperty = false,
   });
 
   const AppNetworkImage.avatar({
@@ -30,11 +32,13 @@ class AppNetworkImage extends StatelessWidget {
     this.height,
     this.borderRadius,
   })  : fallbackAsset = 'assets/images/default_profile.jpg',
-        fit = BoxFit.cover;
+        fit = BoxFit.cover,
+        isProperty = false;
 
   @override
   Widget build(BuildContext context) {
-    final resolved = AppFormatters.resolveStorageUrl(imagePath);
+    final resolved =
+        AppFormatters.resolveStorageUrl(imagePath, isProperty: isProperty);
     final Widget image;
 
     if (resolved.startsWith('http://') || resolved.startsWith('https://')) {

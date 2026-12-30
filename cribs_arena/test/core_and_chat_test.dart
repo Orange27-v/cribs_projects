@@ -5,9 +5,11 @@ import 'package:cribs_arena/features/chat/widgets/chat_input_bar.dart';
 import 'package:cribs_arena/features/chat/widgets/chat_list_tile.dart';
 import 'package:cribs_arena/features/chat/widgets/location_message_card.dart';
 import 'package:cribs_arena/features/chat/widgets/message_bubble.dart';
+import 'package:cribs_arena/features/chat/widgets/property_message_card.dart';
 import 'package:cribs_arena/services/property_service.dart';
 import 'package:cribs_arena/widgets/content_card.dart';
 import 'package:cribs_arena/widgets/status_badge.dart';
+import 'package:cribs_arena/widgets/widgets.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -194,6 +196,52 @@ void main() {
       await tester.pump();
       await tester.tap(find.byIcon(FeatherIcons.send));
       expect(sentText, 'See you at 2pm');
+    });
+
+    testWidgets(
+        'PropertyMessageCard and getResolvedImageProvider never pass asset placeholders to NetworkImage',
+        (tester) async {
+      expect(
+        getResolvedImageProvider('assets/images/property_skeleton.jpg',
+            isProperty: true),
+        isA<AssetImage>(),
+      );
+      expect(
+        getResolvedImageProvider('/assets/images/property_skeleton.jpg',
+            isProperty: true),
+        isA<AssetImage>(),
+      );
+
+      final propertyMsg = ChatMessage.fromJson({
+        '_id': 'pm1',
+        'senderId': 'agent_9',
+        'text': 'Shared a property',
+        'messageType': 'property',
+        'propertyData': {
+          'id': '10',
+          'title': '2 Bedroom Flat',
+          'location': 'Yaba, Lagos',
+          'listingType': 'For Rent',
+          'images': ['assets/images/property_skeleton.jpg'],
+        },
+        'timestamp': '2026-12-30T06:00:00.000Z',
+      }, 'user_10');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: PropertyMessageCard(
+              message: propertyMsg,
+              isUser: false,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byIcon(FeatherIcons.home), findsOneWidget);
+      expect(find.text('2 Bedroom Flat'), findsOneWidget);
     });
   });
 }

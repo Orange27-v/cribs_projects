@@ -195,7 +195,9 @@ class PropertyService {
     String? listingType,
     String? propertyType,
     int? minBeds,
+    int? maxBeds,
     int? minBaths,
+    int? maxBaths,
     double? minPrice,
     double? maxPrice,
   }) async {
@@ -209,7 +211,9 @@ class PropertyService {
         if (propertyType != null && propertyType.isNotEmpty)
           'type': propertyType,
         if (minBeds != null && minBeds > 0) 'beds': '$minBeds',
+        if (maxBeds != null && maxBeds > 0) 'max_beds': '$maxBeds',
         if (minBaths != null && minBaths > 0) 'baths': '$minBaths',
+        if (maxBaths != null && maxBaths > 0) 'max_baths': '$maxBaths',
         if (minPrice != null) 'min_price': '$minPrice',
         if (maxPrice != null) 'max_price': '$maxPrice',
       };
@@ -341,9 +345,54 @@ class PropertyService {
     }
   }
 
+  /// Fetches lightweight autocomplete suggestions for property search.
+  Future<List<SearchSuggestion>> getSearchSuggestions(
+    String query, {
+    int limit = 8,
+  }) async {
+    final trimmed = query.trim();
+    final queryString = Uri(queryParameters: {
+      if (trimmed.isNotEmpty) 'q': trimmed,
+      'limit': '$limit',
+    }).query;
+
+    final response = await _get('/properties/suggestions?$queryString');
+    return _decodeJson<List<SearchSuggestion>>(
+      response.body,
+      (json) {
+        final rawList = (json is Map<String, dynamic> && json['data'] is List)
+            ? json['data'] as List
+            : (json is List ? json : const []);
+        return rawList
+            .whereType<Map<String, dynamic>>()
+            .map(SearchSuggestion.fromJson)
+            .where((item) => item.text.isNotEmpty)
+            .toList();
+      },
+    );
+  }
+
   // Dispose resources
   void dispose() {
     _client.close();
+  }
+}
+
+/// Lightweight autocomplete suggestion returned by property search endpoints.
+class SearchSuggestion {
+  final String text;
+  final String category; // 'recent' | 'area' | 'type' | 'listing'
+
+  const SearchSuggestion({
+    required this.text,
+    this.category = 'area',
+  });
+
+  factory SearchSuggestion.fromJson(Map<String, dynamic> json) {
+    return SearchSuggestion(
+      text: (json['text'] ?? '').toString().trim(),
+      category: (json['category'] ?? 'area').toString().trim(),
+    );
   }
 }
 

@@ -53,8 +53,8 @@ class LoadingOverlay extends StatelessWidget {
             children: [
               CustomLoadingSpinner(
                 color: indicatorColor ?? Colors.white,
-                size: size ?? 50.0,
-                strokeWidth: size != null ? size! / 12 : 4.0,
+                size: size ?? 40.0,
+                strokeWidth: size != null ? (size! / 11).clamp(2.5, 4.0) : 3.2,
               ),
               if (message != null) ...[
                 const SizedBox(height: 16),
@@ -105,7 +105,7 @@ class SimpleLoadingOverlay extends StatelessWidget {
           children: [
             CustomLoadingSpinner(
               color: indicatorColor ?? kPrimaryColor,
-              size: 45.0,
+              size: 36.0,
             ),
             if (message != null) ...[
               const SizedBox(height: 16),
@@ -149,7 +149,7 @@ class CenteredLoadingIndicator extends StatelessWidget {
         children: [
           CustomLoadingSpinner(
             color: color ?? kPrimaryColor,
-            size: 45.0,
+            size: 36.0,
           ),
           if (message != null) ...[
             const SizedBox(height: 16),

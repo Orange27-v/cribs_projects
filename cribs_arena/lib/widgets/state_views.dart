@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_dimens.dart';
 import '../core/constants/app_text_styles.dart';
+import 'widgets.dart';
 
 /// Reusable empty state panel matching Sendalli's clean flat card style.
 class EmptyStateView extends StatelessWidget {
@@ -155,14 +156,7 @@ class LoadingIndicatorView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(
-            width: 28,
-            height: 28,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: AppColors.primary,
-            ),
-          ),
+          const CustomLoadingIndicator(),
           if (message != null) ...[
             const SizedBox(height: 12),
             Text(message!, style: AppTextStyles.bodyMedium),

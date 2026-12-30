@@ -41,6 +41,7 @@ Route::post('/agents/{agentId}/report', [ReportController::class, 'store'])->mid
 
 // Public Property Browsing Endpoints
 Route::get('/properties', [PropertyController::class, 'index']);
+Route::get('/properties/suggestions', [PropertyController::class, 'suggestions']);
 Route::get('/properties/recommended', RecommendedPropertyController::class);
 Route::get('/properties/new-listings-nearby', NewListingController::class);
 Route::get('/properties/{propertyId}', [PropertyController::class, 'show']);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:cribs_arena/models/review.dart';
 import 'package:cribs_arena/constants.dart';
+import 'package:cribs_arena/widgets/app_network_image.dart';
 
 // Constants for review display
 const int kReviewMaxCharsForSummary = 150;
@@ -58,14 +59,11 @@ class ReviewCard extends StatelessWidget {
               color: kGrey300,
             ),
             clipBehavior: Clip.hardEdge,
-            child: review.userPhotoUrl.isNotEmpty
-                ? Image.network(
-                    review.userPhotoUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) =>
-                        Image.asset(kDefaultProfileImage, fit: BoxFit.cover),
-                  )
-                : Image.asset(kDefaultProfileImage, fit: BoxFit.cover),
+            child: AppNetworkImage.avatar(
+              imagePath: review.userPhotoUrl,
+              width: 36,
+              height: 36,
+            ),
           ),
           const SizedBox(width: 12),
           // Review Content
