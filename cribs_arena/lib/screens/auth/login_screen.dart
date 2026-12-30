@@ -1,283 +1,403 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:firebase_messaging/firebase_messaging.dart';
+
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
 import 'package:cribs_arena/main.dart' show navigatorKey;
-import 'package:cribs_arena/services/firebase_messaging_service.dart';
-import 'package:cribs_arena/screens/splash/splash_screen.dart';
-import 'package:flash/flash.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart';
-import 'package:provider/provider.dart';
 import 'package:cribs_arena/provider/user_provider.dart';
-import '../../utils/snackbar_helper.dart';
-import 'signup_screen.dart';
-import 'forgot_password_screen.dart';
+import 'package:cribs_arena/screens/main_layout.dart';
+import 'package:cribs_arena/services/firebase_messaging_service.dart';
+import 'package:cribs_arena/services/user_auth_service.dart';
+import 'package:cribs_arena/services/user_login_service.dart';
+import 'package:cribs_arena/widgets/content_card.dart';
+import 'package:feather_icons/feather_icons.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../constants.dart';
 import '../../widgets/widgets.dart';
-import 'package:cribs_arena/services/user_auth_service.dart';
 import 'email_verification_screen.dart';
+import 'forgot_password_screen.dart';
+import 'signup_screen.dart';
 
+/// Redesigned, low-latency login flow with inline credential / password error
+/// feedback, direct user payload hydration (skipping redundant Splash/profile waits),
+/// and immediate navigation to [MainLayout] or [EmailVerificationScreen].
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final UserAuthService? authService;
+  final String? initialEmail;
+  final VoidCallback? onAuthenticated;
+
+  const LoginScreen({
+    super.key,
+    this.authService,
+    this.initialEmail,
+    this.onAuthenticated,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  static const String _cachedUserKey = 'cached_user_profile';
+
   final _formKey = GlobalKey<FormState>();
-  final TextEditingController _emailPhoneController = TextEditingController();
+  late final TextEditingController _emailController;
   final TextEditingController _passwordController = TextEditingController();
-  final UserAuthService authService = UserAuthService();
+  late final UserAuthService _authService;
+
   bool _isLoggingIn = false;
+  String? _authError;
+  bool _showResetPasswordShortcut = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController = TextEditingController(text: widget.initialEmail ?? '');
+    _authService = widget.authService ?? UserAuthService();
+    _passwordController.addListener(_clearAuthError);
+  }
 
   @override
   void dispose() {
-    _emailPhoneController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _handleSignIn() async {
-    if (!_formKey.currentState!.validate()) return;
-
-    setState(() {
-      _isLoggingIn = true;
-    });
-
-    if (mounted) {
-      SnackbarHelper.showInfo(context, 'Please wait...',
-          position: FlashPosition.bottom);
+  void _clearAuthError() {
+    if (_authError != null || _showResetPasswordShortcut) {
+      setState(() {
+        _authError = null;
+        _showResetPasswordShortcut = false;
+      });
     }
+  }
+
+  Future<void> _handleSignIn() async {
+    if (_isLoggingIn) return;
+    _clearAuthError();
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoggingIn = true);
 
     try {
-      final email = _emailPhoneController.text.trim();
+      final email = _emailController.text.trim();
       final password = _passwordController.text;
 
-      // Get FCM Token
+      // Read locally cached FCM token synchronously/fast so login never stalls.
       String? fcmToken;
       try {
-        fcmToken =
-            await FirebaseMessagingService(navigatorKey).getStoredFCMToken() ??
-                await FirebaseMessaging.instance.getToken();
-      } catch (e) {
-        debugPrint('Error getting FCM token: $e');
-      }
+        fcmToken = await FirebaseMessagingService(navigatorKey)
+            .getStoredFCMToken()
+            .timeout(const Duration(milliseconds: 250));
+      } catch (_) {}
 
-      final String platform = Platform.isAndroid
+      final platform = Platform.isAndroid
           ? 'android'
           : Platform.isIOS
               ? 'ios'
               : 'unknown';
 
-      // Backend login
-      var loginResponse = await authService.loginService.login(
+      final loginResponse = await _authService.loginService.login(
         email: email,
         password: password,
         fcmToken: fcmToken,
         platform: platform,
       );
 
+      if (!mounted) return;
+
       if (loginResponse.statusCode >= 200 && loginResponse.statusCode < 300) {
-        // Token is now saved by AuthService().login()
-
-        // Send FCM token to server after successful login
-        try {
-          await FirebaseMessagingService(navigatorKey).sendTokenToServer();
-          debugPrint('FCM token sent after login');
-        } catch (e) {
-          debugPrint('Error sending FCM token after login: $e');
-        }
-
-        // Fetch user data after successful login
-        final userData = await authService.fetchUserData();
-
-        try {
-          debugPrint('User data fetched: $userData'); // For debugging
-          debugPrint('User data type: ${userData.runtimeType}');
-          debugPrint('User data keys: ${userData.keys}');
-          debugPrint('About to access data field...');
-          final dataField = userData['data'];
-          debugPrint('Data field: $dataField');
-          debugPrint('Data field type: ${dataField.runtimeType}');
-        } catch (e, stack) {
-          debugPrint('ERROR in debug prints: $e');
-          debugPrint('Stack: $stack');
-          rethrow;
-        }
-
-        if (mounted) {
-          final userProvider =
-              Provider.of<UserProvider>(context, listen: false);
-
-          // Null safety check
-          if (userData['data'] != null) {
-            debugPrint('Setting user data in provider...');
-            userProvider.setUser(userData['data']);
-            debugPrint('User data set successfully');
-          } else {
-            debugPrint('ERROR: userData[\'data\'] is null!');
-            throw Exception('User data is null');
+        final decoded = jsonDecode(loginResponse.body) as Map<String, dynamic>;
+        Map<String, dynamic>? userMap;
+        if (decoded['user'] is Map<String, dynamic>) {
+          userMap = decoded['user'] as Map<String, dynamic>;
+        } else {
+          final fetched = await _authService.fetchUserData();
+          if (fetched['data'] is Map<String, dynamic>) {
+            userMap = fetched['data'] as Map<String, dynamic>;
           }
+        }
 
-          if (!mounted) return;
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const SplashScreen()),
+        if (!mounted) return;
+        if (userMap != null) {
+          Provider.of<UserProvider>(context, listen: false).setUser(userMap);
+          unawaited(
+            SharedPreferences.getInstance().then((prefs) async {
+              await prefs.setBool('onboarded_user', true);
+              await prefs.setString(_cachedUserKey, jsonEncode(userMap));
+            }).catchError((_) {}),
           );
         }
-      } else if (loginResponse.statusCode == 403) {
-        // Email not verified
-        final responseBody = jsonDecode(loginResponse.body);
 
-        if (responseBody['requires_verification'] == true) {
-          if (mounted) {
-            // Show informative error message
-            SnackbarHelper.showError(
-              context,
-              'Please verify your email address to continue.',
-              position: FlashPosition.bottom,
-            );
+        // Sync FCM token in background without blocking home entry.
+        unawaited(
+          FirebaseMessagingService(navigatorKey)
+              .sendTokenToServer()
+              .catchError((_) {}),
+        );
 
-            await Future.delayed(const Duration(seconds: 2));
-
-            if (!mounted) return;
-
-            // Navigate to email verification screen
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => EmailVerificationScreen(
-                  email: responseBody['email'] ??
-                      _emailPhoneController.text.trim(),
-                ),
-              ),
-            );
-          }
+        if (widget.onAuthenticated != null) {
+          widget.onAuthenticated!();
         } else {
-          throw Exception(responseBody['error'] ?? 'Access denied');
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const MainLayout()),
+            (_) => false,
+          );
         }
-      } else {
-        final responseBody = jsonDecode(loginResponse.body);
-        throw Exception(responseBody['message'] ?? 'Login failed');
+        return;
       }
+
+      if (loginResponse.statusCode == 403) {
+        final responseBody =
+            jsonDecode(loginResponse.body) as Map<String, dynamic>;
+        if (responseBody['requires_verification'] == true) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => EmailVerificationScreen(
+                email: responseBody['email']?.toString() ?? email,
+              ),
+            ),
+          );
+          return;
+        }
+        setState(() {
+          _authError =
+              responseBody['error']?.toString() ?? 'Access denied. Try again.';
+        });
+      }
+    } on LoginAuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _authError = e.message;
+        _showResetPasswordShortcut = e.isIncorrectPassword ||
+            e.message.toLowerCase().contains('password');
+      });
     } catch (e) {
-      debugPrint('Login error: $e');
-      String errorMessage = e.toString().replaceFirst('Exception: ', '');
-      if (mounted) {
-        SnackbarHelper.showError(context, errorMessage,
-            position: FlashPosition.bottom);
-      }
+      if (!mounted) return;
+      final clean = e.toString().replaceFirst('Exception: ', '').trim();
+      setState(() {
+        _authError = clean;
+        _showResetPasswordShortcut =
+            clean.toLowerCase().contains('password');
+      });
     } finally {
       if (mounted) {
-        setState(() {
-          _isLoggingIn = false;
-        });
+        setState(() => _isLoggingIn = false);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kWhite,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: kPaddingH24V16,
+          padding: EdgeInsets.fromLTRB(horizontalPad, 12, horizontalPad, 24),
           child: Form(
             key: _formKey,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 AuthTopBar(
                   buttonText: kSignUpText,
                   onButtonPressed: () {
+                    if (_isLoggingIn) return;
                     Navigator.push(
                       context,
-                      MaterialPageRoute(
-                          builder: (context) => const SignupScreen()),
+                      MaterialPageRoute(builder: (_) => const SignupScreen()),
                     );
                   },
                 ),
-                const SizedBox(height: 40),
-                const AuthHeader(title: 'Welcome Back'),
-                const SizedBox(height: 20),
-                CustomTextField(
-                  controller: _emailPhoneController,
-                  hintText: 'Email',
-                  keyboardType: TextInputType.emailAddress,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please enter your email or phone number';
-                    }
-                    return null;
-                  },
-                  inputFormatters: [],
-                ),
-                const SizedBox(height: 16),
-                CustomPasswordField(
-                  controller: _passwordController,
-                  labelText: kLoginPasswordHint,
-                  hintText: kLoginPasswordHint,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please enter your password';
-                    }
-                    if (value.length < 6) {
-                      return 'Password must be at least 6 characters long';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ForgotPasswordScreen(),
-                        ),
-                      );
-                    },
-                    child: const Text(
-                      'Forgot Password?',
-                      style: TextStyle(
-                        color: kPrimaryColor,
-                        fontWeight: FontWeight.w500,
-                        fontSize: 14,
+                const SizedBox(height: 18),
+                ContentCard(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const AuthHeader(title: 'Welcome Back'),
+                      Text(
+                        'Sign in cleanly to manage your searches, saved homes, and agent chats.',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodySmall.copyWith(height: 1.45),
                       ),
-                    ),
+                      const SizedBox(height: 20),
+                      TextFormField(
+                        controller: _emailController,
+                        enabled: !_isLoggingIn,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.email],
+                        onChanged: (_) => _clearAuthError(),
+                        style: AppTextStyles.bodyLarge,
+                        decoration: const InputDecoration(
+                          labelText: 'Email Address',
+                          hintText: 'you@example.com',
+                          prefixIcon: Icon(FeatherIcons.mail, size: 18),
+                        ),
+                        validator: (value) {
+                          final trimmed = value?.trim() ?? '';
+                          if (trimmed.isEmpty) {
+                            return 'Please enter your email address';
+                          }
+                          if (!trimmed.contains('@')) {
+                            return 'Enter a valid email address';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      CustomPasswordField(
+                        controller: _passwordController,
+                        labelText: kLoginPasswordHint,
+                        hintText: kLoginPasswordHint,
+                        enabled: !_isLoggingIn,
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Please enter your password';
+                          }
+                          if (value.length < 6) {
+                            return 'Password must be at least 6 characters';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _isLoggingIn
+                              ? null
+                              : () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const ForgotPasswordScreen(),
+                                    ),
+                                  );
+                                },
+                          child: Text(
+                            'Forgot Password?',
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_authError != null) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.dangerLight,
+                            borderRadius:
+                                BorderRadius.circular(AppDimens.radius),
+                            border: Border.all(
+                              color: AppColors.danger.withValues(alpha: 0.35),
+                              width: AppDimens.borderWidth,
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                FeatherIcons.alertCircle,
+                                size: 17,
+                                color: AppColors.danger,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _authError!,
+                                      style: AppTextStyles.bodySmall.copyWith(
+                                        color: AppColors.danger,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    if (_showResetPasswordShortcut) ...[
+                                      const SizedBox(height: 6),
+                                      GestureDetector(
+                                        onTap: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  const ForgotPasswordScreen(),
+                                            ),
+                                          );
+                                        },
+                                        child: Text(
+                                          'Reset password instead →',
+                                          style:
+                                              AppTextStyles.caption.copyWith(
+                                            color: AppColors.primaryDark,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ] else
+                        const SizedBox(height: 10),
+                      PrimaryButton(
+                        text: _isLoggingIn ? 'Signing in...' : kSignInText,
+                        isLoading: _isLoggingIn,
+                        onPressed: _isLoggingIn ? null : _handleSignIn,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 20),
-                PrimaryButton(
-                  text: _isLoggingIn ? 'Checking....' : kSignInText,
-                  onPressed: _isLoggingIn ? null : _handleSignIn,
-                ),
-                const SizedBox(height: 20),
-                RichText(
-                  text: TextSpan(
-                    text: "Don't have an account? ",
-                    style: const TextStyle(color: Colors.black),
-                    children: <TextSpan>[
-                      TextSpan(
-                        text: kSignUpText,
-                        style: const TextStyle(
-                          color: kPrimaryColor,
-                          fontWeight: FontWeight.bold,
+                Center(
+                  child: RichText(
+                    text: TextSpan(
+                      text: "Don't have an account? ",
+                      style: AppTextStyles.bodyMedium,
+                      children: [
+                        TextSpan(
+                          text: kSignUpText,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          recognizer: TapGestureRecognizer()
+                            ..onTap = _isLoggingIn
+                                ? null
+                                : () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => const SignupScreen(),
+                                      ),
+                                    );
+                                  },
                         ),
-                        recognizer: TapGestureRecognizer()
-                          ..onTap = () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (context) => const SignupScreen()),
-                            );
-                          },
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],

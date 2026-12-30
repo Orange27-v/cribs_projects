@@ -9,34 +9,51 @@ import 'package:flash/flash.dart';
 import 'package:flutter/material.dart';
 
 class BvnVerificationScreen extends StatefulWidget {
-  const BvnVerificationScreen({super.key});
+  final BvnService? bvnService;
+
+  const BvnVerificationScreen({super.key, this.bvnService});
 
   @override
   State<BvnVerificationScreen> createState() => _BvnVerificationScreenState();
 }
 
 class _BvnVerificationScreenState extends State<BvnVerificationScreen> {
-  final BvnService _bvnService = BvnService();
+  late final BvnService _bvnService;
+  late final bool _ownsService;
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
+    _ownsService = widget.bvnService == null;
+    _bvnService = widget.bvnService ?? BvnService();
     _checkExistingVerification();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsService) {
+      _bvnService.dispose();
+    }
+    super.dispose();
   }
 
   Future<void> _checkExistingVerification() async {
     try {
       final existing = await _bvnService.checkExistingVerification('bvn');
       if (!mounted) return;
-      if (existing['has_verification'] == true ||
-          existing['status'] == 'pending' ||
-          existing['status'] == 'verified') {
+      final existingId = existing['verification_id']?.toString() ?? '';
+      final status = existing['status']?.toString() ?? '';
+      if (existingId.isNotEmpty &&
+          (existing['has_verification'] == true ||
+              status == 'pending' ||
+              status == 'verified')) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
             builder: (_) => BvnStatusScreen(
-              verificationId: existing['verification_id'],
+              verificationId: existingId,
+              bvnService: widget.bvnService,
             ),
           ),
         );
@@ -49,6 +66,7 @@ class _BvnVerificationScreenState extends State<BvnVerificationScreen> {
   Future<void> _handleBvnVerification(
     IdentityVerificationPayload payload,
   ) async {
+    if (_isLoading) return;
     setState(() => _isLoading = true);
     try {
       final response = await _bvnService.verifyBvn(
@@ -62,6 +80,11 @@ class _BvnVerificationScreenState extends State<BvnVerificationScreen> {
       );
 
       if (!mounted) return;
+      final verificationId = response['verification_id']?.toString() ?? '';
+      if (verificationId.isEmpty) {
+        throw Exception('Invalid verification reference returned.');
+      }
+
       SnackbarHelper.showSuccess(
         context,
         response['message'] ?? 'BVN verification initiated.',
@@ -70,8 +93,10 @@ class _BvnVerificationScreenState extends State<BvnVerificationScreen> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) =>
-              BvnStatusScreen(verificationId: response['verification_id']),
+          builder: (_) => BvnStatusScreen(
+            verificationId: verificationId,
+            bvnService: widget.bvnService,
+          ),
         ),
       );
     } catch (e) {

@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Notification;
+use App\Jobs\SendChatNotificationJob;
 use App\Models\DeviceToken;
-use App\Jobs\SendChatNotificationJob; // Import the job
+use App\Models\Notification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log; // Import Log facade
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 class NotificationController extends Controller
@@ -24,19 +24,41 @@ class NotificationController extends Controller
 
             $receiverId = $user ? $user->id : $agent->id;
             $receiverType = $user ? 'user' : 'agent';
+            $perPage = max(1, min((int) $request->query('per_page', 20), 50));
 
-            Log::info('? Fetching notifications', [
-                'receiver_id' => $receiverId,
-                'receiver_type' => $receiverType,
-                'user_id_field' => $user ? $user->user_id : null,
+            $baseQuery = Notification::where('receiver_id', $receiverId)
+                ->where('receiver_type', $receiverType);
+
+            $unreadCount = (clone $baseQuery)
+                ->where('is_read', false)
+                ->count();
+
+            $listQuery = (clone $baseQuery)->select([
+                'id',
+                'receiver_id',
+                'receiver_type',
+                'type',
+                'title',
+                'body',
+                'data',
+                'is_read',
+                'created_at',
+                'updated_at',
             ]);
 
-            $notifications = Notification::where('receiver_id', $receiverId)
-                ->where('receiver_type', $receiverType)
-                ->orderBy('created_at', 'desc')
-                ->paginate(10); // Adjust pagination limit as needed
+            if ($request->boolean('unread_only')) {
+                $listQuery->where('is_read', false);
+            }
 
-            return response()->json($notifications);
+            $notifications = $listQuery
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->paginate($perPage);
+
+            return response()->json(array_merge(
+                $notifications->toArray(),
+                ['unread_count' => $unreadCount]
+            ));
         } catch (\Exception $e) {
             Log::error('Failed to fetch notifications: ' . $e->getMessage());
             return response()->json([
@@ -68,10 +90,20 @@ class NotificationController extends Controller
                 return response()->json(['message' => 'Notification not found or unauthorized.'], 404);
             }
 
-            $notification->is_read = true;
-            $notification->save();
+            if (!$notification->is_read) {
+                $notification->is_read = true;
+                $notification->save();
+            }
 
-            return response()->json(['message' => 'Notification marked as read.']);
+            $unreadCount = Notification::where('receiver_id', $receiverId)
+                ->where('receiver_type', $receiverType)
+                ->where('is_read', false)
+                ->count();
+
+            return response()->json([
+                'message' => 'Notification marked as read.',
+                'unread_count' => $unreadCount,
+            ]);
         } catch (\Exception $e) {
             Log::error('Failed to mark notification as read: ' . $e->getMessage());
             return response()->json([
@@ -97,9 +129,15 @@ class NotificationController extends Controller
             Notification::where('receiver_id', $receiverId)
                 ->where('receiver_type', $receiverType)
                 ->where('is_read', false)
-                ->update(['is_read' => true]);
+                ->update([
+                    'is_read' => true,
+                    'updated_at' => now(),
+                ]);
 
-            return response()->json(['message' => 'All notifications marked as read.']);
+            return response()->json([
+                'message' => 'All notifications marked as read.',
+                'unread_count' => 0,
+            ]);
         } catch (\Exception $e) {
             Log::error('Failed to mark all notifications as read: ' . $e->getMessage());
             return response()->json([
@@ -112,18 +150,14 @@ class NotificationController extends Controller
     public function storeDeviceToken(Request $request)
     {
         try {
-            // Try to get authenticated entity from default guard (usually users)
             $authEntity = Auth::user();
 
-            // If not found, try the agent guard specifically
             if (!$authEntity) {
                 $authEntity = Auth::guard('agent')->user();
             }
 
             if (!$authEntity) {
-                Log::warning('📲 Device token storage failed: Unauthenticated.', [
-                    'headers' => $request->headers->all(),
-                ]);
+                Log::warning('📲 Device token storage failed: Unauthenticated.');
                 return response()->json(['message' => 'Unauthenticated.'], 401);
             }
 
@@ -160,15 +194,14 @@ class NotificationController extends Controller
     public function handleChatWebhook(Request $request)
     {
         try {
-            // Validate API Key
             $apiKey = $request->header('X-API-KEY');
-            if ($apiKey !== env('LARAVEL_API_KEY')) { // Ensure LARAVEL_API_KEY is set in .env
+            if ($apiKey !== env('LARAVEL_API_KEY')) {
                 Log::warning('Unauthorized chat webhook access attempt.', ['ip' => $request->ip()]);
                 return response()->json(['message' => 'Unauthorized.'], 401);
             }
 
             $validated = $request->validate([
-                'message_uuid' => 'required|string|unique:notifications,data->message_uuid', // Ensure message_uuid is unique
+                'message_uuid' => 'required|string|unique:notifications,data->message_uuid',
                 'conversationId' => 'required|string',
                 'senderId' => 'required|integer',
                 'receiverId' => 'required|integer',
@@ -176,7 +209,6 @@ class NotificationController extends Controller
                 'timestamp' => 'required|date',
             ]);
 
-            // Dispatch the job to send the notification
             SendChatNotificationJob::dispatch(
                 $validated['message_uuid'],
                 $validated['conversationId'],

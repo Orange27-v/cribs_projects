@@ -21,17 +21,17 @@ class FirebaseMessagingService {
   FirebaseMessagingService(this.navigatorKey);
 
   Future<void> initialize() async {
-    // Request notification permissions
-    await _requestPermissions();
-
-    // Initialize local notifications
+    // Initialize local notification channels cleanly without popping native OS prompts at launch.
     await _initializeLocalNotifications();
 
-    // Get initial token
-    final fcmToken = await FirebaseMessaging.instance.getToken();
-    if (fcmToken != null) {
-      debugPrint('Initial FCM token: $fcmToken');
-      await _sendTokenToServer(fcmToken);
+    // Get initial token if already permitted
+    try {
+      final fcmToken = await FirebaseMessaging.instance.getToken();
+      if (fcmToken != null) {
+        await _sendTokenToServer(fcmToken);
+      }
+    } catch (_) {
+      // Token retrieval is optional if push permissions haven't been enabled.
     }
 
     // Handle token refresh
@@ -48,21 +48,6 @@ class FirebaseMessagingService {
 
     // Handle interaction when the app is opened from a background state
     FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageOpenedApp);
-  }
-
-  Future<void> _requestPermissions() async {
-    NotificationSettings settings =
-        await FirebaseMessaging.instance.requestPermission(
-      alert: true,
-      announcement: false,
-      badge: true,
-      carPlay: false,
-      criticalAlert: false,
-      provisional: false,
-      sound: true,
-    );
-
-    debugPrint('User granted permission: ${settings.authorizationStatus}');
   }
 
   Future<void> _initializeLocalNotifications() async {

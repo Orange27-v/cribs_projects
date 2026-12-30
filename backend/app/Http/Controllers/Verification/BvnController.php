@@ -34,7 +34,28 @@ class BvnController extends Controller
 
         try {
             $user = Auth::user();
+            if (!$user) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
             $receiverType = $user instanceof \App\Models\Agent ? 'agent' : 'user';
+
+            // Idempotency: return existing pending/verified verification instead of double-billing
+            $existing = Verification::where('receiver_id', $user->id)
+                ->where('receiver_type', $receiverType)
+                ->where('type', 'bvn')
+                ->whereIn('status', ['pending', 'verified'])
+                ->latest()
+                ->first();
+
+            if ($existing) {
+                return response()->json([
+                    'verification_id' => $existing->verification_id,
+                    'status' => $existing->status,
+                    'message' => $existing->status === 'verified'
+                        ? 'BVN is already verified.'
+                        : 'BVN verification is already in progress.',
+                ]);
+            }
 
             $verification = Verification::create([
                 'receiver_id' => $user->id,
@@ -43,7 +64,7 @@ class BvnController extends Controller
                 'value' => $request->bvn,
                 'status' => 'pending',
                 'verification_id' => (string) Str::uuid(),
-                'qoreid_reference' => null, // Collections API doesn't use customerReference
+                'qoreid_reference' => null,
                 'response_payload' => null,
             ]);
 

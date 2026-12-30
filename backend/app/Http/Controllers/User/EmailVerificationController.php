@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Log;
 use App\Mail\EmailVerificationMail;
 use App\Mail\WelcomeMail;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class EmailVerificationController extends Controller
 {
@@ -23,9 +24,7 @@ class EmailVerificationController extends Controller
                 'code' => 'required|string|size:4',
             ]);
 
-            $user = DB::table('cribs_users')
-                ->where('email', $request->email)
-                ->first();
+            $user = User::where('email', $request->email)->first();
 
             if (!$user) {
                 return response()->json([
@@ -35,10 +34,13 @@ class EmailVerificationController extends Controller
             }
 
             // Check if already verified
-            if ($user->email_verified == 1) {
+            if ((int) $user->email_verified === 1) {
+                $token = $user->createToken('cribs-arena-auth-token')->plainTextToken;
                 return response()->json([
                     'status' => 'success',
                     'message' => 'Email already verified',
+                    'token' => $token,
+                    'user' => $user,
                 ], 200);
             }
 
@@ -51,36 +53,40 @@ class EmailVerificationController extends Controller
             }
 
             // Check if code has expired
-            if (now()->isAfter($user->email_verification_expires_at)) {
+            if ($user->email_verification_expires_at && now()->isAfter($user->email_verification_expires_at)) {
                 return response()->json([
                     'status' => 'error',
                     'message' => 'Verification code has expired',
                 ], 400);
             }
 
-            // Mark email as verified
-            DB::table('cribs_users')
-                ->where('email', $request->email)
-                ->update([
-                    'email_verified' => 1,
-                    'email_verification_code' => null,
-                    'email_verification_expires_at' => null,
-                    'updated_at' => now(),
-                ]);
+            // Mark email as verified and activate session cleanly
+            $user->forceFill([
+                'email_verified' => 1,
+                'email_verification_code' => null,
+                'email_verification_expires_at' => null,
+                'login_status' => 1,
+                'last_login' => now(),
+            ])->save();
 
-            // Send welcome email
-            try {
-                $userName = $user->first_name . ' ' . $user->last_name;
-                Mail::to($request->email)->send(new WelcomeMail($userName));
-                Log::info('Welcome email sent to: ' . $request->email);
-            } catch (\Exception $e) {
-                // Log error but don't fail the verification
-                Log::error('Failed to send welcome email: ' . $e->getMessage());
-            }
+            $token = $user->createToken('cribs-arena-auth-token')->plainTextToken;
+
+            // Dispatch welcome email after response so verification returns promptly
+            $emailAddress = $request->email;
+            $userName = trim("{$user->first_name} {$user->last_name}");
+            dispatch(function () use ($emailAddress, $userName) {
+                try {
+                    Mail::to($emailAddress)->send(new WelcomeMail($userName));
+                } catch (\Exception $e) {
+                    Log::error('Failed to send welcome email: ' . $e->getMessage());
+                }
+            })->afterResponse();
 
             return response()->json([
                 'status' => 'success',
                 'message' => 'Email verified successfully',
+                'token' => $token,
+                'user' => $user,
             ], 200);
 
         } catch (\Exception $e) {

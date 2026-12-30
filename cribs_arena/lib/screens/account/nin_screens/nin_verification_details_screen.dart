@@ -9,7 +9,9 @@ import 'package:flash/flash.dart';
 import 'package:flutter/material.dart';
 
 class NinVerificationDetailsScreen extends StatefulWidget {
-  const NinVerificationDetailsScreen({super.key});
+  final NinService? ninService;
+
+  const NinVerificationDetailsScreen({super.key, this.ninService});
 
   @override
   State<NinVerificationDetailsScreen> createState() =>
@@ -18,27 +20,42 @@ class NinVerificationDetailsScreen extends StatefulWidget {
 
 class _NinVerificationDetailsScreenState
     extends State<NinVerificationDetailsScreen> {
-  final NinService _ninService = NinService();
+  late final NinService _ninService;
+  late final bool _ownsService;
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
+    _ownsService = widget.ninService == null;
+    _ninService = widget.ninService ?? NinService();
     _checkExistingVerification();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsService) {
+      _ninService.dispose();
+    }
+    super.dispose();
   }
 
   Future<void> _checkExistingVerification() async {
     try {
       final existing = await _ninService.checkExistingVerification('nin');
       if (!mounted) return;
-      if (existing['has_verification'] == true ||
-          existing['status'] == 'pending' ||
-          existing['status'] == 'verified') {
+      final existingId = existing['verification_id']?.toString() ?? '';
+      final status = existing['status']?.toString() ?? '';
+      if (existingId.isNotEmpty &&
+          (existing['has_verification'] == true ||
+              status == 'pending' ||
+              status == 'verified')) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
             builder: (_) => NinStatusScreen(
-              verificationId: existing['verification_id'],
+              verificationId: existingId,
+              ninService: widget.ninService,
             ),
           ),
         );
@@ -51,6 +68,7 @@ class _NinVerificationDetailsScreenState
   Future<void> _handleNinVerification(
     IdentityVerificationPayload payload,
   ) async {
+    if (_isLoading) return;
     setState(() => _isLoading = true);
     try {
       final response = await _ninService.verifyNin(
@@ -64,6 +82,11 @@ class _NinVerificationDetailsScreenState
       );
 
       if (!mounted) return;
+      final verificationId = response['verification_id']?.toString() ?? '';
+      if (verificationId.isEmpty) {
+        throw Exception('Invalid verification reference returned.');
+      }
+
       SnackbarHelper.showSuccess(
         context,
         response['message'] ?? 'NIN verification initiated.',
@@ -72,8 +95,10 @@ class _NinVerificationDetailsScreenState
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) =>
-              NinStatusScreen(verificationId: response['verification_id']),
+          builder: (_) => NinStatusScreen(
+            verificationId: verificationId,
+            ninService: widget.ninService,
+          ),
         ),
       );
     } catch (e) {

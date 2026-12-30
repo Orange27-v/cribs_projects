@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Verification;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use App\Models\Verification;
 use App\Services\VerificationService; // Import the service
 use Illuminate\Support\Facades\Log;
@@ -20,7 +21,17 @@ class VerificationStatusController extends Controller
     public function status(Request $request, $verification_id)
     {
         try {
-            $verification = Verification::where('verification_id', $verification_id)->firstOrFail();
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+            $receiverType = $user instanceof \App\Models\Agent ? 'agent' : 'user';
+
+            // Scope lookup to authenticated owner to prevent cross-user IDOR exposure.
+            $verification = Verification::where('verification_id', $verification_id)
+                ->where('receiver_id', $user->id)
+                ->where('receiver_type', $receiverType)
+                ->firstOrFail();
 
             // Return comprehensive verification status
             return response()->json([

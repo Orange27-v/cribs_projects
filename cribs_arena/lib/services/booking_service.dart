@@ -1,19 +1,31 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:http/http.dart' as http;
+
 import 'package:cribs_arena/constants.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _NonRetryableBookingException implements Exception {
+  final String message;
+  const _NonRetryableBookingException(this.message);
+
+  @override
+  String toString() => message;
+}
 
 class BookingService {
-  static const Duration _timeout = Duration(seconds: 60);
+  static const Duration _timeout = Duration(seconds: 30);
   static const int _maxRetries = 3;
   static const int _baseDelaySeconds = 2;
 
   final http.Client _client;
+  final bool _ownsClient;
   String? _cachedToken;
 
-  BookingService({http.Client? client}) : _client = client ?? http.Client();
+  BookingService({http.Client? client})
+      : _ownsClient = client == null,
+        _client = client ?? http.Client();
 
   Future<String?> _getToken() async {
     if (_cachedToken != null) return _cachedToken;
@@ -27,6 +39,20 @@ class BookingService {
     _cachedToken = null;
   }
 
+  String _extractErrorMessage(int statusCode, String body) {
+    if (body.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(body);
+        if (decoded is Map<String, dynamic> && decoded['message'] != null) {
+          return decoded['message'].toString();
+        }
+      } on FormatException {
+        // Fall through to generic status message.
+      }
+    }
+    return 'Request failed ($statusCode)';
+  }
+
   Future<http.Response> _request(
     String url, {
     String method = 'POST',
@@ -37,7 +63,9 @@ class BookingService {
     final token = authenticated ? await _getToken() : null;
 
     if (authenticated && token == null) {
-      throw Exception('Authentication token not found');
+      throw const _NonRetryableBookingException(
+        'Authentication token not found',
+      );
     }
 
     final headers = <String, String>{
@@ -54,19 +82,32 @@ class BookingService {
           return response;
         }
 
-        if (response.statusCode == 429 && attempt < _maxRetries - 1) {
+        if (response.statusCode == 401) {
+          clearTokenCache();
+          throw const _NonRetryableBookingException(
+            'Unauthorized: Please login again',
+          );
+        }
+
+        // Permanent 4xx client/validation errors should fail fast without retries.
+        if (response.statusCode >= 400 &&
+            response.statusCode < 500 &&
+            response.statusCode != 429) {
+          throw _NonRetryableBookingException(
+            _extractErrorMessage(response.statusCode, response.body),
+          );
+        }
+
+        if (attempt < _maxRetries - 1) {
           await Future.delayed(
               Duration(seconds: _baseDelaySeconds * (attempt + 1)));
           continue;
         }
 
-        if (response.statusCode == 401) {
-          clearTokenCache();
-          throw Exception('Unauthorized: Please login again');
-        }
-
         throw Exception(
-            'Request failed (${response.statusCode}): ${response.body}');
+            _extractErrorMessage(response.statusCode, response.body));
+      } on _NonRetryableBookingException {
+        rethrow;
       } on SocketException {
         if (attempt == _maxRetries - 1) {
           throw Exception('No internet connection');
@@ -106,7 +147,7 @@ class BookingService {
                 headers: headers, body: body != null ? jsonEncode(body) : null)
             .timeout(_timeout);
       default:
-        throw Exception('Unsupported HTTP method: $method');
+        throw _NonRetryableBookingException('Unsupported HTTP method: $method');
     }
   }
 
@@ -122,7 +163,7 @@ class BookingService {
       '$kUserBaseUrl/bookings',
       method: 'GET',
     );
-    return jsonDecode(response.body);
+    return jsonDecode(response.body) as List<dynamic>;
   }
 
   Future<Map<String, dynamic>> initializePaystackTransaction(
@@ -137,12 +178,7 @@ class BookingService {
       },
     );
 
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception(
-          'Failed to initialize Paystack transaction: ${response.body}');
-    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> finalizeBooking({
@@ -168,14 +204,14 @@ class BookingService {
       },
     );
 
-    if (response.statusCode == 201) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to finalize booking: ${response.body}');
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
     }
+    throw Exception(
+        _extractErrorMessage(response.statusCode, response.body));
   }
 
-  /// Fetches the current platform fee from the backend
+  /// Fetches the current platform fee from the backend.
   Future<double> getPlatformFee() async {
     final response = await _request(
       '$kBaseUrl/general/platform-fee',
@@ -183,19 +219,19 @@ class BookingService {
       authenticated: false,
     ).timeout(const Duration(seconds: 4));
 
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      if (data['success'] == true && data['data'] != null) {
-        return (data['data']['platform_fee'] as num).toDouble();
-      }
-      throw Exception('Invalid platform fee response');
-    } else {
-      throw Exception('Failed to fetch platform fee: ${response.body}');
+    final data = jsonDecode(response.body);
+    if (data is Map<String, dynamic> &&
+        data['success'] == true &&
+        data['data'] != null) {
+      return (data['data']['platform_fee'] as num).toDouble();
     }
+    throw Exception('Invalid platform fee response');
   }
 
   void dispose() {
-    _client.close();
+    if (_ownsClient) {
+      _client.close();
+    }
     clearTokenCache();
   }
 }

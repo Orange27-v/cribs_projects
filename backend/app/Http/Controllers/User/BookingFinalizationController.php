@@ -82,16 +82,17 @@ class BookingFinalizationController extends Controller
             // If client sends booking fee only, we need to add platform fee to match Paystack amount
             $expectedTotal = $amount + $platformFee;
 
-            // Accept if: amount matches exactly OR booking_fee + platform_fee matches
-            if ($amount != $paystackAmount && $expectedTotal != $paystackAmount) {
+            // Accept if amount matches Paystack total or booking_fee + platform_fee within 1 kobo epsilon.
+            $matchesTotal = abs((float) $amount - (float) $paystackAmount) <= 0.01;
+            $matchesWithFee = abs((float) $expectedTotal - (float) $paystackAmount) <= 0.01;
+
+            if (!$matchesTotal && !$matchesWithFee) {
                 Log::warning("Amount mismatch for reference: $paystackReference. Sent: $amount, Platform Fee: $platformFee, Expected Total: $expectedTotal, Actual Paystack: $paystackAmount");
                 return response()->json(['message' => 'Payment verification failed: amount mismatch.'], 400);
             }
 
             // Calculate the actual booking fee (agent's fee) - what goes to the agent/inspection
-            // If amount matches Paystack (total was sent), subtract platform fee
-            // If expectedTotal matches (booking fee was sent), use amount directly
-            $bookingFee = ($amount == $paystackAmount) ? ($amount - $platformFee) : $amount;
+            $bookingFee = $matchesTotal ? ($amount - $platformFee) : $amount;
 
             // Ensure the verified transaction is for the correct user (optional but good practice)
             // This assumes Paystack returns the customer email/id in the verification data
@@ -311,15 +312,15 @@ class BookingFinalizationController extends Controller
                     ]
                 );
 
-                // 4. Pending Income Notification to Agent
+                // 4. Pending Income Notification to Agent (use escrowed agent fee)
                 \App\Helpers\NotificationHelper::sendAgentNotification(
                     $agent->agent_id,
                     'pending_income',
                     'Pending Income',
-                    "₦" . number_format($amount, 2) . " is being held for you. Complete the inspection to receive payment.",
+                    "₦" . number_format($bookingFee, 2) . " is being held for you. Complete the inspection to receive payment.",
                     [
                         'inspection_id' => $inspection->id,
-                        'amount' => $amount,
+                        'amount' => $bookingFee,
                         'status' => 'pending',
                     ]
                 );

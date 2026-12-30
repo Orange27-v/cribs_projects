@@ -29,8 +29,18 @@ class LoginController extends Controller
 
             $user = User::where('email', $request->email)->first();
 
-            if (!$user || !Hash::check($request->password, $user->password)) {
-                return response()->json(['error' => 'Invalid email or password'], 401);
+            if (!$user) {
+                return response()->json([
+                    'error' => 'No account found with this email address.',
+                    'error_code' => 'account_not_found',
+                ], 404);
+            }
+
+            if (!Hash::check($request->password, $user->password)) {
+                return response()->json([
+                    'error' => 'Password did not match. Please try again or reset your password.',
+                    'error_code' => 'incorrect_password',
+                ], 401);
             }
 
             // Check if email is verified

@@ -1,9 +1,17 @@
+import 'package:cribs_arena/core/constants/app_colors.dart';
+import 'package:cribs_arena/core/constants/app_dimens.dart';
+import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/widgets/content_card.dart';
+import 'package:cribs_arena/widgets/widgets.dart';
+import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
-import '../auth/signup_screen.dart';
-import '../auth/login_screen.dart'; // Import the LoginScreen
-import '../../constants.dart';
-import '../../widgets/widgets.dart'; // Import the updated widgets file
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../auth/login_screen.dart';
+import '../auth/signup_screen.dart';
+
+/// Clean, fast onboarding entry leading straight into signup or login
+/// with zero notification or native permission gates.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -13,149 +21,144 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  late Animation<double> _scaleAnimation;
+  late final AnimationController _animationController;
+  late final Animation<double> _fadeAnimation;
 
   @override
   void initState() {
     super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration:
-          const Duration(milliseconds: 700), // Duration of the zoom animation
+      duration: const Duration(milliseconds: 350),
     );
-
-    _scaleAnimation = Tween<double>(begin: 0.8, end: 1.0).animate(
-      // Zoom in from 80% to 100%
-      CurvedAnimation(
-        parent: _animationController,
-        curve: Curves.easeOutCubic, // A nice, smooth zoom curve
-      ),
+    _fadeAnimation = CurvedAnimation(
+      parent: _animationController,
+      curve: Curves.easeOutCubic,
     );
-
-    _animationController.forward(); // Start the animation when the screen loads
+    _animationController.forward();
   }
 
   @override
   void dispose() {
-    _animationController
-        .dispose(); // Dispose the controller when the widget is removed
+    _animationController.dispose();
     super.dispose();
   }
 
-  void _navigateToSignup(BuildContext context) {
+  Future<void> _markOnboarded() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('onboarded_user', true);
+    } catch (_) {}
+  }
+
+  void _navigateToSignup() {
+    _markOnboarded();
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const SignupScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const SignupScreen()),
     );
   }
 
-  void _navigateToLogin(BuildContext context) {
+  void _navigateToLogin() {
+    _markOnboarded();
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const LoginScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = AppDimens.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: kGrey100,
+      backgroundColor: AppColors.background,
       body: SafeArea(
-        child: ScaleTransition(
-          // Wrap the entire body content with ScaleTransition
-          scale: _scaleAnimation,
-          child: _OnboardingScreenContent(
-            navigateToLogin: _navigateToLogin,
-            navigateToSignup: _navigateToSignup,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OnboardingScreenContent extends StatelessWidget {
-  final Function(BuildContext) navigateToLogin;
-  final Function(BuildContext) navigateToSignup;
-  const _OnboardingScreenContent(
-      {required this.navigateToLogin, required this.navigateToSignup});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        // Top bar with location icon and Sign In
-        AuthTopBar(
-          // Reusing the AuthTopBar widget
-          buttonText: "Sign In",
-          onButtonPressed: () => navigateToLogin(context),
-          horizontalPadding: 20.0,
-        ),
-
-        // Image (map & faces inside magnifying glass)
-        const SizedBox(height: 10),
-        Expanded(
-          child: SizedBox.expand(
-            child: Image.asset(
-              'assets/images/onboarding_map.png',
-              fit: BoxFit.fitWidth,
-              alignment: Alignment.topRight,
+        child: FadeTransition(
+          opacity: _fadeAnimation,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(horizontalPad, 12, horizontalPad, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Image.asset(
+                      'assets/images/cribs_arena_logo_dark.png',
+                      height: 30,
+                    ),
+                    OutlinedButton(
+                      onPressed: _navigateToLogin,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(
+                          color: AppColors.primary,
+                          width: AppDimens.borderWidthMedium,
+                        ),
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppDimens.radiusPill),
+                        ),
+                      ),
+                      child: Text(
+                        'Sign In',
+                        style: AppTextStyles.button.copyWith(
+                          color: AppColors.primary,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: ContentCard(
+                    padding: EdgeInsets.zero,
+                    backgroundColor: AppColors.surface,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppDimens.radius),
+                      child: Image.asset(
+                        'assets/images/onboarding_map.png',
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  'FIND VERIFIED AGENTS &\nHOMES NEAR YOU',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.h1.copyWith(
+                    fontSize: 22,
+                    height: 1.25,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Explore verified real estate listings, chat directly with trusted agents, and book inspections in seconds.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.bodyMedium.copyWith(height: 1.5),
+                ),
+                const SizedBox(height: 20),
+                PrimaryButton(
+                  text: 'Get Started',
+                  icon: const Icon(FeatherIcons.arrowRight, size: 17),
+                  onPressed: _navigateToSignup,
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
         ),
-        // Texts
-        const Padding(
-          padding: EdgeInsets.only(
-            top: 10,
-          ),
-          child: Column(
-            children: [
-              Text(
-                "FIND AGENTS & LANDLORDS \n NEAR YOU INSTANTLY",
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: kBlack,
-                ),
-              ),
-              SizedBox(height: 12),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12.0),
-                child: Text(
-                  "See real estate agents & landlords and their listings on a live map centered around your location.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: kBlack87,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 35),
-
-        // Refactored Get Started Button
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 25),
-          child: PrimaryButton(
-            text: 'Get Started',
-            onPressed: () => navigateToSignup(context),
-          ),
-        ),
-
-        // Removed the "I am an Agent" and "I am a Landlord" buttons section
-        // as per new requirements for separate agent/client apps.
-
-        const SizedBox(height: 60), // Final spacing at the bottom
-      ],
+      ),
     );
   }
 }

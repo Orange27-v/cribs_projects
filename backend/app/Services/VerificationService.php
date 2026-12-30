@@ -129,14 +129,14 @@ class VerificationService
     {
         $url = "{$this->baseUrl}/v1/ng/identities/bvn-basic/{$bvn}";
 
-        $payload = [
+        $payload = array_filter([
             'firstname' => $data['firstname'] ?? null,
             'lastname' => $data['lastname'] ?? null,
             'dob' => $data['dob'] ?? null,
             'phone' => $data['phone'] ?? null,
             'email' => $data['email'] ?? null,
             'gender' => $data['gender'] ?? null,
-        ];
+        ], static fn ($value) => $value !== null && $value !== '');
 
         Log::info('QoreID BVN Verification Request', [
             'url' => $url,

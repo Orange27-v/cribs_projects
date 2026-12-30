@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cribs_arena/app.dart';
+import 'package:cribs_arena/core/constants/app_colors.dart';
 import 'package:cribs_arena/core/theme/app_theme.dart';
 import 'package:cribs_arena/models/agent.dart';
 import 'package:cribs_arena/models/listed_property.dart';
+import 'package:cribs_arena/models/notification_model.dart';
 import 'package:cribs_arena/models/property.dart';
 import 'package:cribs_arena/provider/user_provider.dart';
 import 'package:cribs_arena/screens/account/account_verification.dart';
@@ -13,6 +15,8 @@ import 'package:cribs_arena/screens/account/address_verification_screen.dart';
 import 'package:cribs_arena/screens/account/bvn_verification_screen.dart';
 import 'package:cribs_arena/screens/account/change_password_screen.dart';
 import 'package:cribs_arena/screens/account/face_verification_screen.dart';
+import 'package:cribs_arena/screens/account/nin_screens/bvn_status_screen.dart';
+import 'package:cribs_arena/screens/account/nin_screens/nin_status_screen.dart';
 import 'package:cribs_arena/screens/account/nin_screens/nin_verification_details_screen.dart';
 import 'package:cribs_arena/screens/account/nin_verification_screen.dart';
 import 'package:cribs_arena/screens/account/privacy_security_screen.dart';
@@ -21,14 +25,18 @@ import 'package:cribs_arena/screens/account/widgets/nin_status_widget.dart';
 import 'package:cribs_arena/screens/agents/agent_card.dart';
 import 'package:cribs_arena/screens/agents/agent_profile_bottom_sheet.dart';
 import 'package:cribs_arena/screens/agents/all_agents_screen.dart';
+import 'package:cribs_arena/screens/auth/email_verification_screen.dart';
 import 'package:cribs_arena/screens/auth/login_screen.dart';
+import 'package:cribs_arena/screens/auth/signup_screen.dart';
 import 'package:cribs_arena/screens/booking/booking_confirmation_screen.dart';
 import 'package:cribs_arena/screens/booking/booking_screen.dart';
+import 'package:cribs_arena/screens/booking/timepicker.dart';
 import 'package:cribs_arena/screens/chat/chat_list_screen.dart';
 import 'package:cribs_arena/screens/chat/components/add_tag_bottom_sheet.dart';
 import 'package:cribs_arena/screens/chat/location_picker_screen.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:cribs_arena/screens/notification/notifications_screen.dart';
+import 'package:cribs_arena/screens/onboarding/onboarding_screen.dart';
 import 'package:cribs_arena/screens/onboarding/welcome_screen.dart';
 import 'package:cribs_arena/screens/profile/profile_screen.dart';
 import 'package:cribs_arena/screens/property/new_listings_screen.dart';
@@ -43,6 +51,7 @@ import 'package:cribs_arena/screens/review/report_screen.dart';
 import 'package:cribs_arena/screens/review/review_screen.dart';
 import 'package:cribs_arena/screens/saved/agent.dart';
 import 'package:cribs_arena/screens/saved/saved_property_screen.dart';
+import 'package:cribs_arena/screens/splash/splash_screen.dart';
 import 'package:cribs_arena/screens/user/user_widgets/verification_banner.dart';
 import 'package:marquee/marquee.dart';
 import 'package:cribs_arena/screens/schedule/schedule_card.dart';
@@ -55,6 +64,10 @@ import 'package:cribs_arena/screens/settings/notification_settings_screen.dart';
 import 'package:cribs_arena/screens/settings/search_preferences_screen.dart';
 import 'package:cribs_arena/screens/support/customer_support_screen.dart';
 import 'package:cribs_arena/screens/support/help_faq_screen.dart';
+import 'package:cribs_arena/services/booking_service.dart';
+import 'package:cribs_arena/services/bvn_service.dart';
+import 'package:cribs_arena/services/email_verification_service.dart';
+import 'package:cribs_arena/services/nin_service.dart';
 import 'package:cribs_arena/services/notification_service.dart';
 import 'package:cribs_arena/services/property_service.dart';
 import 'package:cribs_arena/services/report_service.dart';
@@ -62,6 +75,7 @@ import 'package:cribs_arena/services/review_service.dart';
 import 'package:cribs_arena/services/saved_property_service.dart';
 import 'package:cribs_arena/services/socket_service.dart';
 import 'package:cribs_arena/services/update_inspection_services.dart';
+import 'package:cribs_arena/services/user_auth_service.dart';
 import 'package:cribs_arena/widgets/app_header_bar.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -589,6 +603,22 @@ void main() {
         expect(find.text('Tunde Bakare'), findsOneWidget);
         expect(find.text('Chat'), findsOneWidget);
         expect(find.text('Book'), findsOneWidget);
+        final chatBtnSize = tester.getSize(
+          find.ancestor(
+            of: find.text('Chat'),
+            matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+          ),
+        );
+        final bookBtnSize = tester.getSize(
+          find.ancestor(
+            of: find.text('Book'),
+            matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+          ),
+        );
+        expect(chatBtnSize.height, lessThanOrEqualTo(42));
+        expect(bookBtnSize.height, lessThanOrEqualTo(42));
+        expect(chatBtnSize.width, lessThan(140));
+        expect(bookBtnSize.width, lessThan(140));
         expect(tester.takeException(), isNull);
 
         // 4. AddTagBottomSheet
@@ -1120,6 +1150,579 @@ void main() {
         await tester.pumpAndSettle();
         expect(updatedFilters?['transactionType'], 'For Sale');
         expect(updatedFilters?['propertyType'], 'Land');
+      },
+    );
+
+    testWidgets(
+      'AgentListedPropertyTile renders responsive 50/50 split wide card on 320px and 768px without overflows',
+      (tester) async {
+        final sample = _sampleProperty().copyWith(images: <String>[]);
+
+        for (final width in [320.0, 768.0]) {
+          tester.view.physicalSize = Size(width, 844);
+          tester.view.devicePixelRatio = 1.0;
+          await tester.pumpWidget(_wrapWithApp(
+            Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: AgentListedPropertyTile(property: sample),
+              ),
+            ),
+          ));
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+
+          final tileSize =
+              tester.getSize(find.byType(AgentListedPropertyTile));
+          final imageSize = tester.getSize(find.byType(AppNetworkImage));
+          expect(tileSize.width, width - 32);
+          expect(imageSize.width, closeTo(tileSize.width * 0.5, 1.0));
+          expect(imageSize.height, closeTo(tileSize.height, 1.0));
+          expect(tileSize.width, greaterThan(tileSize.height * 2));
+        }
+
+        tester.view.reset();
+      },
+    );
+
+    testWidgets(
+      'TimePickerWidget groups slots by period and renders cleanly across 320px and 768px',
+      (tester) async {
+        final futureDate = DateTime.now().add(const Duration(days: 5));
+        TimeOfDay? pickedTime;
+
+        for (final width in [320.0, 768.0]) {
+          pickedTime = null;
+          tester.view.physicalSize = Size(width, 844);
+          tester.view.devicePixelRatio = 1.0;
+          await tester.pumpWidget(_wrapWithApp(
+            Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: TimePickerWidget(
+                  key: ValueKey(width),
+                  selectedDate: futureDate,
+                  onTimeSelected: (t) => pickedTime = t,
+                ),
+              ),
+            ),
+          ));
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Morning'), findsOneWidget);
+          expect(find.text('Afternoon'), findsOneWidget);
+          expect(find.text('Evening'), findsOneWidget);
+          expect(find.textContaining('11 slots open'), findsOneWidget);
+
+          await tester.tap(find.text('2:00 PM'));
+          await tester.pump();
+          expect(pickedTime, const TimeOfDay(hour: 14, minute: 0));
+          expect(find.byIcon(FeatherIcons.check), findsOneWidget);
+        }
+
+        tester.view.reset();
+      },
+    );
+
+    testWidgets(
+      'NotificationService optimizes streams/read updates and NotificationsScreen renders colored icons per type',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.reset());
+
+        final nowIso = DateTime.now().toIso8601String();
+        int listFetchCount = 0;
+        int markReadCalls = 0;
+        int markAllCalls = 0;
+
+        final mockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/notifications') &&
+              request.method == 'GET') {
+            listFetchCount++;
+            return http.Response(
+              jsonEncode({
+                'current_page': 1,
+                'last_page': 1,
+                'unread_count': 3,
+                'data': [
+                  {
+                    'id': '1',
+                    'receiver_id': '10',
+                    'receiver_type': 'user',
+                    'type': 'booking_confirmed',
+                    'title': 'Booking Confirmed',
+                    'body': 'Your inspection is confirmed.',
+                    'data': {},
+                    'is_read': false,
+                    'created_at': nowIso,
+                    'updated_at': nowIso,
+                  },
+                  {
+                    'id': '2',
+                    'receiver_id': '10',
+                    'receiver_type': 'user',
+                    'type': 'inspection_cancelled',
+                    'title': 'Inspection Cancelled',
+                    'body': 'The agent rescheduled this visit.',
+                    'data': {},
+                    'is_read': false,
+                    'created_at': nowIso,
+                    'updated_at': nowIso,
+                  },
+                  {
+                    'id': '3',
+                    'receiver_id': '10',
+                    'receiver_type': 'user',
+                    'type': 'chat',
+                    'title': 'New Message',
+                    'body': 'Let us meet at 2pm.',
+                    'data': {},
+                    'is_read': false,
+                    'created_at': nowIso,
+                    'updated_at': nowIso,
+                  },
+                  {
+                    'id': '4',
+                    'receiver_id': '10',
+                    'receiver_type': 'user',
+                    'type': 'new_listing',
+                    'title': 'New Listing Nearby',
+                    'body': '3 Bed Flat in Lekki Phase 1.',
+                    'data': {},
+                    'is_read': true,
+                    'created_at': nowIso,
+                    'updated_at': nowIso,
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.path.contains('/mark-as-read')) {
+            markReadCalls++;
+            return http.Response(
+              '{"message": "Notification marked as read.", "unread_count": 2}',
+              200,
+            );
+          }
+          if (request.url.path.endsWith('/mark-all-as-read')) {
+            markAllCalls++;
+            return http.Response(
+              '{"message": "All notifications marked as read.", "unread_count": 0}',
+              200,
+            );
+          }
+          return http.Response('{"unread_count": 3}', 200);
+        });
+
+        final notifService = NotificationService.withClient(mockClient);
+        addTearDown(notifService.dispose);
+
+        await tester.pumpWidget(_wrapWithApp(
+          NotificationsScreen(
+            notificationService: notifService,
+            authToken: 'test_token',
+          ),
+        ));
+        await tester.pump();
+        await tester.pump();
+
+        expect(listFetchCount, 1);
+        expect(find.text('3 unread'), findsOneWidget);
+        expect(find.text('Mark all read'), findsOneWidget);
+        expect(find.text('Booking Confirmed'), findsOneWidget);
+        expect(find.text('Inspection Cancelled'), findsOneWidget);
+        expect(find.text('New Message'), findsOneWidget);
+        expect(find.text('New Listing Nearby'), findsOneWidget);
+
+        // Verify colored icons match their distinct semantic colors
+        final checkIcon = tester.widget<Icon>(
+          find.byIcon(FeatherIcons.checkCircle),
+        );
+        final cancelIcon = tester.widget<Icon>(
+          find.byIcon(FeatherIcons.xCircle),
+        );
+        final chatIcon = tester.widget<Icon>(
+          find.byIcon(FeatherIcons.messageCircle),
+        );
+        final listingIcon = tester.widget<Icon>(
+          find.byIcon(FeatherIcons.home),
+        );
+        expect(checkIcon.color, AppColors.success);
+        expect(cancelIcon.color, AppColors.danger);
+        expect(chatIcon.color, AppColors.info);
+        expect(listingIcon.color, const Color(0xFF7C3AED));
+
+        // Tapping an unread notification updates optimistically without extra list fetch
+        await tester.tap(find.text('Booking Confirmed'));
+        await tester.pump();
+        expect(markReadCalls, 1);
+        expect(listFetchCount, 1);
+        expect(find.text('2 unread'), findsOneWidget);
+
+        // Tapping Mark all read clears unread count without re-fetching list
+        await tester.tap(find.text('Mark all read'));
+        await tester.pump();
+        expect(markAllCalls, 1);
+        expect(listFetchCount, 1);
+        expect(find.text('Mark all read'), findsNothing);
+
+        // Ensure NotificationModel handles null timestamps safely
+        final fallbackModel = NotificationModel.fromJson({
+          'id': '99',
+          'type': 'payment_successful',
+          'title': 'Paid',
+          'body': 'Payment settled.',
+          'is_read': 1,
+        });
+        expect(fallbackModel.isRead, isTrue);
+        expect(fallbackModel.copyWith(isRead: false).isRead, isFalse);
+
+        // Dispose service timers before tearDown
+        await tester.pumpWidget(_wrapWithApp(const SizedBox.shrink()));
+        await tester.pump();
+        notifService.dispose();
+      },
+    );
+
+    testWidgets(
+      'BVN/NIN pipeline filters null payloads, navigates to status, retries cleanly, and BookingService fails fast on 4xx',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.reset());
+
+        SharedPreferences.setMockInitialValues({'auth_token': 'tok'});
+
+        // 1. Verify BvnService & NinService omit empty optional fields and parse errors
+        Map<String, dynamic>? capturedBvnBody;
+        final bvnMockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/verify/check/bvn')) {
+            return http.Response('{"has_verification": false}', 200);
+          }
+          if (request.url.path.endsWith('/verify/bvn')) {
+            capturedBvnBody =
+                jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response(
+              '{"verification_id": "bvn-uuid-1", "status": "pending"}',
+              200,
+            );
+          }
+          if (request.url.path.endsWith('/verify/status/bvn-uuid-1')) {
+            return http.Response(
+              '{"verification_id": "bvn-uuid-1", "type": "bvn", "status": "failed", "message": "Name mismatch."}',
+              200,
+            );
+          }
+          return http.Response('{}', 200);
+        });
+
+        final bvnService = BvnService(client: bvnMockClient);
+        addTearDown(bvnService.dispose);
+
+        final initRes = await bvnService.verifyBvn(
+          bvn: '12345678901',
+          firstname: 'Oka',
+          lastname: 'Ogbale',
+          dob: null,
+          phone: '',
+        );
+        expect(initRes['verification_id'], 'bvn-uuid-1');
+        expect(capturedBvnBody?.containsKey('dob'), isFalse);
+        expect(capturedBvnBody?.containsKey('phone'), isFalse);
+
+        // 2. BvnStatusScreen failed -> Retry replaces onto BvnVerificationScreen cleanly
+        await tester.pumpWidget(_wrapWithApp(
+          BvnStatusScreen(
+            verificationId: 'bvn-uuid-1',
+            bvnService: bvnService,
+            enableRealtime: false,
+          ),
+        ));
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.text('Name mismatch.'), findsOneWidget);
+        expect(find.text('Retry Verification'), findsOneWidget);
+        await tester.tap(find.text('Retry Verification'));
+        await tester.pumpAndSettle();
+        expect(find.text('BVN Verification'), findsOneWidget);
+        expect(find.text('11-Digit BVN'), findsOneWidget);
+
+        // 3. NinStatusScreen works cleanly even without dotenv or user ID
+        final ninMockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/verify/status/nin-uuid-1')) {
+            return http.Response(
+              '{"verification_id": "nin-uuid-1", "type": "nin", "status": "verified", "message": "NIN verified!"}',
+              200,
+            );
+          }
+          return http.Response('{}', 200);
+        });
+        final ninService = NinService(client: ninMockClient);
+        addTearDown(ninService.dispose);
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<UserProvider>.value(
+            value: UserProvider(),
+            child: MaterialApp(
+              key: const ValueKey('nin_status_app'),
+              theme: AppTheme.lightTheme,
+              home: NinStatusScreen(
+                verificationId: 'nin-uuid-1',
+                ninService: ninService,
+                enableRealtime: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('NIN verified!'), findsOneWidget);
+        expect(find.text('Done'), findsOneWidget);
+
+        // 4. BookingService fails fast (single attempt) on permanent 400 errors
+        int paystackAttempts = 0;
+        final bookingMockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/paystack/initialize')) {
+            paystackAttempts++;
+            return http.Response('{"message": "Invalid email supplied"}', 400);
+          }
+          if (request.url.path.endsWith('/bookings/finalize')) {
+            return http.Response(
+              '{"message": "Booking finalized successfully."}',
+              201,
+            );
+          }
+          return http.Response('{}', 200);
+        });
+
+        final bookingService = BookingService(client: bookingMockClient);
+        addTearDown(bookingService.dispose);
+
+        await expectLater(
+          () => bookingService.initializePaystackTransaction(
+            1700,
+            'bad@example.com',
+            const {},
+          ),
+          throwsA(isA<Exception>()),
+        );
+        expect(paystackAttempts, 1);
+
+        final finalized = await bookingService.finalizeBooking(
+          agentId: 9,
+          paystackReference: 'ref_123',
+          inspectionDate: '2027-01-15',
+          inspectionTime: '10:00',
+          amount: 1000,
+          paymentMethod: 'Paystack',
+        );
+        expect(finalized['message'], 'Booking finalized successfully.');
+      },
+    );
+
+    testWidgets(
+      'SplashScreen, OnboardingScreen, LoginScreen, SignupScreen, and EmailVerificationScreen run fast without permission gates',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.reset());
+
+        // 1. SplashScreen (logged out, new user) -> OnboardingScreen cleanly without blocking
+        SharedPreferences.setMockInitialValues({'onboarded_user': false});
+        await tester.pumpWidget(_wrapWithApp(const SplashScreen()));
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        expect(find.text('Get Started'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // 2. OnboardingScreen responsive on 320px and 768px
+        for (final width in [320.0, 768.0]) {
+          tester.view.physicalSize = Size(width, 844);
+          await tester.pumpWidget(
+            MaterialApp(
+              key: ValueKey('onboarding_$width'),
+              theme: AppTheme.lightTheme,
+              home: const OnboardingScreen(),
+            ),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Get Started'), findsOneWidget);
+        }
+        tester.view.physicalSize = const Size(390, 844);
+
+        // 3. SplashScreen (logged in) hydrates cached profile immediately and enters home callback
+        SharedPreferences.setMockInitialValues({
+          'auth_token': 'cached_tok',
+          'onboarded_user': false,
+          'cached_user_profile': jsonEncode({
+            'id': 10,
+            'first_name': 'Oka',
+            'last_name': 'Ogbale',
+            'email': 'oka@example.com',
+          }),
+        });
+        bool splashAuthenticated = false;
+        final splashProvider = UserProvider();
+        await tester.pumpWidget(
+          ChangeNotifierProvider<UserProvider>.value(
+            value: splashProvider,
+            child: MaterialApp(
+              key: const ValueKey('splash_logged_in'),
+              theme: AppTheme.lightTheme,
+              home: SplashScreen(
+                authService: UserAuthService(
+                  client: MockClient((_) async => http.Response('{}', 500)),
+                ),
+                onAuthenticated: () => splashAuthenticated = true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(splashAuthenticated, isTrue);
+        expect(splashProvider.user?['first_name'], 'Oka');
+
+        // 4. LoginScreen shows clear inline error for password mismatch & account not found, then succeeds fast
+        SharedPreferences.setMockInitialValues({});
+        int loginCallCount = 0;
+        final loginMockClient = MockClient((request) async {
+          loginCallCount++;
+          final payload = jsonDecode(request.body) as Map<String, dynamic>;
+          if (payload['email'] == 'missing@example.com') {
+            return http.Response(
+              '{"error": "No account found with this email address.", "error_code": "account_not_found"}',
+              404,
+            );
+          }
+          if (payload['password'] == 'wrongpass') {
+            return http.Response(
+              '{"error": "Password did not match.", "error_code": "incorrect_password"}',
+              401,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'status': 'success',
+              'token': 'fresh_token_123',
+              'user': {
+                'id': 10,
+                'first_name': 'Oka',
+                'last_name': 'Ogbale',
+                'email': 'oka@example.com',
+              },
+            }),
+            200,
+          );
+        });
+
+        bool loggedInCallback = false;
+        final loginProvider = UserProvider();
+        await tester.pumpWidget(
+          ChangeNotifierProvider<UserProvider>.value(
+            value: loginProvider,
+            child: MaterialApp(
+              key: const ValueKey('login_test_app'),
+              theme: AppTheme.lightTheme,
+              home: LoginScreen(
+                authService: UserAuthService(client: loginMockClient),
+                onAuthenticated: () => loggedInCallback = true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Password mismatch case -> inline error + reset shortcut
+        await tester.enterText(
+            find.byType(TextFormField).at(0), 'oka@example.com');
+        await tester.enterText(find.byType(TextFormField).at(1), 'wrongpass');
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+        expect(find.text('Password did not match.'), findsOneWidget);
+        expect(find.textContaining('Reset password instead'), findsOneWidget);
+
+        // Missing account case -> inline error
+        await tester.enterText(
+            find.byType(TextFormField).at(0), 'missing@example.com');
+        await tester.enterText(find.byType(TextFormField).at(1), 'Pass1234!');
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No account found with this email address.'),
+          findsOneWidget,
+        );
+
+        // Valid login -> hydrates UserProvider directly without fetchUserData roundtrip
+        await tester.enterText(
+            find.byType(TextFormField).at(0), 'oka@example.com');
+        await tester.enterText(find.byType(TextFormField).at(1), 'Pass1234!');
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+        expect(loggedInCallback, isTrue);
+        expect(loginCallCount, 3);
+        expect(loginProvider.user?['email'], 'oka@example.com');
+
+        // 5. SignupScreen live password rules & area selection on 360px
+        await tester.pumpWidget(
+          ChangeNotifierProvider<UserProvider>.value(
+            value: UserProvider(),
+            child: MaterialApp(
+              key: const ValueKey('signup_test_app'),
+              theme: AppTheme.lightTheme,
+              home: const SignupScreen(),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Create Account'), findsOneWidget);
+        expect(find.text('8+ chars'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // 6. EmailVerificationScreen supports 4-digit paste & fast auto-login
+        SharedPreferences.setMockInitialValues({});
+        final otpMockClient = MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'status': 'success',
+              'message': 'Email verified successfully',
+              'token': 'verified_jwt',
+              'user': {
+                'id': 22,
+                'first_name': 'Ada',
+                'last_name': 'Obi',
+                'email': 'ada@example.com',
+              },
+            }),
+            200,
+          );
+        });
+        bool emailVerifiedDone = false;
+        final otpProvider = UserProvider();
+        await tester.pumpWidget(
+          ChangeNotifierProvider<UserProvider>.value(
+            value: otpProvider,
+            child: MaterialApp(
+              key: const ValueKey('otp_verify_app'),
+              theme: AppTheme.lightTheme,
+              home: EmailVerificationScreen(
+                email: 'ada@example.com',
+                verificationService:
+                    EmailVerificationService(client: otpMockClient),
+                onAuthenticated: () => emailVerifiedDone = true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField).first, '4829');
+        await tester.pumpAndSettle();
+        expect(emailVerifiedDone, isTrue);
+        expect(otpProvider.user?['first_name'], 'Ada');
       },
     );
   });

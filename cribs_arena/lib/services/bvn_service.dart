@@ -1,11 +1,15 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-import 'package:cribs_arena/constants.dart';
 import 'package:cribs_arena/services/auth_service.dart';
+import 'package:cribs_arena/services/identity_verification_client.dart';
+import 'package:http/http.dart' as http;
 
 class BvnService {
-  static final String _baseUrl = kBaseUrl; // Use your Laravel backend URL
-  final AuthService _authService = AuthService();
+  final IdentityVerificationClient _api;
+
+  BvnService({http.Client? client, AuthService? authService})
+      : _api = IdentityVerificationClient(
+          client: client,
+          authService: authService,
+        );
 
   Future<Map<String, dynamic>> verifyBvn({
     required String bvn,
@@ -15,20 +19,11 @@ class BvnService {
     String? phone,
     String? email,
     String? gender,
-  }) async {
-    final token = await _authService.getToken();
-    if (token == null) {
-      throw Exception('Authentication token not found');
-    }
-
-    final response = await http.post(
-      Uri.parse('$_baseUrl/verify/bvn'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({
+  }) {
+    return _api.initiate(
+      endpoint: '/verify/bvn',
+      fallbackError: 'Failed to start BVN verification',
+      body: {
         'bvn': bvn,
         'firstname': firstname,
         'lastname': lastname,
@@ -36,60 +31,18 @@ class BvnService {
         'phone': phone,
         'email': email,
         'gender': gender,
-      }),
-    );
-
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      final errorData = jsonDecode(response.body);
-      throw Exception(
-          errorData['message'] ?? 'Failed to start BVN verification');
-    }
-  }
-
-  Future<Map<String, dynamic>> checkExistingVerification(String type) async {
-    final token = await _authService.getToken();
-    if (token == null) {
-      throw Exception('Authentication token not found');
-    }
-
-    final response = await http.get(
-      Uri.parse('$_baseUrl/verify/check/$type'),
-      headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $token',
       },
     );
-
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      final errorData = jsonDecode(response.body);
-      throw Exception(
-          errorData['message'] ?? 'Failed to check existing verification');
-    }
   }
 
-  Future<Map<String, dynamic>> getBvnStatus(String verificationId) async {
-    final token = await _authService.getToken();
-    if (token == null) {
-      throw Exception('Authentication token not found');
-    }
+  Future<Map<String, dynamic>> checkExistingVerification(String type) =>
+      _api.checkExisting(type);
 
-    final response = await http.get(
-      Uri.parse('$_baseUrl/verify/status/$verificationId'),
-      headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-    );
+  Future<Map<String, dynamic>> getBvnStatus(String verificationId) =>
+      _api.getStatus(
+        verificationId,
+        fallbackError: 'Failed to get BVN status',
+      );
 
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      final errorData = jsonDecode(response.body);
-      throw Exception(errorData['message'] ?? 'Failed to get BVN status');
-    }
-  }
+  void dispose() => _api.dispose();
 }

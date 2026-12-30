@@ -1,13 +1,38 @@
+import 'dart:async';
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'dart:io';
+
 import 'package:cribs_arena/constants.dart';
-import 'package:flutter/foundation.dart';
-import 'auth_service.dart'; // Assuming AuthService contains saveToken
+import 'package:http/http.dart' as http;
+
+import 'auth_service.dart';
+
+class LoginAuthException implements Exception {
+  final String message;
+  final int? statusCode;
+  final String? errorCode;
+
+  const LoginAuthException(
+    this.message, {
+    this.statusCode,
+    this.errorCode,
+  });
+
+  bool get isAccountNotFound =>
+      errorCode == 'account_not_found' || statusCode == 404;
+
+  bool get isIncorrectPassword => errorCode == 'incorrect_password';
+
+  @override
+  String toString() => message;
+}
 
 class UserLoginService {
   final AuthService _authService;
+  final http.Client _client;
 
-  UserLoginService(this._authService);
+  UserLoginService(this._authService, {http.Client? client})
+      : _client = client ?? http.Client();
 
   Future<http.Response> login({
     required String email,
@@ -15,71 +40,73 @@ class UserLoginService {
     String? fcmToken,
     String? platform,
   }) async {
+    final body = <String, dynamic>{
+      'email': email,
+      'password': password,
+      if (fcmToken != null && fcmToken.isNotEmpty) 'fcm_token': fcmToken,
+      if (platform != null && platform.isNotEmpty) 'platform': platform,
+    };
+
     try {
-      final body = {
-        'email': email,
-        'password': password,
-      };
-
-      if (fcmToken != null) {
-        body['fcm_token'] = fcmToken;
-      }
-
-      if (platform != null) {
-        body['platform'] = platform;
-      }
-
-      final response = await http
+      final response = await _client
           .post(
-        Uri.parse("$kUserBaseUrl/login"),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode(body),
-      )
-          .timeout(
-        const Duration(seconds: 30),
-        onTimeout: () {
-          throw Exception('Login request timed out. Please try again.');
-        },
-      );
+            Uri.parse('$kUserBaseUrl/login'),
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         try {
-          final Map<String, dynamic> responseData = json.decode(response.body);
-          final String? token = responseData['token'];
-
-          if (token != null && token.isNotEmpty) {
-            await _authService.saveToken(token);
-          } else {
-            debugPrint(
-                'Warning: Login successful but no token received from backend.');
+          final decoded = jsonDecode(response.body);
+          if (decoded is Map<String, dynamic>) {
+            final token = decoded['token']?.toString();
+            if (token != null && token.isNotEmpty) {
+              await _authService.saveToken(token);
+            }
           }
           return response;
         } on FormatException {
-          throw Exception(
-              'Invalid response format from server. Expected JSON, got HTML/malformed data.');
+          throw const LoginAuthException(
+            'Unexpected response from server. Please try again.',
+          );
         }
-      } else if (response.statusCode == 403) {
-        // Return 403 response so UI can handle email verification flow
-        return response;
-      } else {
-        String errorMessage =
-            'Login failed with status ${response.statusCode}.';
-        try {
-          final Map<String, dynamic> errorData = json.decode(response.body);
-          // Check for 'error' key which is common in Laravel responses
-          errorMessage =
-              errorData['message'] ?? errorData['error'] ?? errorMessage;
-        } on FormatException {
-          errorMessage = '$errorMessage Raw response: ${response.body}';
-        }
-        throw Exception(errorMessage);
       }
-    } catch (e) {
-      debugPrint('Login error: $e');
-      rethrow;
+
+      if (response.statusCode == 403) {
+        return response;
+      }
+
+      String errorMessage = 'Login failed (${response.statusCode}).';
+      String? errorCode;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          errorCode = decoded['error_code']?.toString();
+          errorMessage = decoded['message']?.toString() ??
+              decoded['error']?.toString() ??
+              errorMessage;
+        }
+      } on FormatException {
+        // Keep HTTP fallback message.
+      }
+
+      throw LoginAuthException(
+        errorMessage,
+        statusCode: response.statusCode,
+        errorCode: errorCode,
+      );
+    } on TimeoutException {
+      throw const LoginAuthException(
+        'Login request timed out. Please try again.',
+      );
+    } on SocketException {
+      throw const LoginAuthException(
+        'No internet connection. Check your network and try again.',
+      );
     }
   }
 }

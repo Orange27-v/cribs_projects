@@ -26,11 +26,17 @@ import 'package:provider/provider.dart';
 class BookingScreen extends StatefulWidget {
   final Agent agent;
   final int? propertyDbId;
+  final BookingService? bookingService;
+  final PropertyService? propertyService;
+  final PropertyTrackingService? trackingService;
 
   const BookingScreen({
     super.key,
     required this.agent,
     this.propertyDbId,
+    this.bookingService,
+    this.propertyService,
+    this.trackingService,
   });
 
   @override
@@ -39,9 +45,10 @@ class BookingScreen extends StatefulWidget {
 
 class _BookingScreenState extends State<BookingScreen> {
   final PageController _pageController = PageController();
-  final BookingService _bookingService = BookingService();
-  final PropertyService _propertyService = PropertyService();
-  final PropertyTrackingService _trackingService = PropertyTrackingService();
+  late final BookingService _bookingService;
+  late final PropertyService _propertyService;
+  late final PropertyTrackingService _trackingService;
+  late final bool _ownsServices;
 
   int _currentStep = 0;
   DateTime? _selectedDate;
@@ -55,6 +62,10 @@ class _BookingScreenState extends State<BookingScreen> {
   @override
   void initState() {
     super.initState();
+    _ownsServices = widget.bookingService == null;
+    _bookingService = widget.bookingService ?? BookingService();
+    _propertyService = widget.propertyService ?? PropertyService();
+    _trackingService = widget.trackingService ?? PropertyTrackingService();
     _fetchPropertyDetails();
     _fetchPlatformFee();
   }
@@ -62,7 +73,12 @@ class _BookingScreenState extends State<BookingScreen> {
   @override
   void dispose() {
     _pageController.dispose();
-    _propertyService.dispose();
+    if (_ownsServices) {
+      _bookingService.dispose();
+    }
+    if (widget.propertyService == null) {
+      _propertyService.dispose();
+    }
     super.dispose();
   }
 
@@ -183,6 +199,7 @@ class _BookingScreenState extends State<BookingScreen> {
         if (!mounted) return;
 
         if (finalizeResponse['message'] == 'Booking finalized successfully.') {
+          _isVerifyingInBackground = false;
           if (widget.propertyDbId != null) {
             _trackingService
                 .incrementInspectionBookingCount(
@@ -206,14 +223,14 @@ class _BookingScreenState extends State<BookingScreen> {
           );
           return;
         } else {
-          if (finalizeResponse['message']
-              .toString()
-              .toLowerCase()
-              .contains('not found')) {
+          final msg = finalizeResponse['message']?.toString() ??
+              'Booking finalization failed.';
+          if (msg.toLowerCase().contains('not found') &&
+              retryCount < maxRetries - 1) {
             retryCount++;
             continue;
           }
-          throw Exception(finalizeResponse['message']);
+          throw Exception(msg);
         }
       } catch (e) {
         if (e.toString().toLowerCase().contains('not found') &&
@@ -232,9 +249,16 @@ class _BookingScreenState extends State<BookingScreen> {
             'Failed: $errorMessage',
             position: FlashPosition.bottom,
           );
+        } else {
+          _isVerifyingInBackground = false;
         }
         return;
       }
+    }
+
+    _isVerifyingInBackground = false;
+    if (mounted && _isProcessingPayment) {
+      setState(() => _isProcessingPayment = false);
     }
   }
 
@@ -245,7 +269,11 @@ class _BookingScreenState extends State<BookingScreen> {
     try {
       final userProvider = Provider.of<UserProvider>(context, listen: false);
       if (userProvider.user?['id'] == null) {
-        throw Exception('User not logged in');
+        throw Exception('Please sign in to continue with booking');
+      }
+      final email = userProvider.email.trim();
+      if (email.isEmpty) {
+        throw Exception('Account email is required for payment');
       }
 
       final date = _selectedDate;
@@ -260,14 +288,18 @@ class _BookingScreenState extends State<BookingScreen> {
         return;
       }
 
+      final agentId = int.tryParse(widget.agent.agentId.toString());
+      if (agentId == null) {
+        throw Exception('Invalid agent identifier');
+      }
+
       final bookingFee = _bookingFee();
       final totalAmount = bookingFee + _platformFee;
       final formattedTimeStr = _formattedTime(time);
-      final agentId = int.parse(widget.agent.agentId.toString());
 
       final initResponse = await _bookingService.initializePaystackTransaction(
         totalAmount,
-        userProvider.email,
+        email,
         {
           'user_id': userProvider.user!['user_id'],
           'agent_id': agentId,
@@ -276,10 +308,14 @@ class _BookingScreenState extends State<BookingScreen> {
         },
       );
 
-      final authorizationUrl = initResponse['data']?['authorization_url'];
-      final reference = initResponse['data']?['reference'];
+      final authorizationUrl =
+          initResponse['data']?['authorization_url']?.toString();
+      final reference = initResponse['data']?['reference']?.toString();
 
-      if (authorizationUrl == null) {
+      if (authorizationUrl == null ||
+          authorizationUrl.isEmpty ||
+          reference == null ||
+          reference.isEmpty) {
         throw Exception('Payment initialization failed');
       }
 
@@ -309,6 +345,11 @@ class _BookingScreenState extends State<BookingScreen> {
           ),
         ),
       );
+
+      // Safety reset if WebView popped without starting verification or calling onCancel.
+      if (mounted && !_isVerifyingInBackground && _isProcessingPayment) {
+        setState(() => _isProcessingPayment = false);
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _isProcessingPayment = false);
@@ -364,8 +405,23 @@ class _BookingScreenState extends State<BookingScreen> {
                         padding: const EdgeInsets.only(top: 4, bottom: 16),
                         child: CalendarWidget(
                           initialDate: _selectedDate,
-                          onDateSelected: (d) =>
-                              setState(() => _selectedDate = d),
+                          onDateSelected: (d) {
+                            setState(() {
+                              _selectedDate = d;
+                              final now = DateTime.now();
+                              final isToday = d.year == now.year &&
+                                  d.month == now.month &&
+                                  d.day == now.day;
+                              if (isToday &&
+                                  _selectedTime != null &&
+                                  (_selectedTime!.hour < now.hour ||
+                                      (_selectedTime!.hour == now.hour &&
+                                          _selectedTime!.minute <=
+                                              now.minute))) {
+                                _selectedTime = null;
+                              }
+                            });
+                          },
                         ),
                       ),
                       Padding(
@@ -373,6 +429,7 @@ class _BookingScreenState extends State<BookingScreen> {
                         child: TimePickerWidget(
                           selectedDate: _selectedDate,
                           initialTime: _selectedTime,
+                          onChangeDate: () => _goToStep(0),
                           onTimeSelected: (t) =>
                               setState(() => _selectedTime = t),
                         ),

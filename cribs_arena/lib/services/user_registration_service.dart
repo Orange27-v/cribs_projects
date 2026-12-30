@@ -1,9 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'dart:io';
+
 import 'package:cribs_arena/constants.dart';
-import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 class UserRegistrationService {
+  final http.Client _client;
+
+  UserRegistrationService({http.Client? client})
+      : _client = client ?? http.Client();
+
   Future<http.Response> register({
     required String email,
     required String firstName,
@@ -16,45 +23,36 @@ class UserRegistrationService {
     String? fcmToken,
     String? platform,
   }) async {
+    final body = <String, dynamic>{
+      'first_name': firstName,
+      'last_name': lastName,
+      'email': email,
+      'phone': phone,
+      'area': area,
+      'latitude': latitude,
+      'longitude': longitude,
+      'password': password,
+      if (fcmToken != null && fcmToken.isNotEmpty) 'fcm_token': fcmToken,
+      if (platform != null && platform.isNotEmpty) 'platform': platform,
+    };
+
     try {
-      final body = {
-        'first_name': firstName,
-        'last_name': lastName,
-        'email': email,
-        'phone': phone,
-        'area': area,
-        'latitude': latitude,
-        'longitude': longitude,
-        'password': password,
-      };
-
-      if (fcmToken != null) {
-        body['fcm_token'] = fcmToken;
-      }
-
-      if (platform != null) {
-        body['platform'] = platform;
-      }
-
-      final response = await http
+      return await _client
           .post(
-        Uri.parse("$kUserBaseUrl/register"),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode(body),
-      )
-          .timeout(
-        const Duration(seconds: 30),
-        onTimeout: () {
-          throw Exception('Registration request timed out. Please try again.');
-        },
+            Uri.parse('$kUserBaseUrl/register'),
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      throw Exception('Registration request timed out. Please try again.');
+    } on SocketException {
+      throw Exception(
+        'No internet connection. Check your network and try again.',
       );
-
-      return response;
-    } catch (e) {
-      debugPrint('Registration error: $e');
-      rethrow;
     }
   }
 }

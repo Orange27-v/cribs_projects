@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import 'package:cribs_arena/core/constants/app_colors.dart';
@@ -26,20 +25,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _pageController = PageController();
-    _warmLocationPermission();
-  }
-
-  Future<void> _warmLocationPermission() async {
-    try {
-      final enabled = await Geolocator.isLocationServiceEnabled();
-      if (!enabled) return;
-      final permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        await Geolocator.requestPermission();
-      }
-    } catch (_) {
-      // MapHomeScreen and MyFeedScreen handle location fallbacks individually.
-    }
   }
 
   @override

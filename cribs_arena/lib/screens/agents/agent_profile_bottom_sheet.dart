@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cribs_arena/core/constants/app_colors.dart';
 import 'package:cribs_arena/core/constants/app_dimens.dart';
 import 'package:cribs_arena/core/constants/app_text_styles.dart';
+import 'package:cribs_arena/core/navigation/app_navigator.dart';
 import 'package:cribs_arena/core/utils/formatters.dart';
 import 'package:cribs_arena/exceptions/network_exception.dart';
 import 'package:cribs_arena/helpers/chat_helper.dart';
@@ -11,8 +12,8 @@ import 'package:cribs_arena/models/review.dart';
 import 'package:cribs_arena/provider/user_provider.dart';
 import 'package:cribs_arena/screens/booking/booking_screen.dart';
 import 'package:cribs_arena/screens/chat/conversation.dart';
+import 'package:cribs_arena/screens/property/property_details_screen.dart';
 import 'package:cribs_arena/screens/property/property_list_screen.dart';
-import 'package:cribs_arena/screens/property/widgets/featured_property_card.dart';
 import 'package:cribs_arena/screens/review/review_screen.dart';
 import 'package:cribs_arena/services/chat_service.dart';
 import 'package:cribs_arena/services/property_service.dart';
@@ -540,56 +541,81 @@ class _AgentSummaryCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          // Action row: Chat + Book Inspection + Bookmark
+          const SizedBox(height: 12),
+          // Compact action row: Chat + Book pills with save action aligned right
           Row(
             children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: viewModel.isCreatingChat
-                      ? null
-                      : () => viewModel.startChat(context),
-                  icon: viewModel.isCreatingChat
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.textInverse,
-                          ),
-                        )
-                      : const Icon(FeatherIcons.messageCircle, size: 17),
-                  label: Text(viewModel.isCreatingChat ? 'Opening...' : 'Chat'),
+              FilledButton.icon(
+                onPressed: viewModel.isCreatingChat
+                    ? null
+                    : () => viewModel.startChat(context),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.textInverse,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 9,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  ),
+                  textStyle: AppTextStyles.button.copyWith(fontSize: 13),
                 ),
+                icon: viewModel.isCreatingChat
+                    ? const CustomLoadingIndicator(
+                        size: 14,
+                        strokeWidth: 2,
+                        color: AppColors.textInverse,
+                        backgroundColor: Colors.transparent,
+                      )
+                    : const Icon(FeatherIcons.messageCircle, size: 15),
+                label: Text(viewModel.isCreatingChat ? 'Opening...' : 'Chat'),
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => BookingScreen(agent: agent),
-                      ),
-                    );
-                  },
-                  icon: const Icon(FeatherIcons.calendar, size: 17),
-                  label: const Text('Book'),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => BookingScreen(agent: agent),
+                    ),
+                  );
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primaryDark,
+                  backgroundColor: AppColors.surfaceSubtle,
+                  side: const BorderSide(
+                    color: AppColors.border,
+                    width: AppDimens.borderWidthMedium,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 9,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  ),
+                  textStyle: AppTextStyles.button.copyWith(fontSize: 13),
                 ),
+                icon: const Icon(FeatherIcons.calendar, size: 15),
+                label: const Text('Book'),
               ),
-              const SizedBox(width: 8),
+              const Spacer(),
               InkWell(
-                borderRadius: BorderRadius.circular(AppDimens.radiusButton),
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                 onTap: viewModel.saving
                     ? null
                     : () => viewModel.toggleSaveAgent(context),
                 child: Container(
-                  width: 48,
-                  height: 48,
+                  padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
                     color: viewModel.isSavedAgent
                         ? AppColors.primaryLight
-                        : AppColors.surface,
-                    borderRadius: BorderRadius.circular(AppDimens.radiusButton),
+                        : AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                     border: Border.all(
                       color: viewModel.isSavedAgent
                           ? AppColors.primary
@@ -598,16 +624,15 @@ class _AgentSummaryCard extends StatelessWidget {
                     ),
                   ),
                   child: viewModel.saving
-                      ? const Center(
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
+                      ? const CustomLoadingIndicator(
+                          size: 16,
+                          strokeWidth: 2,
                         )
                       : Icon(
-                          FeatherIcons.bookmark,
-                          size: 19,
+                          viewModel.isSavedAgent
+                              ? Icons.bookmark_rounded
+                              : FeatherIcons.bookmark,
+                          size: 17,
                           color: viewModel.isSavedAgent
                               ? AppColors.primary
                               : AppColors.textSecondary,
@@ -1026,31 +1051,211 @@ class _ListedPropertiesCard extends StatelessWidget {
       );
     }
 
-    return Builder(
-      builder: (context) => SizedBox(
-        height: AppDimens.mediaHeight(
-          context,
-          fraction: 0.28,
-          minHeight: 205,
-          maxHeight: 260,
-        ),
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: viewModel.agentProperties.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 12),
-          itemBuilder: (_, index) => SizedBox(
-            width: AppDimens.carouselItemWidth(
-              context,
-              fraction: 0.80,
-              minWidth: 240,
-              maxWidth: 340,
-            ),
-            child: FeaturedPropertyCard(
-              property: viewModel.agentProperties[index],
+    return ListView.separated(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      itemCount: viewModel.agentProperties.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (_, index) => AgentListedPropertyTile(
+        property: viewModel.agentProperties[index],
+      ),
+    );
+  }
+}
+
+/// Compact horizontal split card (50% image left, 50% details right) sized
+/// purely by available width and adaptive padding without fixed height/width.
+class AgentListedPropertyTile extends StatelessWidget {
+  final Property property;
+
+  const AgentListedPropertyTile({super.key, required this.property});
+
+  void _openDetails(BuildContext context) {
+    AppNavigator.push(
+      context,
+      PropertyDetailsScreen(property: property, isOwner: true),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? primaryImage =
+        property.images.isNotEmpty ? property.images.first : null;
+    final priceText = property.price > 0
+        ? AppFormatters.formatCompactNaira(property.price)
+        : 'Negotiable';
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final halfWidth = availableWidth * 0.5;
+        final padH = (availableWidth * 0.032).clamp(8.0, 14.0);
+        final padV = (availableWidth * 0.024).clamp(7.0, 12.0);
+        final compactGap = (availableWidth * 0.012).clamp(3.0, 6.0);
+
+        return Material(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppDimens.radius),
+          child: InkWell(
+            onTap: () => _openDetails(context),
+            borderRadius: BorderRadius.circular(AppDimens.radius),
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppDimens.radius),
+                border: Border.all(
+                  color: AppColors.border,
+                  width: AppDimens.borderWidth,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(child: SizedBox.shrink()),
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(padH, padV, padH, padV),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (property.listingType.isNotEmpty) ...[
+                                Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: padH * 0.65,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryLight,
+                                    borderRadius: BorderRadius.circular(
+                                      AppDimens.radiusPill,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    property.listingType,
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: AppColors.primaryDark,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                SizedBox(height: compactGap),
+                              ],
+                              Text(
+                                property.title,
+                                style: AppTextStyles.h3.copyWith(fontSize: 13.5),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              SizedBox(height: compactGap * 0.6),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    FeatherIcons.mapPin,
+                                    size: 11,
+                                    color: AppColors.textMuted,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      property.location,
+                                      style: AppTextStyles.caption.copyWith(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: compactGap),
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      priceText,
+                                      style: AppTextStyles.h3.copyWith(
+                                        color: AppColors.primary,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  SizedBox(width: padH * 0.5),
+                                  Text(
+                                    '${property.beds}bd • ${property.baths}ba',
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: AppColors.textMuted,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    maxLines: 1,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    width: halfWidth,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        AppNetworkImage(
+                          imagePath: primaryImage,
+                          isProperty: true,
+                          fit: BoxFit.cover,
+                        ),
+                        if (property.type.isNotEmpty)
+                          Positioned(
+                            top: padV * 0.75,
+                            left: padH * 0.75,
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: padH * 0.65,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.62),
+                                borderRadius: BorderRadius.circular(
+                                  AppDimens.radiusPill,
+                                ),
+                              ),
+                              child: Text(
+                                property.type,
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColors.textInverse,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -1,15 +1,17 @@
+import 'dart:async';
+
+import 'package:cribs_arena/widgets/app_header_bar.dart';
+import 'package:cribs_arena/widgets/widgets.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:cribs_arena/widgets/app_header_bar.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
 
 class PaymentWebViewScreen extends StatefulWidget {
   final String authorizationUrl;
   final String reference;
-  // Fired INSTANTLY when URL match is found (starts background work)
+  // Fired immediately when Paystack completion is detected.
   final VoidCallback onPaymentDetected;
-  // Fired if user manually cancels
+  // Fired if user manually cancels before payment succeeds.
   final VoidCallback onCancel;
 
   const PaymentWebViewScreen({
@@ -26,10 +28,9 @@ class PaymentWebViewScreen extends StatefulWidget {
 
 class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
   late final WebViewController _controller;
+  Timer? _closeDelayTimer;
   bool _isLoading = true;
   bool _paymentDetected = false;
-
-  // New flag to control popping
   bool _canPop = false;
 
   @override
@@ -38,13 +39,19 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
     _initializeWebView();
   }
 
+  @override
+  void dispose() {
+    _closeDelayTimer?.cancel();
+    super.dispose();
+  }
+
   void _initializeWebView() {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
       ..setNavigationDelegate(
         NavigationDelegate(
-          onPageStarted: (String url) => _checkPaymentStatus(url),
+          onPageStarted: _checkPaymentStatus,
           onPageFinished: (String url) {
             if (mounted) setState(() => _isLoading = false);
             _checkPaymentStatus(url);
@@ -75,24 +82,23 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
       (function() {
         if (window.flutterPaymentHandlerInstalled) return;
         window.flutterPaymentHandlerInstalled = true;
-        
-        // 1. Listener for Cancel/Close Buttons
+
         document.addEventListener('click', function(e) {
-          var target = e.target;
-          var text = (target.textContent || '').toLowerCase();
-          if (text.includes('cancel') || text.includes('close')) {
+          var target = e.target && e.target.closest ? e.target.closest('button, a') : e.target;
+          if (!target) return;
+          var text = (target.textContent || '').trim().toLowerCase();
+          if (text === 'cancel' || text === 'cancel payment' || text === 'close checkout') {
+            if (window._flutterPayPollId) clearInterval(window._flutterPayPollId);
             FlutterPaymentChannel.postMessage('PAYMENT_CANCELLED');
           }
         }, true);
 
-        // 2. Interval to detect "Success" text if URL doesn't change
-        setInterval(function() {
-          var bodyText = document.body.innerText.toLowerCase();
-          if (bodyText.includes('payment successful') || 
-              bodyText.includes('transaction successful') || 
-              bodyText.includes('sucessful') // common typo coverage
-             ) {
-             FlutterPaymentChannel.postMessage('PAYMENT_SUCCESS');
+        window._flutterPayPollId = setInterval(function() {
+          var bodyText = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
+          if (bodyText.indexOf('payment successful') !== -1 ||
+              bodyText.indexOf('transaction successful') !== -1) {
+            clearInterval(window._flutterPayPollId);
+            FlutterPaymentChannel.postMessage('PAYMENT_SUCCESS');
           }
         }, 1000);
       })();
@@ -102,74 +108,75 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
   void _checkPaymentStatus(String url) {
     if (_paymentDetected) return;
 
-    final uri = Uri.parse(url);
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
     final queryParams = uri.queryParameters;
+    final lowerUrl = url.toLowerCase();
 
-    final bool hasSuccessStatus =
-        url.contains('status=success') || queryParams['status'] == 'success';
-    final bool hasTrxRef =
-        url.contains('trxref=') || queryParams.containsKey('trxref');
-    final bool hasReference =
-        url.contains('reference=') || queryParams.containsKey('reference');
-    final bool hasClose = url.contains('/close');
+    final statusParam = (queryParams['status'] ?? '').toLowerCase();
+    if (statusParam == 'cancelled' ||
+        statusParam == 'failed' ||
+        statusParam == 'abandoned' ||
+        lowerUrl.contains('cancel')) {
+      return;
+    }
 
-    // Strict validation
-    String? detectedRef = queryParams['reference'] ?? queryParams['trxref'];
-    bool isRefMatch =
-        (detectedRef == null) || (detectedRef == widget.reference);
-    if (url.contains(widget.reference)) isRefMatch = true;
+    final host = uri.host.toLowerCase();
+    final isPaystackHost =
+        host.endsWith('paystack.co') || host.endsWith('paystack.com');
+    final hasExplicitSuccess = statusParam == 'success';
+    final hasCloseEndpoint = isPaystackHost && uri.path.endsWith('/close');
+    final hasCallbackReference = !isPaystackHost &&
+        (queryParams.containsKey('trxref') ||
+            queryParams.containsKey('reference'));
 
-    if ((hasSuccessStatus || hasTrxRef || hasReference || hasClose) &&
+    final detectedRef = queryParams['reference'] ?? queryParams['trxref'];
+    final isRefMatch =
+        detectedRef == null || detectedRef == widget.reference || url.contains(widget.reference);
+
+    if ((hasExplicitSuccess || hasCloseEndpoint || hasCallbackReference) &&
         isRefMatch) {
       _handleSuccess();
     }
   }
 
-  void _handleSuccess() async {
-    if (_paymentDetected) return; // Prevent multiple triggers
+  void _handleSuccess() {
+    if (_paymentDetected) return;
     _paymentDetected = true;
-    debugPrint('🚀 Success detected! Notifying parent immediately...');
 
-    // 1. Notify BookingScreen INSTANTLY to start backend verification
     widget.onPaymentDetected();
 
-    // 2. Wait for Paystack animation (The user enjoys the green checkmark)
-    await Future.delayed(const Duration(seconds: 3));
-
-    // 3. Close WebView
-    if (mounted) {
-      debugPrint(' Animation done. Popping WebView.');
-
-      // CRITICAL FIX: Set canPop = true
+    _closeDelayTimer?.cancel();
+    _closeDelayTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
       setState(() => _canPop = true);
-
-      // Wait for frame to rebuild so PopScope sees the new 'true' value
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop();
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
       });
-    }
+    });
   }
 
   void _handleManualClose() {
-    // If user clicks X, we allow the pop
+    _closeDelayTimer?.cancel();
     if (!_paymentDetected) {
       widget.onCancel();
     }
     setState(() => _canPop = true);
-    // Wait for frame rebuild
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).pop();
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    // Using PopScope with the dynamic _canPop flag
     return PopScope(
       canPop: _canPop,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        // If system back button was pressed, we handle it manually
         _handleManualClose();
       },
       child: Scaffold(

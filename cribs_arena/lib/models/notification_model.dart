@@ -26,19 +26,27 @@ class NotificationModel {
   });
 
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
-    dynamic jsonData = json['data'];
+    final dynamic jsonData = json['data'];
     Map<String, dynamic> dataMap = {};
-    if (jsonData is String) {
-      if (jsonData.isNotEmpty) {
-        try {
-          dataMap = jsonDecode(jsonData);
-        } catch (e) {
-          // Not a valid JSON string, leave as empty map
+    if (jsonData is String && jsonData.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(jsonData);
+        if (decoded is Map<String, dynamic>) {
+          dataMap = decoded;
         }
+      } catch (_) {
+        // Ignore malformed JSON string payload.
       }
     } else if (jsonData is Map<String, dynamic>) {
       dataMap = jsonData;
     }
+
+    final parsedCreated =
+        DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+            DateTime.now();
+    final parsedUpdated =
+        DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
+            parsedCreated;
 
     return NotificationModel(
       id: json['id']?.toString() ?? '',
@@ -49,8 +57,26 @@ class NotificationModel {
       body: json['body']?.toString() ?? '',
       data: dataMap,
       isRead: json['is_read'] == 1 || json['is_read'] == true,
-      createdAt: DateTime.parse(json['created_at']),
-      updatedAt: DateTime.parse(json['updated_at']),
+      createdAt: parsedCreated,
+      updatedAt: parsedUpdated,
+    );
+  }
+
+  NotificationModel copyWith({
+    bool? isRead,
+    DateTime? updatedAt,
+  }) {
+    return NotificationModel(
+      id: id,
+      receiverId: receiverId,
+      receiverType: receiverType,
+      type: type,
+      title: title,
+      body: body,
+      data: data,
+      isRead: isRead ?? this.isRead,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 

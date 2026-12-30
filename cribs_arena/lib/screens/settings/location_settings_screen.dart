@@ -5,7 +5,6 @@ import 'package:cribs_arena/widgets/app_header_bar.dart';
 import 'package:cribs_arena/widgets/content_card.dart';
 import 'package:cribs_arena/widgets/settings_kit.dart';
 import 'package:cribs_arena/widgets/status_badge.dart';
-import 'package:cribs_arena/widgets/widgets.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -121,13 +120,12 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen>
                           ? FeatherIcons.mapPin
                           : FeatherIcons.navigation,
                       title: 'Device Location Access',
-                      subtitle: 'Manage system GPS permission',
+                      subtitle: 'Used only when viewing maps or picking areas',
                       accent: statusColor,
                       trailing: StatusBadge(
                         text: _getStatusText(_status),
                         color: statusColor,
                       ),
-                      onTap: openAppSettings,
                     ),
                     SettingsRow(
                       icon: FeatherIcons.refreshCw,
@@ -137,16 +135,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
-                const PrimaryButton(
-                  text: 'Open System Settings',
-                  icon: Icon(
-                    FeatherIcons.externalLink,
-                    size: 16,
-                    color: AppColors.textInverse,
-                  ),
-                  onPressed: openAppSettings,
-                ),
+                const SizedBox(height: 16),
               ],
             ),
           ),
