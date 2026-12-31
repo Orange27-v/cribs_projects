@@ -49,6 +49,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [LoginAgentController::class, 'logout']);
     Route::get('/profile', [AgentAuthController::class, 'profile']);
     Route::post('/device-tokens', [\App\Http\Controllers\NotificationController::class, 'storeDeviceToken']);
+    Route::post('/device-tokens/remove', [\App\Http\Controllers\NotificationController::class, 'removeDeviceToken']);
+    Route::delete('/device-tokens', [\App\Http\Controllers\NotificationController::class, 'removeDeviceToken']);
     Route::post('/update-profile-basic', [AgentAuthController::class, 'updateProfile']);
     Route::post('/complete-onboarding', [AgentAuthController::class, 'completeOnboarding']);
     Route::post('/profile/location', [AgentAuthController::class, 'updateLocation']);

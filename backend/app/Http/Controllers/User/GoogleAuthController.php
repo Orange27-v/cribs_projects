@@ -127,16 +127,11 @@ class GoogleAuthController extends Controller
             });
 
             if ($request->filled('fcm_token')) {
-                DeviceToken::updateOrCreate(
-                    [
-                        'tokenable_id' => $user->id,
-                        'tokenable_type' => 'user',
-                        'fcm_token' => $request->fcm_token,
-                    ],
-                    [
-                        'platform' => $request->platform,
-                        'last_seen_at' => now(),
-                    ]
+                DeviceToken::syncForEntity(
+                    (int) $user->id,
+                    'user',
+                    $request->fcm_token,
+                    $request->platform
                 );
             }
 

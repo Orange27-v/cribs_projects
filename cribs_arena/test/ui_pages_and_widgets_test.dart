@@ -68,6 +68,7 @@ import 'package:cribs_arena/screens/auth/complete_profile_terms_screen.dart';
 import 'package:cribs_arena/services/booking_service.dart';
 import 'package:cribs_arena/services/bvn_service.dart';
 import 'package:cribs_arena/services/email_verification_service.dart';
+import 'package:cribs_arena/services/firebase_messaging_service.dart';
 import 'package:cribs_arena/services/google_auth_service.dart';
 import 'package:cribs_arena/services/nin_service.dart';
 import 'package:cribs_arena/services/notification_service.dart';
@@ -88,6 +89,7 @@ import 'package:cribs_arena/widgets/segmented_pill_bar.dart';
 import 'package:cribs_arena/widgets/shimmer_box.dart';
 import 'package:cribs_arena/widgets/widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -2058,6 +2060,38 @@ void main() {
 
         expect(trackingService.trackedViewIds, ['609348']);
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    test(
+      'UserAuthService.logout forwards stored fcm_token and iOS push guard returns authorized off-iOS',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'auth_token': 'test-bearer-token',
+          'fcm_token': 'device-fcm-token-123',
+        });
+
+        Map<String, dynamic>? capturedBody;
+        final mockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/logout')) {
+            capturedBody = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response(jsonEncode({'status': 'success'}), 200);
+          }
+          return http.Response('{}', 404);
+        });
+
+        final authService = UserAuthService(client: mockClient);
+        await authService.logout();
+
+        expect(capturedBody, {'fcm_token': 'device-fcm-token-123'});
+        expect(
+          await FirebaseMessagingService.getIOSAuthorizationStatus(),
+          AuthorizationStatus.authorized,
+        );
+        expect(
+          await FirebaseMessagingService.requestIOSPushPermissionAndSync(),
+          AuthorizationStatus.authorized,
+        );
       },
     );
   });

@@ -47,17 +47,23 @@ class SendBookingUpdateNotificationJob implements ShouldQueue
             return;
         }
 
+        $propertyTitle = $booking->property?->title ?? 'your selected property';
+        $propertyId = (string) ($booking->property?->id ?? $booking->property_id ?? '');
+
         $title = "Booking Update: {$booking->status}";
-        $body = "Your booking for property '{$booking->property->title}' has been {$booking->status}.";
+        $body = "Your booking for property '{$propertyTitle}' has been {$booking->status}.";
         $data = [
-            'bookingId' => (string)$booking->id,
-            'propertyId' => (string)$booking->property->id,
+            'bookingId' => (string) $booking->id,
+            'propertyId' => $propertyId,
             'type' => 'booking_update',
-            'status' => $booking->status,
+            'status' => (string) $booking->status,
         ];
 
         // Notify the user
-        if ($booking->user && $booking->user->notificationSettings->push_notifications_enabled) {
+        $userPushEnabled = $booking->user?->notificationSettings
+            ? (bool) $booking->user->notificationSettings->push_notifications_enabled
+            : true;
+        if ($booking->user && $userPushEnabled) {
             Notification::create([
                 'receiver_id' => $booking->user->id,
                 'receiver_type' => 'user',
@@ -79,14 +85,17 @@ class SendBookingUpdateNotificationJob implements ShouldQueue
         }
 
         // Notify the agent (if applicable and agent has notification settings enabled)
-        if ($booking->agent && $booking->agent->notificationSettings->push_notifications_enabled) {
+        $agentPushEnabled = $booking->agent?->notificationSettings
+            ? (bool) $booking->agent->notificationSettings->push_notifications_enabled
+            : true;
+        if ($booking->agent && $agentPushEnabled) {
             $agentTitle = "Booking Update: {$booking->status}";
-            $agentBody = "Booking #{$booking->id} for '{$booking->property->title}' has been {$booking->status}.";
+            $agentBody = "Booking #{$booking->id} for '{$propertyTitle}' has been {$booking->status}.";
             $agentData = [
-                'bookingId' => (string)$booking->id,
-                'propertyId' => (string)$booking->property->id,
+                'bookingId' => (string) $booking->id,
+                'propertyId' => $propertyId,
                 'type' => 'booking_update',
-                'status' => $booking->status,
+                'status' => (string) $booking->status,
             ];
 
             Notification::create([

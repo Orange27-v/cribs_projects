@@ -19,7 +19,7 @@ class PaymentObserver
         Log::info("PaymentObserver 'created' method called for transaction ID: {$transaction->id}");
         // Dispatch job only if payment is successful
         if ($transaction->status === 'paid') {
-            SendPaymentConfirmationNotificationJob::dispatch($transaction->id);
+            SendPaymentConfirmationNotificationJob::dispatchAfterResponse($transaction->id);
         }
     }
 
@@ -34,7 +34,7 @@ class PaymentObserver
         Log::info("PaymentObserver 'updated' method called for transaction ID: {$transaction->id}");
         // Dispatch job only if status changed to 'paid'
         if ($transaction->isDirty('status') && $transaction->status === 'paid') {
-            SendPaymentConfirmationNotificationJob::dispatch($transaction->id);
+            SendPaymentConfirmationNotificationJob::dispatchAfterResponse($transaction->id);
         }
     }
 

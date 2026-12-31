@@ -72,17 +72,12 @@ class RegisterController extends Controller
             $newUser = DB::table('cribs_users')->where('email', $request->email)->first();
 
             // Handle FCM Token if provided
-            if ($request->has('fcm_token') && $request->fcm_token && $newUser) {
-                DeviceToken::updateOrCreate(
-                    [
-                        'tokenable_id' => $newUser->id,
-                        'tokenable_type' => 'user',
-                        'fcm_token' => $request->fcm_token,
-                    ],
-                    [
-                        'platform' => $request->platform,
-                        'last_seen_at' => now(),
-                    ]
+            if ($request->filled('fcm_token') && $newUser) {
+                DeviceToken::syncForEntity(
+                    (int) $newUser->id,
+                    'user',
+                    $request->fcm_token,
+                    $request->platform
                 );
             }
 

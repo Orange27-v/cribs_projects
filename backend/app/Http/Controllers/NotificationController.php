@@ -169,16 +169,11 @@ class NotificationController extends Controller
                 'platform' => ['nullable', 'string', Rule::in(['android', 'ios'])],
             ]);
 
-            DeviceToken::updateOrCreate(
-                [
-                    'tokenable_id' => $tokenableId,
-                    'tokenable_type' => $tokenableType,
-                    'fcm_token' => $request->fcm_token,
-                ],
-                [
-                    'platform' => $request->platform,
-                    'last_seen_at' => now(),
-                ]
+            DeviceToken::syncForEntity(
+                (int) $tokenableId,
+                $tokenableType,
+                $request->fcm_token,
+                $request->platform
             );
 
             return response()->json(['message' => 'Device token stored successfully.']);
@@ -191,11 +186,41 @@ class NotificationController extends Controller
         }
     }
 
+    public function removeDeviceToken(Request $request)
+    {
+        try {
+            $authEntity = Auth::user() ?? Auth::guard('agent')->user();
+            if (!$authEntity) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+
+            $request->validate([
+                'fcm_token' => 'nullable|string',
+            ]);
+
+            $tokenableType = ($authEntity instanceof \App\Models\Agent) ? 'agent' : 'user';
+            DeviceToken::removeForEntity(
+                (int) $authEntity->id,
+                $tokenableType,
+                $request->input('fcm_token')
+            );
+
+            return response()->json(['message' => 'Device token removed successfully.']);
+        } catch (\Exception $e) {
+            Log::error('Failed to remove device token: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Could not clear notification token.'
+            ], 500);
+        }
+    }
+
     public function handleChatWebhook(Request $request)
     {
         try {
             $apiKey = $request->header('X-API-KEY');
-            if ($apiKey !== env('LARAVEL_API_KEY')) {
+            $expectedKey = config('services.laravel.api_key');
+            if (empty($expectedKey) || !is_string($apiKey) || !hash_equals((string) $expectedKey, $apiKey)) {
                 Log::warning('Unauthorized chat webhook access attempt.', ['ip' => $request->ip()]);
                 return response()->json(['message' => 'Unauthorized.'], 401);
             }
@@ -209,7 +234,7 @@ class NotificationController extends Controller
                 'timestamp' => 'required|date',
             ]);
 
-            SendChatNotificationJob::dispatch(
+            SendChatNotificationJob::dispatchAfterResponse(
                 $validated['message_uuid'],
                 $validated['conversationId'],
                 $validated['senderId'],

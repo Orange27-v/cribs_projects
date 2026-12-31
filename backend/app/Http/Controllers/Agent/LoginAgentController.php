@@ -60,17 +60,12 @@ class LoginAgentController extends Controller
             $token = $agent->createToken('auth_token', ['agent'])->plainTextToken;
 
             // Handle FCM Token if provided
-            if ($request->has('fcm_token') && $request->fcm_token) {
-                DeviceToken::updateOrCreate(
-                    [
-                        'tokenable_id' => $agent->id,
-                        'tokenable_type' => 'agent',
-                        'fcm_token' => $request->fcm_token,
-                    ],
-                    [
-                        'platform' => $request->platform,
-                        'last_seen_at' => now(),
-                    ]
+            if ($request->filled('fcm_token')) {
+                DeviceToken::syncForEntity(
+                    (int) $agent->id,
+                    'agent',
+                    $request->fcm_token,
+                    $request->platform
                 );
             }
 
@@ -98,6 +93,12 @@ class LoginAgentController extends Controller
         try {
             $agent = $request->user();
             if ($agent) {
+                DeviceToken::removeForEntity(
+                    (int) $agent->id,
+                    'agent',
+                    $request->input('fcm_token')
+                );
+
                 $agent->login_status = 0;
                 $agent->last_logout = now();
                 $agent->save();

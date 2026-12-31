@@ -10,6 +10,6 @@ class PropertyObserver
     public function created(Property $property)
     {
         Log::info("PropertyObserver 'created' method called for property ID: {$property->id}");
-        SendNewPropertyNotificationJob::dispatchSync($property->id); // Dispatch the new job
+        SendNewPropertyNotificationJob::dispatchAfterResponse($property->id);
     }
 }

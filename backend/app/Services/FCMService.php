@@ -14,12 +14,8 @@ class FCMService
 
     public function __construct()
     {
-        $this->projectId = config('services.firebase.project_id');
+        $this->projectId = (string) config('services.firebase.project_id');
         $this->serviceAccountPath = storage_path('app/' . config('services.firebase.credentials'));
-
-        Log::info('📲 FCM Service initialized', [
-            'project_id' => $this->projectId,
-        ]);
 
         if (empty($this->projectId)) {
             throw new \Exception("FIREBASE_PROJECT_ID is not set in .env");
@@ -59,12 +55,10 @@ class FCMService
      */
     public function sendMany(array $tokens, $title, $body, array $data = [], string $receiverType = 'user')
     {
-        Log::info('📲 FCM sendMany called', [
-            'token_count' => count($tokens),
-            'title' => $title,
-            'body' => substr($body, 0, 50), // First 50 chars
-            'receiver_type' => $receiverType,
-        ]);
+        $tokens = array_values(array_unique(array_filter(array_map(
+            static fn ($t) => trim((string) $t),
+            $tokens
+        ))));
 
         if (empty($tokens)) {
             Log::warning('📲 No FCM tokens provided, skipping notification send');
@@ -75,7 +69,6 @@ class FCMService
 
         try {
             $accessToken = $this->getAccessToken();
-            Log::info('📲 FCM access token obtained');
         } catch (\Exception $e) {
             Log::error('📲 Failed to get FCM access token: ' . $e->getMessage());
             return;
@@ -137,7 +130,7 @@ class FCMService
                 ];
 
                 try {
-                    $response = Http::timeout(30)->withHeaders([
+                    $response = Http::timeout(10)->withHeaders([
                         'Authorization' => "Bearer {$accessToken}",
                         'Content-Type' => 'application/json',
                     ])->post($url, $payload);

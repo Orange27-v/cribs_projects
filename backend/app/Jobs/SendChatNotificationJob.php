@@ -68,8 +68,12 @@ class SendChatNotificationJob implements ShouldQueue
 
         $senderName = $sender ? "{$sender->first_name} {$sender->last_name}" : 'Someone';
 
-        // Check if the user has push notifications and new message notifications enabled
-        if ($recipient->notificationSettings && $recipient->notificationSettings->push_notifications_enabled && $recipient->notificationSettings->new_messages_enabled) {
+        // Check if the user has push notifications and new message notifications enabled (default true if unset)
+        $settings = $recipient->notificationSettings;
+        $pushEnabled = $settings ? (bool) $settings->push_notifications_enabled : true;
+        $messagesEnabled = $settings ? (bool) $settings->new_messages_enabled : true;
+
+        if ($pushEnabled && $messagesEnabled) {
             // Send push notification via FCM (NO database storage for chat notifications)
             // Use the primary key ID from the found recipient
             $fcmService->sendToUserOrAgent(

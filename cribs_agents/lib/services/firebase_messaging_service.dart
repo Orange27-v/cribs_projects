@@ -22,10 +22,7 @@ class FirebaseMessagingService {
   FirebaseMessagingService(this.navigatorKey);
 
   Future<void> initialize() async {
-    // Request notification permissions
-    await _requestPermissions();
-
-    // Initialize local notifications
+    // Initialize local notifications cleanly without triggering native OS prompts at launch.
     await _initializeLocalNotifications();
 
     if (!kIsWeb && Platform.isIOS) {
@@ -37,11 +34,15 @@ class FirebaseMessagingService {
       );
     }
 
-    // Get initial token
-    final fcmToken = await FirebaseMessaging.instance.getToken();
-    if (fcmToken != null) {
-      debugPrint('Initial FCM token: $fcmToken');
-      await _sendTokenToServer(fcmToken);
+    // Get initial token if permission is already granted
+    try {
+      final fcmToken = await FirebaseMessaging.instance.getToken();
+      if (fcmToken != null) {
+        debugPrint('Initial FCM token: $fcmToken');
+        await _sendTokenToServer(fcmToken);
+      }
+    } catch (_) {
+      // Token retrieval is optional if push permissions haven't been granted yet.
     }
 
     // Handle token refresh
@@ -61,6 +62,9 @@ class FirebaseMessagingService {
   }
 
   static Future<AuthorizationStatus> getIOSAuthorizationStatus() async {
+    if (kIsWeb || !Platform.isIOS) {
+      return AuthorizationStatus.authorized;
+    }
     try {
       final settings =
           await FirebaseMessaging.instance.getNotificationSettings();
@@ -71,6 +75,9 @@ class FirebaseMessagingService {
   }
 
   static Future<AuthorizationStatus> requestIOSPushPermissionAndSync() async {
+    if (kIsWeb || !Platform.isIOS) {
+      return AuthorizationStatus.authorized;
+    }
     try {
       final settings = await FirebaseMessaging.instance.requestPermission(
         alert: true,
@@ -80,21 +87,35 @@ class FirebaseMessagingService {
       );
       if (settings.authorizationStatus == AuthorizationStatus.authorized ||
           settings.authorizationStatus == AuthorizationStatus.provisional) {
-        final fcmToken = await FirebaseMessaging.instance.getToken();
-        if (fcmToken != null && fcmToken.isNotEmpty) {
-          final token = await AuthService().getToken();
-          if (token != null) {
-            await http.post(
-              Uri.parse('$kAgentBaseUrl/device-tokens'),
-              headers: {
-                'Content-Type': 'application/json; charset=UTF-8',
-                'Authorization': 'Bearer $token',
-              },
-              body: jsonEncode({
-                'fcm_token': fcmToken,
-                'platform': Platform.isIOS ? 'ios' : 'android',
-              }),
-            );
+        await FirebaseMessaging.instance
+            .setForegroundNotificationPresentationOptions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        final token = await AuthService().getToken();
+        if (token != null) {
+          for (int attempt = 0; attempt < 4; attempt++) {
+            try {
+              final fcmToken = await FirebaseMessaging.instance.getToken();
+              if (fcmToken != null && fcmToken.isNotEmpty) {
+                await http.post(
+                  Uri.parse('$kAgentBaseUrl/device-tokens'),
+                  headers: {
+                    'Content-Type': 'application/json; charset=UTF-8',
+                    'Authorization': 'Bearer $token',
+                  },
+                  body: jsonEncode({
+                    'fcm_token': fcmToken,
+                    'platform': 'ios',
+                  }),
+                );
+                break;
+              }
+            } catch (_) {
+              // Retry briefly while APNs registers.
+            }
+            await Future.delayed(const Duration(milliseconds: 900));
           }
         }
       }
@@ -102,21 +123,6 @@ class FirebaseMessagingService {
     } catch (_) {
       return AuthorizationStatus.denied;
     }
-  }
-
-  Future<void> _requestPermissions() async {
-    NotificationSettings settings =
-        await FirebaseMessaging.instance.requestPermission(
-      alert: true,
-      announcement: false,
-      badge: true,
-      carPlay: false,
-      criticalAlert: false,
-      provisional: false,
-      sound: true,
-    );
-
-    debugPrint('User granted permission: ${settings.authorizationStatus}');
   }
 
   Future<void> _initializeLocalNotifications() async {
@@ -302,6 +308,8 @@ class FirebaseMessagingService {
         break;
 
       case 'new_booking_request':
+      case 'booking_update':
+      case 'booking_confirmed':
       case 'inspection_cancelled':
       case 'inspection_rescheduled':
       case 'inspection_completed':

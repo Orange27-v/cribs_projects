@@ -426,14 +426,25 @@ class AuthService {
 
   /// Logout - clears local tokens and notifies backend
   Future<void> logout() async {
-    // Get the token before clearing it locally to send to the backend
+    // Get the token and device FCM token before clearing them locally
     final String? token = await _tokenStorage.getToken();
+    String? fcmToken;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      fcmToken = prefs.getString('fcm_token');
+    } catch (_) {}
 
     if (token != null) {
       try {
         await http.post(
           Uri.parse("$baseUrl/agent/logout"),
-          headers: {'Authorization': 'Bearer $token'},
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({
+            if (fcmToken != null && fcmToken.isNotEmpty) 'fcm_token': fcmToken,
+          }),
         );
       } catch (e) {
         debugPrint('Error during logout API call: $e');

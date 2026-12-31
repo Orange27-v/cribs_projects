@@ -33,8 +33,8 @@ class SendPushForNewProperty implements ShouldQueue
         }
 
         $users = User::where('area', $property->location)
-            ->where('notif_new_listings', true)
-            ->with('tokens')
+            ->whereHas('notificationSettings', fn($q) => $q->where('new_listings_enabled', true))
+            ->with('deviceTokens')
             ->get();
 
         Log::info("Found " . $users->count() . " users for property ID: {$this->propertyId} in area: {$property->location}");
@@ -44,7 +44,7 @@ class SendPushForNewProperty implements ShouldQueue
             return;
         }
 
-        $tokens = $users->flatMap(fn($u) => $u->tokens->pluck('fcm_token'))
+        $tokens = $users->flatMap(fn($u) => $u->deviceTokens->pluck('fcm_token'))
             ->unique()
             ->values()
             ->all();

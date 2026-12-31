@@ -15,11 +15,11 @@ class ChatNotificationController extends Controller
      */
     public function sendChatNotification(Request $request): JsonResponse
     {
-        // Validate API key
+        // Validate API key safely against cached config
         $apiKey = $request->header('X-API-Key');
-        $expectedKey = env('CHAT_API_KEY');
+        $expectedKey = config('services.chat.key');
 
-        if ($apiKey !== $expectedKey) {
+        if (empty($expectedKey) || !is_string($apiKey) || !hash_equals((string) $expectedKey, $apiKey)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized: Invalid API key'

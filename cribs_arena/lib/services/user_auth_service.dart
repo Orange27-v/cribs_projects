@@ -4,6 +4,7 @@ import 'package:cribs_arena/constants.dart';
 import 'package:cribs_arena/services/auth_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import './google_auth_service.dart';
 import './user_login_service.dart';
@@ -108,6 +109,11 @@ class UserAuthService extends AuthService {
   /// Logs out from backend cleanly and clears local session tokens.
   Future<void> logout() async {
     final String? token = await getToken();
+    String? fcmToken;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      fcmToken = prefs.getString('fcm_token');
+    } catch (_) {}
 
     if (token != null) {
       try {
@@ -117,6 +123,9 @@ class UserAuthService extends AuthService {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',
           },
+          body: jsonEncode({
+            if (fcmToken != null && fcmToken.isNotEmpty) 'fcm_token': fcmToken,
+          }),
         ).timeout(const Duration(seconds: 10));
       } catch (e) {
         debugPrint('Error during logout API call: $e');

@@ -133,7 +133,7 @@ class InspectionController extends Controller
             switch ($request->status) {
                 case 'cancelled':
                     // Dispatch notifications asynchronously to prevent timeout
-                    SendInspectionNotification::dispatch(
+                    SendInspectionNotification::dispatchAfterResponse(
                         'user',
                         $user->user_id,
                         null,
@@ -148,7 +148,7 @@ class InspectionController extends Controller
                     );
 
                     if ($agent) {
-                        SendInspectionNotification::dispatch(
+                        SendInspectionNotification::dispatchAfterResponse(
                             'agent',
                             null,
                             $agent->agent_id,
@@ -167,7 +167,7 @@ class InspectionController extends Controller
 
                 case 'rescheduled':
                     // Dispatch notifications asynchronously to prevent timeout
-                    SendInspectionNotification::dispatch(
+                    SendInspectionNotification::dispatchAfterResponse(
                         'user',
                         $user->user_id,
                         null,
@@ -183,7 +183,7 @@ class InspectionController extends Controller
                     );
 
                     if ($agent) {
-                        SendInspectionNotification::dispatch(
+                        SendInspectionNotification::dispatchAfterResponse(
                             'agent',
                             null,
                             $agent->agent_id,
@@ -275,7 +275,7 @@ class InspectionController extends Controller
 
                             // Dispatch payment notification asynchronously
                             if ($agent) {
-                                SendInspectionNotification::dispatch(
+                                SendInspectionNotification::dispatchAfterResponse(
                                     'agent',
                                     null,
                                     $agent->agent_id,
@@ -293,7 +293,7 @@ class InspectionController extends Controller
                     }
 
                     // Dispatch notifications asynchronously to prevent timeout
-                    SendInspectionNotification::dispatch(
+                    SendInspectionNotification::dispatchAfterResponse(
                         'user',
                         $user->user_id,
                         null,
@@ -308,7 +308,7 @@ class InspectionController extends Controller
                     );
 
                     if ($agent) {
-                        SendInspectionNotification::dispatch(
+                        SendInspectionNotification::dispatchAfterResponse(
                             'agent',
                             null,
                             $agent->agent_id,

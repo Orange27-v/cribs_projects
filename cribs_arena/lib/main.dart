@@ -26,6 +26,12 @@ final RouteObserver<PageRoute> routeObserver = RouteObserver<PageRoute>();
 // Define a top-level function for background message handling
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // When FCM sends a `notification` payload, the OS already renders the tray banner
+  // in background/terminated states; only show a local notification for data-only pushes.
+  if (message.notification != null) {
+    return;
+  }
+
   // ✅ Initialize Firebase only if not already initialized
   if (Firebase.apps.isEmpty) {
     await Firebase.initializeApp(

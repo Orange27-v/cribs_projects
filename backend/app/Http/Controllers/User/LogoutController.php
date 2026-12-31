@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Models\DeviceToken;
 use Illuminate\Http\Request;
-use App\Models\User;
 
 class LogoutController extends Controller
 {
@@ -20,8 +20,13 @@ class LogoutController extends Controller
             $user = $request->user();
 
             if ($user) {
-                // Revoke the token that was used to authenticate the current request
-                $user->currentAccessToken()->delete();
+                $user->currentAccessToken()?->delete();
+
+                DeviceToken::removeForEntity(
+                    (int) $user->id,
+                    'user',
+                    $request->input('fcm_token')
+                );
 
                 // Update the user's login status in the database
                 $user->forceFill([

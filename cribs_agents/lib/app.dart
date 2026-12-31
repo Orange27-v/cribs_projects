@@ -10,11 +10,87 @@ import 'package:cribs_agents/screens/notification/notification_screen.dart';
 import 'package:cribs_agents/screens/chat/conversation.dart';
 import 'package:cribs_agents/screens/transactions/transaction_details_screen.dart';
 import 'package:cribs_agents/screens/schedule/schedule_screen.dart';
+import 'package:cribs_agents/widgets/app_header_bar.dart';
 import 'package:cribs_agents/main.dart' as app_main;
 
 class App extends StatefulWidget {
   final GlobalKey<NavigatorState>? navigatorKey;
   const App({super.key, this.navigatorKey});
+
+  /// Resolves dynamic notification routes safely without throwing on missing arguments.
+  static Route<dynamic>? buildOnGenerateRoute(RouteSettings settings) {
+    final args = _extractRouteArgs(settings.arguments);
+
+    if (settings.name == '/chat') {
+      final conversationId = args['conversationId']?.toString() ?? '';
+      if (conversationId.isEmpty) {
+        return MaterialPageRoute(
+          builder: (context) => const ChatListScreen(),
+        );
+      }
+      return MaterialPageRoute(
+        builder: (context) => ConversationScreen(
+          conversationId: conversationId,
+          otherParticipantId: args['otherParticipantId']?.toString() ??
+              args['senderId']?.toString() ??
+              '',
+          participantName: args['participantName']?.toString() ??
+              args['senderName']?.toString() ??
+              'User',
+          participantImageUrl: args['participantImageUrl']?.toString() ??
+              args['senderImage']?.toString() ??
+              '',
+          initialMessage: args['initialMessage']?.toString(),
+        ),
+      );
+    }
+
+    if (settings.name == '/transaction_details') {
+      final int transactionId =
+          int.tryParse(args['transactionId']?.toString() ?? '') ??
+              int.tryParse(args['id']?.toString() ?? '') ??
+              0;
+      if (transactionId <= 0) {
+        return MaterialPageRoute(
+          builder: (context) => const TransactionsScreen(),
+        );
+      }
+      return MaterialPageRoute(
+        builder: (context) => TransactionDetailsScreen(
+          transactionId: transactionId,
+          transactionTitle: args['transactionTitle']?.toString(),
+        ),
+      );
+    }
+
+    if (settings.name == '/inspection_details' ||
+        settings.name == '/booking_details') {
+      return MaterialPageRoute(
+        builder: (context) => const MyScheduleScreen(),
+      );
+    }
+
+    if (settings.name == '/property_details') {
+      return MaterialPageRoute(
+        builder: (context) =>
+            const PlaceholderScreen(title: 'Property Details'),
+      );
+    }
+
+    return null;
+  }
+
+  static Map<String, dynamic> _extractRouteArgs(Object? arguments) {
+    if (arguments is Map<String, dynamic>) {
+      return arguments;
+    }
+    if (arguments is Map) {
+      return arguments.map(
+        (key, value) => MapEntry(key.toString(), value),
+      );
+    }
+    return const <String, dynamic>{};
+  }
 
   @override
   State<App> createState() => _AppState();
@@ -45,62 +121,7 @@ class _AppState extends State<App> {
               '/wallet': (context) => const TransactionsScreen(),
               '/inspections': (context) => const MyScheduleScreen(),
             },
-            onGenerateRoute: (settings) {
-              if (settings.name == '/chat') {
-                final args = settings.arguments as Map<String, dynamic>;
-                return MaterialPageRoute(
-                  builder: (context) => ConversationScreen(
-                    conversationId: args['conversationId']?.toString() ?? '',
-                    otherParticipantId:
-                        args['otherParticipantId']?.toString() ??
-                            args['senderId']?.toString() ??
-                            '',
-                    participantName: args['participantName']?.toString() ??
-                        args['senderName']?.toString() ??
-                        'User',
-                    participantImageUrl:
-                        args['participantImageUrl']?.toString() ??
-                            args['senderImage']?.toString() ??
-                            '',
-                    initialMessage: args['initialMessage']?.toString(),
-                  ),
-                );
-              }
-
-              if (settings.name == '/transaction_details') {
-                final args = settings.arguments as Map<String, dynamic>;
-                final int transactionId =
-                    int.tryParse(args['transactionId']?.toString() ?? '') ??
-                        int.tryParse(args['id']?.toString() ?? '') ??
-                        0;
-                return MaterialPageRoute(
-                  builder: (context) => TransactionDetailsScreen(
-                    transactionId: transactionId,
-                    transactionTitle: args['transactionTitle']?.toString(),
-                  ),
-                );
-              }
-
-              if (settings.name == '/inspection_details') {
-                // Since we don't have a dedicated InspectionDetailsScreen yet,
-                // we navigate to ScheduleScreen which might highlight or filter.
-                // For now, we'll use a Placeholder or just Schedule.
-                return MaterialPageRoute(
-                  builder: (context) => const MyScheduleScreen(),
-                );
-              }
-
-              if (settings.name == '/property_details') {
-                // ViewPropertyScreen requires a Property object, which we might not have.
-                // For now, navigate to properties list.
-                return MaterialPageRoute(
-                  builder: (context) =>
-                      const PlaceholderScreen(title: 'Property Details'),
-                );
-              }
-
-              return null;
-            },
+            onGenerateRoute: App.buildOnGenerateRoute,
           );
         },
       ),
@@ -108,7 +129,6 @@ class _AppState extends State<App> {
   }
 }
 
-// Placeholder screen for demonstration (consistent with Arena)
 class PlaceholderScreen extends StatelessWidget {
   final String title;
   const PlaceholderScreen({super.key, required this.title});
@@ -116,9 +136,7 @@ class PlaceholderScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-      ),
+      appBar: AppHeaderBar(title: title),
       body: Center(
         child: Text('This is the $title screen.'),
       ),

@@ -54,7 +54,10 @@ class SendPaymentConfirmationNotificationJob implements ShouldQueue
         ];
 
         // Notify the payer (user)
-        if ($transaction->payer && $transaction->payer->notificationSettings->push_notifications_enabled) {
+        $payerPushEnabled = $transaction->payer?->notificationSettings
+            ? (bool) $transaction->payer->notificationSettings->push_notifications_enabled
+            : true;
+        if ($transaction->payer && $payerPushEnabled) {
             Notification::create([
                 'receiver_id' => $transaction->payer->id,
                 'receiver_type' => 'user',
@@ -76,9 +79,13 @@ class SendPaymentConfirmationNotificationJob implements ShouldQueue
         }
 
         // Notify the payee (agent)
-        if ($transaction->payee && $transaction->payee->notificationSettings->push_notifications_enabled) {
+        $payeePushEnabled = $transaction->payee?->notificationSettings
+            ? (bool) $transaction->payee->notificationSettings->push_notifications_enabled
+            : true;
+        if ($transaction->payee && $payeePushEnabled) {
+            $payerName = $transaction->payer?->full_name ?? 'a client';
             $agentTitle = "Payment Received!";
-            $agentBody = "You have received a payment of {$transaction->currency} {$transaction->amount} from {$transaction->payer->full_name}.";
+            $agentBody = "You have received a payment of {$transaction->currency} {$transaction->amount} from {$payerName}.";
             $agentData = [
                 'transactionId' => (string)$transaction->id,
                 'type' => 'payment_received',

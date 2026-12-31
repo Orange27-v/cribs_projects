@@ -47,17 +47,23 @@ class SendInspectionUpdateNotificationJob implements ShouldQueue
             return;
         }
 
+        $propertyTitle = $inspection->property?->title ?? 'your selected property';
+        $propertyId = (string) ($inspection->property?->id ?? $inspection->property_id ?? '');
+
         $title = "Inspection Update: {$inspection->status}";
-        $body = "Your inspection for property '{$inspection->property->title}' has been {$inspection->status}.";
+        $body = "Your inspection for property '{$propertyTitle}' has been {$inspection->status}.";
         $data = [
-            'inspectionId' => (string)$inspection->id,
-            'propertyId' => (string)$inspection->property->id,
+            'inspectionId' => (string) $inspection->id,
+            'propertyId' => $propertyId,
             'type' => 'inspection_update',
-            'status' => $inspection->status,
+            'status' => (string) $inspection->status,
         ];
 
         // Notify the user
-        if ($inspection->user && $inspection->user->notificationSettings->push_notifications_enabled) {
+        $userPushEnabled = $inspection->user?->notificationSettings
+            ? (bool) $inspection->user->notificationSettings->push_notifications_enabled
+            : true;
+        if ($inspection->user && $userPushEnabled) {
             Notification::create([
                 'receiver_id' => $inspection->user->id,
                 'receiver_type' => 'user',
@@ -79,14 +85,17 @@ class SendInspectionUpdateNotificationJob implements ShouldQueue
         }
 
         // Notify the agent (if applicable and agent has notification settings enabled)
-        if ($inspection->agent && $inspection->agent->notificationSettings->push_notifications_enabled) {
+        $agentPushEnabled = $inspection->agent?->notificationSettings
+            ? (bool) $inspection->agent->notificationSettings->push_notifications_enabled
+            : true;
+        if ($inspection->agent && $agentPushEnabled) {
             $agentTitle = "Inspection Update: {$inspection->status}";
-            $agentBody = "Inspection #{$inspection->id} for '{$inspection->property->title}' has been {$inspection->status}.";
+            $agentBody = "Inspection #{$inspection->id} for '{$propertyTitle}' has been {$inspection->status}.";
             $agentData = [
-                'inspectionId' => (string)$inspection->id,
-                'propertyId' => (string)$inspection->property->id,
+                'inspectionId' => (string) $inspection->id,
+                'propertyId' => $propertyId,
                 'type' => 'inspection_update',
-                'status' => $inspection->status,
+                'status' => (string) $inspection->status,
             ];
 
             Notification::create([

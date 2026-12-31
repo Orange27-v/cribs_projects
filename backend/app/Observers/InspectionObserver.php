@@ -17,7 +17,7 @@ class InspectionObserver
     public function created(Booking $booking)
     {
         Log::info("InspectionObserver 'created' method called for inspection ID: {$booking->id}");
-        SendInspectionUpdateNotificationJob::dispatch($booking->id, 'created');
+        SendInspectionUpdateNotificationJob::dispatchAfterResponse($booking->id, 'created');
     }
 
     /**
@@ -31,7 +31,7 @@ class InspectionObserver
         Log::info("InspectionObserver 'updated' method called for inspection ID: {$booking->id}");
         // Dispatch job only if status or other relevant fields changed
         if ($booking->isDirty('status')) {
-            SendInspectionUpdateNotificationJob::dispatch($booking->id, 'status_changed');
+            SendInspectionUpdateNotificationJob::dispatchAfterResponse($booking->id, 'status_changed');
         }
         // Add other conditions for dispatching on update if needed
     }

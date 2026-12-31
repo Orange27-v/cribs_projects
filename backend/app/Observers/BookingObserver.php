@@ -17,7 +17,7 @@ class BookingObserver
     public function created(Booking $booking)
     {
         Log::info("BookingObserver 'created' method called for booking ID: {$booking->id}");
-        SendBookingUpdateNotificationJob::dispatch($booking->id, 'created');
+        SendBookingUpdateNotificationJob::dispatchAfterResponse($booking->id, 'created');
     }
 
     /**
@@ -31,7 +31,7 @@ class BookingObserver
         Log::info("BookingObserver 'updated' method called for booking ID: {$booking->id}");
         // Dispatch job only if status or other relevant fields changed
         if ($booking->isDirty('status')) {
-            SendBookingUpdateNotificationJob::dispatch($booking->id, 'status_changed');
+            SendBookingUpdateNotificationJob::dispatchAfterResponse($booking->id, 'status_changed');
         }
         // Add other conditions for dispatching on update if needed
     }

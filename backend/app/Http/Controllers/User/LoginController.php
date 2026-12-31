@@ -69,17 +69,12 @@ class LoginController extends Controller
             $token = $user->createToken('cribs-arena-auth-token')->plainTextToken;
 
             // Handle FCM Token if provided
-            if ($request->has('fcm_token') && $request->fcm_token) {
-                DeviceToken::updateOrCreate(
-                    [
-                        'tokenable_id' => $user->id,
-                        'tokenable_type' => 'user',
-                        'fcm_token' => $request->fcm_token,
-                    ],
-                    [
-                        'platform' => $request->platform,
-                        'last_seen_at' => now(),
-                    ]
+            if ($request->filled('fcm_token')) {
+                DeviceToken::syncForEntity(
+                    (int) $user->id,
+                    'user',
+                    $request->fcm_token,
+                    $request->platform
                 );
             }
 

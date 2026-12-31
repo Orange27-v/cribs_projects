@@ -111,6 +111,8 @@ Route::group(['prefix' => 'notification-settings', 'middleware' => 'auth:sanctum
 
 // Device Token Endpoints
 Route::post('/device-tokens', [NotificationController::class, 'storeDeviceToken'])->middleware('auth:sanctum');
+Route::post('/device-tokens/remove', [NotificationController::class, 'removeDeviceToken'])->middleware('auth:sanctum');
+Route::delete('/device-tokens', [NotificationController::class, 'removeDeviceToken'])->middleware('auth:sanctum');
 
 // Test endpoint for API connectivity
 Route::get('/test', function () {

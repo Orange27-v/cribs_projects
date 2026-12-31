@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cribs_agents/app.dart';
 import 'package:cribs_agents/core/constants/map_constants.dart';
 import 'package:cribs_agents/core/theme/app_theme.dart';
 import 'package:cribs_agents/models/agent.dart' as card_agent;
@@ -41,6 +42,7 @@ import 'package:cribs_agents/screens/properties/view_property_screen.dart';
 import 'package:cribs_agents/screens/review/report_screen.dart';
 import 'package:cribs_agents/screens/review/review_screen.dart';
 import 'package:cribs_agents/screens/schedule/schedule_card.dart';
+import 'package:cribs_agents/screens/schedule/schedule_screen.dart';
 import 'package:cribs_agents/screens/splash/splash_screen.dart';
 import 'package:cribs_agents/screens/agents/map_home_screen.dart';
 import 'package:cribs_agents/screens/agents/user_widgets/agent_card.dart';
@@ -58,6 +60,7 @@ import 'package:cribs_agents/services/agent_profile_service.dart';
 import 'package:cribs_agents/services/agent_review_service.dart';
 import 'package:cribs_agents/services/agent_stats_service.dart';
 import 'package:cribs_agents/services/auth_service.dart';
+import 'package:cribs_agents/services/firebase_messaging_service.dart';
 import 'package:cribs_agents/services/google_auth_service.dart';
 import 'package:cribs_agents/services/leads_service.dart';
 import 'package:cribs_agents/services/legal_service.dart';
@@ -79,6 +82,7 @@ import 'package:cribs_agents/widgets/segmented_pill_bar.dart';
 import 'package:cribs_agents/widgets/settings_kit.dart';
 import 'package:cribs_agents/widgets/widgets.dart';
 import 'package:feather_icons/feather_icons.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -2969,6 +2973,73 @@ void main() {
       await tester.pump();
       await tester.binding.setSurfaceSize(null);
     });
+
+    testWidgets(
+      'App.buildOnGenerateRoute handles notification routes safely and PlaceholderScreen renders AppHeaderBar',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        expect(
+          await FirebaseMessagingService.getIOSAuthorizationStatus(),
+          AuthorizationStatus.authorized,
+        );
+        expect(
+          await FirebaseMessagingService.requestIOSPushPermissionAndSync(),
+          AuthorizationStatus.authorized,
+        );
+
+        await tester.pumpWidget(
+          _wrapWithApp(const PlaceholderScreen(title: 'Property Details')),
+        );
+        await tester.pump();
+
+        expect(find.byType(AppHeaderBar), findsOneWidget);
+        expect(find.text('Property Details'), findsOneWidget);
+
+        final ctx = tester.element(find.byType(PlaceholderScreen));
+
+        final missingChatRoute = App.buildOnGenerateRoute(
+          const RouteSettings(name: '/chat'),
+        ) as MaterialPageRoute<dynamic>;
+        expect(missingChatRoute.builder(ctx), isA<ChatListScreen>());
+
+        final validChatRoute = App.buildOnGenerateRoute(
+          const RouteSettings(
+            name: '/chat',
+            arguments: {'conversationId': 'conv-42', 'senderName': 'Ada'},
+          ),
+        ) as MaterialPageRoute<dynamic>;
+        expect(validChatRoute.builder(ctx), isA<ConversationScreen>());
+
+        final missingTxRoute = App.buildOnGenerateRoute(
+          const RouteSettings(name: '/transaction_details'),
+        ) as MaterialPageRoute<dynamic>;
+        expect(missingTxRoute.builder(ctx), isA<TransactionsScreen>());
+
+        final validTxRoute = App.buildOnGenerateRoute(
+          const RouteSettings(
+            name: '/transaction_details',
+            arguments: {'transactionId': '99', 'transactionTitle': 'Deposit'},
+          ),
+        ) as MaterialPageRoute<dynamic>;
+        expect(validTxRoute.builder(ctx), isA<TransactionDetailsScreen>());
+
+        final bookingRoute = App.buildOnGenerateRoute(
+          const RouteSettings(name: '/booking_details'),
+        ) as MaterialPageRoute<dynamic>;
+        expect(bookingRoute.builder(ctx), isA<MyScheduleScreen>());
+
+        final propRoute = App.buildOnGenerateRoute(
+          const RouteSettings(name: '/property_details'),
+        ) as MaterialPageRoute<dynamic>;
+        expect(propRoute.builder(ctx), isA<PlaceholderScreen>());
+
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
   });
 }
 
