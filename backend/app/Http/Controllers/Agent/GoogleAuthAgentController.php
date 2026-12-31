@@ -9,6 +9,7 @@ use App\Models\AgentInformation;
 use App\Models\DeviceToken;
 use App\Models\NotificationSetting;
 use App\Models\Wallet;
+use App\Services\WelcomeEmailService;
 use Google\Client as GoogleClient;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -206,6 +207,10 @@ class GoogleAuthAgentController extends Controller
             $needsOnboarding = empty(trim((string) $agent->phone)) ||
                 empty(trim((string) $agent->area)) ||
                 empty(trim((string) $agent->agreed_to_terms_version));
+
+            if ($isNewAgent && !$needsOnboarding) {
+                WelcomeEmailService::sendAgentWelcomeIfNeeded($agent);
+            }
 
             return response()->json([
                 'status' => 'success',

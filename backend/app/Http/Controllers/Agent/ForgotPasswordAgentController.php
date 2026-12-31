@@ -3,15 +3,13 @@
 namespace App\Http\Controllers\Agent;
 
 use App\Http\Controllers\Controller;
+use App\Mail\PasswordResetMail;
 use Illuminate\Http\Request;
 use App\Models\Agent;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
-use Mailtrap\Helper\ResponseHelper;
-use Mailtrap\MailtrapClient;
-use Mailtrap\Mime\MailtrapEmail;
-use Symfony\Component\Mime\Address;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 
 class ForgotPasswordAgentController extends Controller
 {
@@ -34,28 +32,11 @@ class ForgotPasswordAgentController extends Controller
             $agent->save();
 
             try {
-                $agentName = $agent->first_name . ' ' . $agent->last_name;
-
-                // Load the email template manually since we are bypassing Laravel's Mailable system for direct SDK usage
-                $emailHtml = view('emails.password-reset', [
-                    'userName' => $agentName,
-                    'resetCode' => $token,
-                    'expiryMinutes' => 15
-                ])->render();
-
-                $email = (new MailtrapEmail())
-                    ->from(new Address('hello@cribsarena.com', 'Cribs Arena'))
-                    ->to(new Address($agent->email, $agentName))
-                    ->subject('Password Reset Code - Cribs Arena')
-                    ->category('Agent Password Reset')
-                    ->html($emailHtml);
-
-                $response = MailtrapClient::initSendingEmails(
-                    apiKey: '379315de1755dd013cd40eaa93a80876'
-                )->send($email);
-
-                Log::info('Agent password reset email sent via Mailtrap SDK: ' . json_encode(ResponseHelper::toArray($response)));
-            } catch (\Exception $e) {
+                $agentName = trim($agent->first_name . ' ' . $agent->last_name);
+                Mail::to($agent->email)->send(
+                    new PasswordResetMail($token, $agentName, 15)
+                );
+            } catch (\Throwable $e) {
                 Log::error('Password reset email failed: ' . $e->getMessage());
                 return response()->json(['message' => 'Failed to send reset email.'], 500);
             }

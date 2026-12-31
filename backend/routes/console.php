@@ -32,7 +32,7 @@ Artisan::command('send-mail', function () {
     ;
 
     $response = MailtrapClient::initSendingEmails(
-        apiKey: '379315de1755dd013cd40eaa93a80876'
+        apiKey: config('services.mailtrap-sdk.apiKey')
     )->send($email);
 
     var_dump(ResponseHelper::toArray($response));

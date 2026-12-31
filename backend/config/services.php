@@ -50,6 +50,12 @@ return [
         'api_key' => env('LARAVEL_API_KEY'),
     ],
 
+    'mailtrap-sdk' => [
+        'host' => env('MAILTRAP_HOST', 'send.api.mailtrap.io'),
+        'apiKey' => env('MAILTRAP_API_KEY', env('MAIL_PASSWORD')),
+        'inboxId' => env('MAILTRAP_INBOX_ID'),
+    ],
+
     'google' => [
         // Web Client ID acts as serverClientId / primary audience for mobile ID tokens.
         'client_id' => env('GOOGLE_OAUTH_CLIENT_ID', '718795415484-0m9pq5uslau0gspetu9k8pe595ip0jsk.apps.googleusercontent.com'),

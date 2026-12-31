@@ -36,9 +36,9 @@ Route::get('/test-email', function () {
             ->text('🎉 Email system is working! This is a test email from Cribs Arena using the Mailtrap Client SDK.')
         ;
 
-        $response = MailtrapClient::initSendingEmails(
-            apiKey: '379315de1755dd013cd40eaa93a80876'
-        )->send($email);
+                $response = MailtrapClient::initSendingEmails(
+                    apiKey: config('services.mailtrap-sdk.apiKey')
+                )->send($email);
 
         return response()->json([
             'success' => true,

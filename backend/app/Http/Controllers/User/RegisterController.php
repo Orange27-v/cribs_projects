@@ -6,15 +6,11 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
-use App\Mail\WelcomeMail;
 use App\Mail\EmailVerificationMail;
 use App\Models\DeviceToken;
-use Mailtrap\Helper\ResponseHelper;
-use Mailtrap\MailtrapClient;
-use Mailtrap\Mime\MailtrapEmail;
-use Symfony\Component\Mime\Address;
 
 class RegisterController extends Controller
 {
@@ -90,33 +86,18 @@ class RegisterController extends Controller
                 );
             }
 
-            // Send verification email using Mailtrap SDK
-            try {
-                $userName = $request->first_name . ' ' . $request->last_name;
-
-                // Load the email template manually since we are bypassing Laravel's Mailable system for direct SDK usage
-                $emailHtml = view('emails.email-verification', [
-                    'userName' => $userName,
-                    'verificationCode' => $verificationCode,
-                    'expiryMinutes' => 15
-                ])->render();
-
-                $email = (new MailtrapEmail())
-                    ->from(new Address('hello@cribsarena.com', 'Cribs Arena'))
-                    ->to(new Address($request->email, $userName))
-                    ->subject('Verify Your Email - Cribs Arena')
-                    ->category('Email Verification')
-                    ->html($emailHtml);
-
-                $response = MailtrapClient::initSendingEmails(
-                    apiKey: '379315de1755dd013cd40eaa93a80876'
-                )->send($email);
-
-                \Illuminate\Support\Facades\Log::info('Verification email sent via Mailtrap SDK: ' . json_encode(ResponseHelper::toArray($response)));
-            } catch (\Exception $e) {
-                // Log email error but don't fail registration
-                \Illuminate\Support\Facades\Log::error('Verification email failed: ' . $e->getMessage());
-            }
+            // Dispatch verification email after response so registration returns promptly
+            $recipientEmail = $request->email;
+            $userName = trim($request->first_name . ' ' . $request->last_name);
+            dispatch(function () use ($recipientEmail, $userName, $verificationCode) {
+                try {
+                    Mail::to($recipientEmail)->send(
+                        new EmailVerificationMail($userName, $verificationCode, 15)
+                    );
+                } catch (\Throwable $e) {
+                    Log::error('Verification email failed: ' . $e->getMessage());
+                }
+            })->afterResponse();
 
             return response()->json([
                 'status' => 'success',

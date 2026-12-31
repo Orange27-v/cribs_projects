@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Agent;
 
 use App\Http\Controllers\Controller;
+use App\Services\WelcomeEmailService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -119,6 +120,8 @@ class AgentAuthController extends Controller
         } catch (\Throwable $e) {
             Log::warning('Agent ChatSyncHelper failed on completeOnboarding: ' . $e->getMessage());
         }
+
+        WelcomeEmailService::sendAgentWelcomeIfNeeded($agent);
 
         $agent->load('information');
         $agentData = $agent->toArray();

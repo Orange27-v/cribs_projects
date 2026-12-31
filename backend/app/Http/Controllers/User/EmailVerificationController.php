@@ -4,8 +4,8 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Mail\EmailVerificationMail;
-use App\Mail\WelcomeMail;
 use App\Models\User;
+use App\Services\WelcomeEmailService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -63,6 +63,7 @@ class EmailVerificationController extends Controller
             // Mark email as verified and activate session cleanly
             $user->forceFill([
                 'email_verified' => 1,
+                'email_verified_at' => $user->email_verified_at ?? now(),
                 'email_verification_code' => null,
                 'email_verification_expires_at' => null,
                 'login_status' => 1,
@@ -71,16 +72,7 @@ class EmailVerificationController extends Controller
 
             $token = $user->createToken('cribs-arena-auth-token')->plainTextToken;
 
-            // Dispatch welcome email after response so verification returns promptly
-            $emailAddress = $request->email;
-            $userName = trim("{$user->first_name} {$user->last_name}");
-            dispatch(function () use ($emailAddress, $userName) {
-                try {
-                    Mail::to($emailAddress)->send(new WelcomeMail($userName));
-                } catch (\Exception $e) {
-                    Log::error('Failed to send welcome email: ' . $e->getMessage());
-                }
-            })->afterResponse();
+            WelcomeEmailService::sendUserWelcomeIfNeeded($user);
 
             return response()->json([
                 'status' => 'success',

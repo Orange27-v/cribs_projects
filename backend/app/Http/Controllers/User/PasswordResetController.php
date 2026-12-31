@@ -7,12 +7,9 @@ use App\Mail\PasswordResetMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
-use Mailtrap\Helper\ResponseHelper;
-use Mailtrap\MailtrapClient;
-use Mailtrap\Mime\MailtrapEmail;
-use Symfony\Component\Mime\Address;
 
 class PasswordResetController extends Controller
 {
@@ -60,28 +57,11 @@ class PasswordResetController extends Controller
                     'updated_at' => now(),
                 ]);
 
-            // Send email with reset code using Mailtrap SDK
-            $userName = $user->first_name . ' ' . $user->last_name;
-
-            // Load the email template manually since we are bypassing Laravel's Mailable system for direct SDK usage
-            $emailHtml = view('emails.password-reset', [
-                'userName' => $userName,
-                'resetCode' => $resetCode,
-                'expiryMinutes' => 15
-            ])->render();
-
-            $email = (new MailtrapEmail())
-                ->from(new Address('hello@cribsarena.com', 'Cribs Arena'))
-                ->to(new Address($request->email, $userName))
-                ->subject('Password Reset Code - Cribs Arena')
-                ->category('Password Reset')
-                ->html($emailHtml);
-
-            $response = MailtrapClient::initSendingEmails(
-                apiKey: '379315de1755dd013cd40eaa93a80876'
-            )->send($email);
-
-            \Log::info('Password reset email sent via Mailtrap SDK: ' . json_encode(ResponseHelper::toArray($response)));
+            // Send password reset code email via Laravel Mail
+            $userName = trim($user->first_name . ' ' . $user->last_name);
+            Mail::to($request->email)->send(
+                new PasswordResetMail($resetCode, $userName, 15)
+            );
 
             return response()->json([
                 'status' => 'success',

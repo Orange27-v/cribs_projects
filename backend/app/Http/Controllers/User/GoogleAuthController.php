@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DeviceToken;
 use App\Models\NotificationSetting;
 use App\Models\User;
+use App\Services\WelcomeEmailService;
 use Google\Client as GoogleClient;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -155,6 +156,10 @@ class GoogleAuthController extends Controller
             $needsOnboarding = empty(trim((string) $user->phone)) ||
                 empty(trim((string) $user->area)) ||
                 empty(trim((string) $user->agreed_to_terms_version));
+
+            if ($isNewUser && !$needsOnboarding) {
+                WelcomeEmailService::sendUserWelcomeIfNeeded($user);
+            }
 
             return response()->json([
                 'status' => 'success',

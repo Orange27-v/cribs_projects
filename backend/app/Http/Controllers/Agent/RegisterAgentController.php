@@ -12,10 +12,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
 use App\Mail\EmailVerificationMail;
 use App\Models\DeviceToken;
-use Mailtrap\Helper\ResponseHelper;
-use Mailtrap\MailtrapClient;
-use Mailtrap\Mime\MailtrapEmail;
-use Symfony\Component\Mime\Address;
+use App\Services\WelcomeEmailService;
 
 class RegisterAgentController extends Controller
 {
@@ -76,32 +73,18 @@ class RegisterAgentController extends Controller
             }
 
 
-            // Send verification email using Mailtrap SDK
-            try {
-                $agentName = $validatedData['first_name'] . ' ' . $validatedData['last_name'];
-
-                // Load the email template manually since we are bypassing Laravel's Mailable system for direct SDK usage
-                $emailHtml = view('emails.email-verification', [
-                    'userName' => $agentName,
-                    'verificationCode' => $verificationCode,
-                    'expiryMinutes' => 60
-                ])->render();
-
-                $email = (new MailtrapEmail())
-                    ->from(new Address('hello@cribsarena.com', 'Cribs Arena'))
-                    ->to(new Address($validatedData['email'], $agentName))
-                    ->subject('Verify Your Email - Cribs Arena')
-                    ->category('Agent Email Verification')
-                    ->html($emailHtml);
-
-                $response = MailtrapClient::initSendingEmails(
-                    apiKey: '379315de1755dd013cd40eaa93a80876'
-                )->send($email);
-
-                Log::info('Agent verification email sent via Mailtrap SDK: ' . json_encode(ResponseHelper::toArray($response)));
-            } catch (\Exception $e) {
-                Log::error('Agent verification email failed: ' . $e->getMessage());
-            }
+            // Dispatch verification email after response so agent registration returns promptly
+            $recipientEmail = $validatedData['email'];
+            $agentName = trim($validatedData['first_name'] . ' ' . $validatedData['last_name']);
+            dispatch(function () use ($recipientEmail, $agentName, $verificationCode) {
+                try {
+                    Mail::to($recipientEmail)->send(
+                        new EmailVerificationMail($agentName, $verificationCode, 60)
+                    );
+                } catch (\Throwable $e) {
+                    Log::error('Agent verification email failed: ' . $e->getMessage());
+                }
+            })->afterResponse();
 
             // NEW: Assign Starter Plan automatically
             try {
@@ -220,29 +203,7 @@ class RegisterAgentController extends Controller
             $agent->last_login = now();
             $agent->save();
 
-            // Send Welcome Email using Mailtrap SDK
-            try {
-                $agentName = $agent->first_name . ' ' . $agent->last_name;
-
-                // For welcome email, we can use a simpler HTML or a view
-                // Assuming there's an agent-welcome view based on the previous code
-                $emailHtml = view('emails.agent-welcome', ['userName' => $agentName])->render();
-
-                $email = (new MailtrapEmail())
-                    ->from(new Address('hello@cribsarena.com', 'Cribs Arena'))
-                    ->to(new Address($agent->email, $agentName))
-                    ->subject('Welcome to Cribs Arena')
-                    ->category('Agent Welcome')
-                    ->html($emailHtml);
-
-                $response = MailtrapClient::initSendingEmails(
-                    apiKey: '379315de1755dd013cd40eaa93a80876'
-                )->send($email);
-
-                Log::info('Agent welcome email sent via Mailtrap SDK: ' . json_encode(ResponseHelper::toArray($response)));
-            } catch (\Exception $e) {
-                Log::error('Agent welcome email failed: ' . $e->getMessage());
-            }
+            WelcomeEmailService::sendAgentWelcomeIfNeeded($agent);
 
             // Create token for the verified user
             $token = $agent->createToken('auth_token', ['agent'])->plainTextToken;
@@ -282,29 +243,13 @@ class RegisterAgentController extends Controller
             $agent->email_verification_expires_at = $verificationExpiresAt;
             $agent->save();
 
-            // Send verification email using Mailtrap SDK
+            // Send verification email via Laravel Mail
             try {
-                $agentName = $agent->first_name . ' ' . $agent->last_name;
-
-                $emailHtml = view('emails.email-verification', [
-                    'userName' => $agentName,
-                    'verificationCode' => $verificationCode,
-                    'expiryMinutes' => 60
-                ])->render();
-
-                $email = (new MailtrapEmail())
-                    ->from(new Address('hello@cribsarena.com', 'Cribs Arena'))
-                    ->to(new Address($agent->email, $agentName))
-                    ->subject('Verify Your Email - Cribs Arena')
-                    ->category('Agent Email Verification Resend')
-                    ->html($emailHtml);
-
-                $response = MailtrapClient::initSendingEmails(
-                    apiKey: '379315de1755dd013cd40eaa93a80876'
-                )->send($email);
-
-                Log::info('Agent verification email (resend) sent via Mailtrap SDK: ' . json_encode(ResponseHelper::toArray($response)));
-            } catch (\Exception $e) {
+                $agentName = trim($agent->first_name . ' ' . $agent->last_name);
+                Mail::to($agent->email)->send(
+                    new EmailVerificationMail($agentName, $verificationCode, 60)
+                );
+            } catch (\Throwable $e) {
                 Log::error('Agent verification email resend failed: ' . $e->getMessage());
                 return response()->json(['message' => 'Failed to send verification email.'], 500);
             }

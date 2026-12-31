@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use App\Helpers\ChatSyncHelper;
+use App\Services\WelcomeEmailService;
 
 class UserController extends Controller
 {
@@ -252,6 +253,8 @@ class UserController extends Controller
         } catch (\Throwable $e) {
             Log::warning('ChatSyncHelper sync failed on completeOnboarding: ' . $e->getMessage());
         }
+
+        WelcomeEmailService::sendUserWelcomeIfNeeded($user);
 
         return response()->json([
             'status' => 'success',
