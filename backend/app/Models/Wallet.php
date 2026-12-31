@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 class Wallet extends Model
 {
@@ -35,6 +37,71 @@ class Wallet extends Model
     }
 
     /**
+     * Convert decimal Naira amount safely into integer kobo without float truncation drift.
+     */
+    public static function toKobo(float|int|string $amount): int
+    {
+        if (!is_numeric($amount)) {
+            return 0;
+        }
+        $normalized = (float) $amount;
+        if (!is_finite($normalized)) {
+            return 0;
+        }
+        return (int) round($normalized * 100);
+    }
+
+    /**
+     * Fetch current non-negative platform fee from settings consistently across all wallet flows.
+     */
+    public static function currentPlatformFee(float $default = 0.0): float
+    {
+        $rawFee = DB::table('platform_settings')
+            ->where('key_name', 'platform_fee')
+            ->value('value');
+
+        if ($rawFee === null || !is_numeric($rawFee)) {
+            return max(0.0, round($default, 2));
+        }
+
+        return max(0.0, round((float) $rawFee, 2));
+    }
+
+    /**
+     * Acquire a row-level FOR UPDATE lock on the owner's wallet inside an active DB transaction.
+     */
+    public static function lockForOwner(int $userId, string $userType = 'agent'): self
+    {
+        $wallet = self::where('user_id', $userId)
+            ->where('user_type', $userType)
+            ->lockForUpdate()
+            ->first();
+
+        if ($wallet) {
+            return $wallet;
+        }
+
+        try {
+            self::create([
+                'user_id' => $userId,
+                'user_type' => $userType,
+                'available_balance' => 0.00,
+                'pending_balance' => 0.00,
+                'total_earned' => 0.00,
+                'total_withdrawn' => 0.00,
+                'currency' => 'NGN',
+            ]);
+        } catch (QueryException) {
+            // Another concurrent transaction inserted the wallet row first.
+        }
+
+        return self::where('user_id', $userId)
+            ->where('user_type', $userType)
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
+
+    /**
      * Get or create wallet for a user/agent
      */
     public static function getOrCreate(int $userId, string $userType = 'agent'): self
@@ -59,8 +126,13 @@ class Wallet extends Model
      */
     public function credit(float $amount): bool
     {
-        $this->available_balance += $amount;
-        $this->total_earned += $amount;
+        if ($amount <= 0 || !is_finite($amount)) {
+            return false;
+        }
+
+        $rounded = round($amount, 2);
+        $this->available_balance = round(((float) $this->available_balance) + $rounded, 2);
+        $this->total_earned = round(((float) $this->total_earned) + $rounded, 2);
         return $this->save();
     }
 
@@ -69,11 +141,11 @@ class Wallet extends Model
      */
     public function debit(float $amount): bool
     {
-        if ($this->available_balance < $amount) {
+        if ($amount <= 0 || !is_finite($amount) || !$this->canWithdraw($amount)) {
             return false;
         }
 
-        $this->available_balance -= $amount;
+        $this->available_balance = round(((float) $this->available_balance) - round($amount, 2), 2);
         return $this->save();
     }
 
@@ -82,12 +154,13 @@ class Wallet extends Model
      */
     public function holdInEscrow(float $amount): bool
     {
-        if ($this->available_balance < $amount) {
+        if ($amount <= 0 || !is_finite($amount) || !$this->canWithdraw($amount)) {
             return false;
         }
 
-        $this->available_balance -= $amount;
-        $this->pending_balance += $amount;
+        $rounded = round($amount, 2);
+        $this->available_balance = round(((float) $this->available_balance) - $rounded, 2);
+        $this->pending_balance = round(((float) $this->pending_balance) + $rounded, 2);
         return $this->save();
     }
 
@@ -96,12 +169,17 @@ class Wallet extends Model
      */
     public function releaseFromEscrow(float $amount): bool
     {
-        if ($this->pending_balance < $amount) {
+        if ($amount <= 0 || !is_finite($amount)) {
             return false;
         }
 
-        $this->pending_balance -= $amount;
-        $this->available_balance += $amount;
+        if (self::toKobo((float) $this->pending_balance) < self::toKobo($amount)) {
+            return false;
+        }
+
+        $rounded = round($amount, 2);
+        $this->pending_balance = round(((float) $this->pending_balance) - $rounded, 2);
+        $this->available_balance = round(((float) $this->available_balance) + $rounded, 2);
         return $this->save();
     }
 
@@ -110,7 +188,11 @@ class Wallet extends Model
      */
     public function recordWithdrawal(float $amount): bool
     {
-        $this->total_withdrawn += $amount;
+        if ($amount <= 0 || !is_finite($amount)) {
+            return false;
+        }
+
+        $this->total_withdrawn = round(((float) $this->total_withdrawn) + round($amount, 2), 2);
         return $this->save();
     }
 
@@ -119,18 +201,27 @@ class Wallet extends Model
      */
     public function refundWithdrawal(float $amount): bool
     {
-        $this->available_balance += $amount;
-        $this->total_withdrawn -= $amount;
+        if ($amount <= 0 || !is_finite($amount)) {
+            return false;
+        }
+
+        $rounded = round($amount, 2);
+        $this->available_balance = round(((float) $this->available_balance) + $rounded, 2);
+        $this->total_withdrawn = max(0.0, round(((float) $this->total_withdrawn) - $rounded, 2));
         return $this->save();
     }
 
 
     /**
-     * Check if user can withdraw specified amount
+     * Check if user can withdraw specified amount (comparing integer kobo avoids float edge drift).
      */
     public function canWithdraw(float $amount): bool
     {
-        return $this->available_balance >= $amount;
+        if ($amount <= 0 || !is_finite($amount)) {
+            return false;
+        }
+
+        return self::toKobo((float) $this->available_balance) >= self::toKobo($amount);
     }
 
     /**
@@ -138,6 +229,6 @@ class Wallet extends Model
      */
     public function getTotalBalanceAttribute(): float
     {
-        return $this->available_balance + $this->pending_balance;
+        return round(((float) $this->available_balance) + ((float) $this->pending_balance), 2);
     }
 }

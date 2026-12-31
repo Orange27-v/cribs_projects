@@ -36,6 +36,7 @@ class WithdrawScreen extends StatefulWidget {
 
 class _WithdrawScreenState extends State<WithdrawScreen>
     with SingleTickerProviderStateMixin {
+  static const double _maxWithdrawal = 10000000.0;
   late final WalletService _walletService;
   late final WithdrawalService _withdrawalService;
   final TextEditingController _amountController = TextEditingController();
@@ -345,11 +346,13 @@ class _WithdrawScreenState extends State<WithdrawScreen>
       _isVerified &&
       !_isWithdrawing &&
       _selectedAccount != null &&
+      _amount <= _maxWithdrawal &&
       _amount <= _availableBalance &&
       (_amount - _platformFee) >= 1000.0;
 
   Future<void> _initiateWithdrawal() async {
     FocusScope.of(context).unfocus();
+    if (_isWithdrawing) return;
 
     if (!_isVerified) {
       _showSnackBar('Please verify your NIN and BVN to complete withdrawal',
@@ -360,6 +363,12 @@ class _WithdrawScreenState extends State<WithdrawScreen>
     if (_amount == 0 || (_amount - _platformFee) < 1000) {
       _showSnackBar(
           'Minimum withdrawal amount after fee must be at least ₦1,000',
+          isError: true);
+      return;
+    }
+
+    if (_amount > _maxWithdrawal) {
+      _showSnackBar('Maximum withdrawal is ₦10,000,000 per transaction',
           isError: true);
       return;
     }
@@ -375,9 +384,10 @@ class _WithdrawScreenState extends State<WithdrawScreen>
     }
 
     final account = _selectedAccount!;
+    var dialogSettled = false;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => Dialog(
+      builder: (dialogContext) => Dialog(
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
@@ -501,7 +511,11 @@ class _WithdrawScreenState extends State<WithdrawScreen>
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context, false),
+                      onPressed: () {
+                        if (dialogSettled) return;
+                        dialogSettled = true;
+                        Navigator.pop(dialogContext, false);
+                      },
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         side: const BorderSide(color: AppColors.border),
@@ -521,7 +535,11 @@ class _WithdrawScreenState extends State<WithdrawScreen>
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: () => Navigator.pop(context, true),
+                      onPressed: () {
+                        if (dialogSettled) return;
+                        dialogSettled = true;
+                        Navigator.pop(dialogContext, true);
+                      },
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         backgroundColor: AppColors.primary,
@@ -555,7 +573,7 @@ class _WithdrawScreenState extends State<WithdrawScreen>
     });
 
     final requestedAmount = _amount;
-    final netPayout = requestedAmount - _platformFee;
+    final fallbackNetPayout = requestedAmount - _platformFee;
     final result = await _withdrawalService.withdraw(
       amount: requestedAmount,
       recipientId: account.id,
@@ -567,7 +585,10 @@ class _WithdrawScreenState extends State<WithdrawScreen>
     });
 
     if (result['success'] == true) {
-      final reference = result['withdrawal']?['reference']?.toString();
+      final withdrawal = result['withdrawal'] as Map<String, dynamic>?;
+      final reference = withdrawal?['reference']?.toString();
+      final netPayout = double.tryParse(withdrawal?['net_amount']?.toString() ?? '') ??
+          fallbackNetPayout;
       _amountController.clear();
       await _showWithdrawalSuccessDialog(
         netPayout: netPayout,
@@ -582,6 +603,8 @@ class _WithdrawScreenState extends State<WithdrawScreen>
         result['message']?.toString() ?? 'Withdrawal failed',
         isError: true,
       );
+      // Sync live server balance & fees after rejection/timeout to prevent stale retries.
+      _loadData(preferredAccountId: account.id);
     }
   }
 

@@ -6,6 +6,7 @@ use App\Models\Inspection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Controller;
 use App\Jobs\SendInspectionNotification;
@@ -202,94 +203,90 @@ class InspectionController extends Controller
                     break;
 
                 case 'completed':
-                    // Update total_sales count in agent_information table
-                    \DB::table('agent_information')
-                        ->where('agent_id', $inspection->agent_id)
-                        ->increment('total_sales');
+                    $escrowReleasedAmount = null;
+                    $postReleaseBalance = 0.0;
 
-                    // === ESCROW RELEASE: Move funds from pending to available ===
-                    $transaction = \DB::table('transactions')->where('id', $inspection->transaction_id)->first();
-
-                    if ($transaction && $transaction->escrow_status == 1) {
-                        $amount = $inspection->amount;
-
-                        // Get agent wallet
-                        $wallet = \DB::table('wallets')
-                            ->where('user_id', $inspection->agent_id)
-                            ->where('user_type', 'agent')
+                    DB::transaction(function () use ($inspection, $userName, &$escrowReleasedAmount, &$postReleaseBalance) {
+                        $transaction = DB::table('transactions')
+                            ->where('id', $inspection->transaction_id)
+                            ->lockForUpdate()
                             ->first();
 
-                        if ($wallet) {
-                            // Create escrow_release wallet transaction
-                            $releaseReference = 'ESC_REL_' . uniqid() . '_' . time();
-                            \DB::table('wallet_transactions')->insert([
-                                'wallet_id' => $wallet->id,
-                                'user_id' => $inspection->agent_id,
-                                'user_type' => 'agent',
-                                'transaction_type' => 'escrow_release',
-                                'amount' => $amount,
-                                'fee' => 0,
-                                'net_amount' => $amount,
-                                'balance_before' => $wallet->available_balance,
-                                'balance_after' => $wallet->available_balance + $amount,
-                                'currency' => 'NGN',
-                                'reference' => $releaseReference,
+                        if (!$transaction || (int) $transaction->escrow_status !== 1) {
+                            return;
+                        }
+
+                        DB::table('agent_information')
+                            ->where('agent_id', $inspection->agent_id)
+                            ->increment('total_sales');
+
+                        $amount = round((float) $inspection->amount, 2);
+                        $wallet = \App\Models\Wallet::lockForOwner((int) $inspection->agent_id, 'agent');
+                        $balanceBefore = (float) $wallet->available_balance;
+
+                        if (!$wallet->releaseFromEscrow($amount)) {
+                            // Fallback if pending_balance drifted slightly below inspection amount
+                            $wallet->credit($amount);
+                        } else {
+                            $wallet->total_earned = round(((float) $wallet->total_earned) + $amount, 2);
+                            $wallet->save();
+                        }
+
+                        $postReleaseBalance = (float) $wallet->available_balance;
+
+                        \App\Models\WalletTransaction::createEscrowRelease(
+                            $wallet,
+                            $amount,
+                            'Inspection completed - escrow released',
+                            $inspection->id,
+                        );
+                        // Ensure ledger snapshot uses accurate pre/post release balance
+                        \App\Models\WalletTransaction::where('related_inspection_id', $inspection->id)
+                            ->where('transaction_type', \App\Models\WalletTransaction::TYPE_ESCROW_RELEASE)
+                            ->latest('id')
+                            ->limit(1)
+                            ->update([
+                                'balance_before' => $balanceBefore,
+                                'balance_after' => $postReleaseBalance,
                                 'related_transaction_id' => $transaction->id,
-                                'related_inspection_id' => $inspection->id,
-                                'status' => 'success',
-                                'description' => 'Inspection completed - escrow released',
                                 'metadata' => json_encode([
                                     'user_name' => $userName,
                                     'completed_date' => now()->toDateString(),
                                 ]),
-                                'created_at' => now(),
+                            ]);
+
+                        DB::table('wallet_transactions')
+                            ->where('related_inspection_id', $inspection->id)
+                            ->where('transaction_type', 'escrow_hold')
+                            ->update([
+                                'status' => 'success',
                                 'updated_at' => now(),
                             ]);
 
-                            // Update wallet: move from pending to available, add to total_earned
-                            \DB::table('wallets')
-                                ->where('id', $wallet->id)
-                                ->update([
-                                    'pending_balance' => \DB::raw("pending_balance - $amount"),
-                                    'available_balance' => \DB::raw("available_balance + $amount"),
-                                    'total_earned' => \DB::raw("total_earned + $amount"),
-                                    'updated_at' => now(),
-                                ]);
+                        DB::table('transactions')
+                            ->where('id', $transaction->id)
+                            ->update([
+                                'escrow_status' => 2,
+                                'updated_at' => now(),
+                            ]);
 
-                            // Update escrow_hold transaction status to success
-                            \DB::table('wallet_transactions')
-                                ->where('related_inspection_id', $inspection->id)
-                                ->where('transaction_type', 'escrow_hold')
-                                ->update([
-                                    'status' => 'success',
-                                    'updated_at' => now(),
-                                ]);
+                        $escrowReleasedAmount = $amount;
+                    });
 
-                            // Update transaction escrow_status to released
-                            \DB::table('transactions')
-                                ->where('id', $transaction->id)
-                                ->update([
-                                    'escrow_status' => 2, // Released
-                                    'updated_at' => now(),
-                                ]);
-
-                            // Dispatch payment notification asynchronously
-                            if ($agent) {
-                                SendInspectionNotification::dispatchAfterResponse(
-                                    'agent',
-                                    null,
-                                    $agent->agent_id,
-                                    'payment_received',
-                                    'Payment Received',
-                                    "₦" . number_format((float) $amount, 2) . " has been added to your wallet for the completed inspection.",
-                                    [
-                                        'inspection_id' => $inspection->id,
-                                        'amount' => $amount,
-                                        'wallet_balance' => $wallet->available_balance + $amount,
-                                    ]
-                                );
-                            }
-                        }
+                    if ($escrowReleasedAmount !== null && $agent) {
+                        SendInspectionNotification::dispatchAfterResponse(
+                            'agent',
+                            null,
+                            $agent->agent_id,
+                            'payment_received',
+                            'Payment Received',
+                            "₦" . number_format((float) $escrowReleasedAmount, 2) . " has been added to your wallet for the completed inspection.",
+                            [
+                                'inspection_id' => $inspection->id,
+                                'amount' => $escrowReleasedAmount,
+                                'wallet_balance' => $postReleaseBalance,
+                            ]
+                        );
                     }
 
                     // Dispatch notifications asynchronously to prevent timeout

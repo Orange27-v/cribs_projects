@@ -125,11 +125,7 @@ class _DepositPaymentWebViewScreenState
 
     final txRef = (query['trxref'] ?? query['reference'] ?? '').toLowerCase();
     final expectedRef = widget.reference.toLowerCase();
-    if (txRef.isNotEmpty && (expectedRef.isEmpty || txRef == expectedRef)) {
-      return true;
-    }
-
-    return query['status']?.toLowerCase() == 'success';
+    return txRef.isNotEmpty && expectedRef.isNotEmpty && txRef == expectedRef;
   }
 
   Future<void> _verifyPaymentAndNavigate() async {
@@ -164,7 +160,7 @@ class _DepositPaymentWebViewScreenState
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (_) => PaymentFailureScreen(
-            onRetry: () => Navigator.of(context).pop(false),
+            onRetry: () {},
           ),
         ),
       );

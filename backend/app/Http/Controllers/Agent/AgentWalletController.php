@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Agent;
 use App\Http\Controllers\Controller;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
+use App\Services\WalletDepositService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -12,12 +13,13 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Mail;
-use App\Helpers\NotificationHelper;
-use App\Mail\PaymentConfirmationMail;
+use Illuminate\Support\Facades\Validator;
 
 class AgentWalletController extends Controller
 {
+    private const MIN_NET_DEPOSIT = 1000;
+    private const MAX_DEPOSIT = 10000000;
+    private const PAYSTACK_TIMEOUT_SECONDS = 15;
     /**
      * Get agent's wallet balance
      */
@@ -100,8 +102,8 @@ class AgentWalletController extends Controller
             // Get wallet
             $wallet = Wallet::getOrCreate($agent->agent_id, 'agent');
 
-            // Get transactions with pagination
-            $perPage = $request->get('per_page', 20);
+            // Clamp pagination limit to protect DB memory
+            $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
             $type = $request->get('type'); // Filter by transaction type
 
             $query = WalletTransaction::where('wallet_id', $wallet->id)
@@ -302,57 +304,79 @@ class AgentWalletController extends Controller
      */
     public function initializeDeposit(Request $request): JsonResponse
     {
-        $request->validate([
-            'amount' => 'required|numeric',
+        $agent = Auth::guard('agent')->user();
+        if (!$agent) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized'
+            ], 401);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'amount' => [
+                'required',
+                'numeric',
+                'regex:/^\d+(\.\d{1,2})?$/',
+                'min:' . self::MIN_NET_DEPOSIT,
+                'max:' . self::MAX_DEPOSIT,
+            ],
         ]);
 
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
         try {
-            $agent = Auth::guard('agent')->user();
-            $amount = $request->amount;
+            $amount = round((float) $request->amount, 2);
+            $platformFee = Wallet::currentPlatformFee(0.0);
 
-            // Fetch current platform fee to validate net amount
-            $platformFee = DB::table('platform_settings')
-                ->where('key_name', 'platform_fee')
-                ->value('value') ?? 0.00;
+            $amountKobo = Wallet::toKobo($amount);
+            $feeKobo = Wallet::toKobo($platformFee);
+            $minNetKobo = Wallet::toKobo(self::MIN_NET_DEPOSIT);
 
-            if (($amount - $platformFee) < 1000) {
+            if (($amountKobo - $feeKobo) < $minNetKobo) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Minimum net credit must be ₦1,000. Required deposit: ₦' . (1000 + $platformFee)
+                    'message' => 'Minimum net credit must be ₦1,000. Required deposit: ₦' . number_format(self::MIN_NET_DEPOSIT + $platformFee, 2)
                 ], 400);
             }
 
-            $amountInKobo = $amount * 100;
             $reference = WalletTransaction::generateReference('DEP');
 
-            $response = Http::withHeaders([
-                'Authorization' => 'Bearer ' . config('services.paystack.secret_key'),
-                'Content-Type' => 'application/json',
-            ])->post('https://api.paystack.co/transaction/initialize', [
-                        'email' => $agent->email,
-                        'amount' => $amountInKobo,
-                        'reference' => $reference,
-                        'callback_url' => 'https://standard.paystack.co/close',
-                        'metadata' => [
-                            'agent_id' => $agent->agent_id,
-                            'type' => 'wallet_deposit',
-                            'wallet_amount' => $amount,
-                        ],
-                    ]);
+            $response = Http::timeout(self::PAYSTACK_TIMEOUT_SECONDS)
+                ->withHeaders([
+                    'Authorization' => 'Bearer ' . config('services.paystack.secret_key'),
+                    'Content-Type' => 'application/json',
+                ])->post('https://api.paystack.co/transaction/initialize', [
+                    'email' => $agent->email,
+                    'amount' => $amountKobo,
+                    'currency' => 'NGN',
+                    'reference' => $reference,
+                    'callback_url' => 'https://standard.paystack.co/close',
+                    'metadata' => [
+                        'agent_id' => (int) $agent->agent_id,
+                        'type' => 'wallet_deposit',
+                        'wallet_amount' => $amount,
+                    ],
+                ]);
 
-            if ($response->successful()) {
+            if ($response->successful() && !empty($response->json('data.authorization_url'))) {
                 return response()->json([
                     'success' => true,
                     'message' => 'Deposit initialized successfully',
-                    'data' => $response->json()['data']
+                    'data' => $response->json('data')
                 ], 200);
-            } else {
-                Log::error('Paystack Deposit Init Error: ' . $response->body());
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Failed to initialize deposit'
-                ], 400);
             }
+
+            Log::error('Paystack Deposit Init Error: ' . $response->body());
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to initialize deposit'
+            ], 400);
 
         } catch (\Exception $e) {
             Log::error('Deposit Init Exception: ' . $e->getMessage());
@@ -366,121 +390,92 @@ class AgentWalletController extends Controller
     /**
      * Verify deposit transaction
      */
-    public function verifyDeposit(Request $request): JsonResponse
+    public function verifyDeposit(Request $request, WalletDepositService $depositService): JsonResponse
     {
-        $request->validate([
-            'reference' => 'required|string',
+        $agent = Auth::guard('agent')->user();
+        if (!$agent) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized'
+            ], 401);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'reference' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9_\-\.]+$/'],
         ]);
 
-        $reference = $request->reference;
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid payment reference',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $reference = trim((string) $request->reference);
 
         $lockKey = 'verify_deposit_' . $reference;
-        $lock = Cache::lock($lockKey, 15);
+        $lock = Cache::lock($lockKey, 20);
 
         if (!$lock->get()) {
-            return response()->json(['success' => false, 'message' => 'Deposit is currently being verified. Please wait a moment.'], 429);
+            return response()->json([
+                'success' => false,
+                'message' => 'Deposit is currently being verified. Please wait a moment.'
+            ], 429);
         }
 
         try {
-            // 1. Verify with Paystack
-            $response = Http::withHeaders([
-                'Authorization' => 'Bearer ' . config('services.paystack.secret_key'),
-            ])->get("https://api.paystack.co/transaction/verify/$reference");
+            // Fast path: if webhook already settled this deposit for this agent, avoid redundant Paystack roundtrip.
+            $alreadyProcessed = WalletTransaction::where('paystack_reference', $reference)
+                ->where('transaction_type', WalletTransaction::TYPE_DEPOSIT)
+                ->first();
+
+            if ($alreadyProcessed) {
+                if ((int) $alreadyProcessed->user_id !== (int) $agent->agent_id) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'This payment reference does not belong to your account',
+                    ], 403);
+                }
+
+                $wallet = Wallet::getOrCreate((int) $agent->agent_id, 'agent');
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Transaction already processed',
+                    'data' => [
+                        'new_balance' => (float) $wallet->available_balance,
+                        'gross_amount' => round((float) $alreadyProcessed->amount + (float) $alreadyProcessed->fee, 2),
+                        'platform_fee' => (float) $alreadyProcessed->fee,
+                        'net_amount' => (float) $alreadyProcessed->net_amount,
+                    ],
+                ], 200);
+            }
+
+            // 1. Verify with Paystack using authoritative reference endpoint
+            $response = Http::timeout(self::PAYSTACK_TIMEOUT_SECONDS)
+                ->withHeaders([
+                    'Authorization' => 'Bearer ' . config('services.paystack.secret_key'),
+                ])->get('https://api.paystack.co/transaction/verify/' . rawurlencode($reference));
 
             if (!$response->successful() || $response->json('data.status') !== 'success') {
-                return response()->json(['success' => false, 'message' => 'Payment verification failed'], 400);
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Payment verification failed'
+                ], 400);
             }
 
             $data = $response->json('data');
-            $metadata = $data['metadata'];
-            $agent = Auth::guard('agent')->user();
-
-            // Validate metadata
-            if (!isset($metadata['type']) || $metadata['type'] !== 'wallet_deposit') {
-                return response()->json(['success' => false, 'message' => 'Invalid transaction type'], 400);
-            }
-
-            // 2. Check if already processed
-            $existing = WalletTransaction::where('paystack_reference', $reference)->first();
-            if ($existing) {
-                return response()->json(['success' => true, 'message' => 'Transaction already processed']);
-            }
-
-            $grossAmount = $metadata['wallet_amount']; // Gross amount from Paystack
-            $platformFee = DB::table('platform_settings')
-                ->where('key_name', 'platform_fee')
-                ->value('value') ?? 0.00;
-            $netAmount = $grossAmount - $platformFee;
-
-            // 3. Credit Wallet
-            $wallet = Wallet::getOrCreate($agent->agent_id, 'agent');
-            $wallet->credit($netAmount);
-
-            // 4. Record Transaction
-            WalletTransaction::createDeposit(
-                $wallet,
-                $grossAmount,
-                $platformFee,
-                'Wallet Deposit via Paystack',
-                $reference
+            $result = $depositService->settlePaystackDeposit(
+                is_array($data) ? $data : [],
+                (int) $agent->agent_id,
+                'agent_app'
             );
 
-            // 5. Log Platform Fee
-            DB::table('platform_fee_logs')->insert([
-                'transaction_reference' => $reference,
-                'source_app' => 'agent_app',
-                'user_id' => $agent->agent_id,
-                'amount' => $platformFee,
-                'description' => 'Platform fee for Wallet Deposit',
-                'created_at' => now(),
-            ]);
-
-            // 6. Send Notification & Email to Agent
-            try {
-                $title = "Wallet Deposit Successful";
-                $body = "Your wallet has been credited with ₦" . number_format($netAmount, 2) . " (Gross: ₦" . number_format($grossAmount, 2) . ", Fee: ₦" . number_format($platformFee, 2) . ")";
-
-                NotificationHelper::sendAgentNotification(
-                    $agent->agent_id,
-                    'wallet_deposit',
-                    $title,
-                    $body,
-                    [
-                        'gross_amount' => $grossAmount,
-                        'platform_fee' => $platformFee,
-                        'net_amount' => $netAmount,
-                        'reference' => $reference
-                    ]
-                );
-
-                // Send Email
-                $paymentData = [
-                    'userName' => $agent->name ?? 'Agent',
-                    'amount' => $netAmount,
-                    'transactionId' => $reference,
-                    'reference' => $reference,
-                    'paymentMethod' => 'Card (Paystack)',
-                    'paymentDate' => now()->format('Y-m-d H:i:s'),
-                    'description' => "Wallet Deposit (Platform Fee: ₦" . number_format($platformFee, 2) . " deducted)"
-                ];
-
-                Mail::to($agent->email)->send(new PaymentConfirmationMail($paymentData));
-
-            } catch (\Exception $e) {
-                Log::error('Deposit Notification Error: ' . $e->getMessage());
-                // Don't fail the request if notification fails
-            }
-
             return response()->json([
-                'success' => true,
-                'message' => 'Wallet funded successfully',
-                'data' => [
-                    'new_balance' => $wallet->available_balance,
-                    'gross_amount' => $grossAmount,
-                    'platform_fee' => $platformFee,
-                    'net_amount' => $netAmount
-                ]
-            ]);
+                'success' => $result['status'] !== 'rejected',
+                'message' => $result['message'],
+                'data' => $result['data'] ?? null,
+            ], $result['http_code']);
 
         } catch (\Exception $e) {
             Log::error('Deposit Verify Exception: ' . $e->getMessage());

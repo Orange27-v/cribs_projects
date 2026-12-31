@@ -21,12 +21,14 @@ class WithdrawalAmountInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const double maxWithdrawal = 10000000.0;
     final minGross = 1000.0 + platformFee;
     final hasAmount = currentAmount > 0;
-    final exceedsBalance = hasAmount && currentAmount > availableBalance;
+    final exceedsMax = hasAmount && currentAmount > maxWithdrawal;
+    final exceedsBalance = hasAmount && !exceedsMax && currentAmount > availableBalance;
     final belowMinimum =
-        hasAmount && !exceedsBalance && (currentAmount - platformFee) < 1000;
-    final hasError = exceedsBalance || belowMinimum;
+        hasAmount && !exceedsMax && !exceedsBalance && (currentAmount - platformFee) < 1000;
+    final hasError = exceedsMax || exceedsBalance || belowMinimum;
 
     final fmt = NumberFormat('#,##0');
     final moneyFmt = NumberFormat.currency(
@@ -35,11 +37,13 @@ class WithdrawalAmountInput extends StatelessWidget {
       decimalDigits: 2,
     );
 
-    final helperText = exceedsBalance
-        ? 'You only have ${moneyFmt.format(availableBalance)} available'
-        : (belowMinimum
-            ? 'Minimum net payout is ₦1,000 (Requires at least ₦${fmt.format(minGross.ceil())})'
-            : '₦${fmt.format(minGross.ceil())} minimum · ${platformFee > 0 ? '₦${fmt.format(platformFee)} fee' : 'No fees'}');
+    final helperText = exceedsMax
+        ? 'Maximum withdrawal is ₦${fmt.format(maxWithdrawal.toInt())} per transaction'
+        : (exceedsBalance
+            ? 'You only have ${moneyFmt.format(availableBalance)} available'
+            : (belowMinimum
+                ? 'Minimum net payout is ₦1,000 (Requires at least ₦${fmt.format(minGross.ceil())})'
+                : '₦${fmt.format(minGross.ceil())} minimum · ${platformFee > 0 ? '₦${fmt.format(platformFee)} fee' : 'No fees'}'));
 
     final eligiblePresets =
         _presets.where((v) => v >= minGross && v <= availableBalance).toList();

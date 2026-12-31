@@ -100,24 +100,30 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/subscription/initialize', [\App\Http\Controllers\Agent\AgentSubscriptionController::class, 'initializeSubscription']);
     Route::post('/subscription/verify', [\App\Http\Controllers\Agent\AgentSubscriptionController::class, 'verifySubscription']);
     Route::post('/subscription/verify-google', [\App\Http\Controllers\Agent\GoogleBillingController::class, 'verifySubscription']);
-    Route::post('/subscription/wallet-pay', [\App\Http\Controllers\Agent\AgentSubscriptionController::class, 'subscribeWithWallet']);
+    Route::post('/subscription/wallet-pay', [\App\Http\Controllers\Agent\AgentSubscriptionController::class, 'subscribeWithWallet'])
+        ->middleware('throttle:15,1');
 
     // Wallet
     Route::get('/wallet', [AgentWalletController::class, 'getWallet']);
     Route::get('/wallet/transactions', [AgentWalletController::class, 'getTransactions']);
     Route::get('/wallet/transactions/{id}', [AgentWalletController::class, 'getTransactionDetails']);
     Route::get('/wallet/summary', [AgentWalletController::class, 'getSummary']);
-    Route::post('/wallet/deposit/initialize', [AgentWalletController::class, 'initializeDeposit']);
-    Route::post('/wallet/deposit/verify', [AgentWalletController::class, 'verifyDeposit']);
+    Route::post('/wallet/deposit/initialize', [AgentWalletController::class, 'initializeDeposit'])
+        ->middleware('throttle:15,1');
+    Route::post('/wallet/deposit/verify', [AgentWalletController::class, 'verifyDeposit'])
+        ->middleware('throttle:20,1');
 
     // Bank Accounts (Transfer Recipients)
     Route::get('/bank-accounts', [AgentWithdrawalController::class, 'getBankAccounts']);
-    Route::post('/bank-accounts/verify', [AgentWithdrawalController::class, 'verifyBankAccount']);
-    Route::post('/bank-accounts', [AgentWithdrawalController::class, 'saveBankAccount']);
+    Route::post('/bank-accounts/verify', [AgentWithdrawalController::class, 'verifyBankAccount'])
+        ->middleware('throttle:15,1');
+    Route::post('/bank-accounts', [AgentWithdrawalController::class, 'saveBankAccount'])
+        ->middleware('throttle:10,1');
     Route::delete('/bank-accounts/{id}', [AgentWithdrawalController::class, 'deleteBankAccount']);
 
     // Withdrawals
-    Route::post('/withdraw', [AgentWithdrawalController::class, 'withdraw']);
+    Route::post('/withdraw', [AgentWithdrawalController::class, 'withdraw'])
+        ->middleware('throttle:10,1');
     Route::get('/withdrawals', [AgentWithdrawalController::class, 'getWithdrawals']);
 
     // Dashboard Stats

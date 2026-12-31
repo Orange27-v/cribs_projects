@@ -25,6 +25,9 @@ class NeloDecimalFormatter extends TextInputFormatter {
 
     final parts = cleaned.split('.');
     final intDigits = parts[0];
+    if (intDigits.length > 10) {
+      return oldValue;
+    }
     final formattedInt = intDigits.isEmpty
         ? '0'
         : _intFormat.format(int.parse(intDigits));
@@ -98,46 +101,48 @@ class NeloAmountPanel extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 2),
-              IntrinsicWidth(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 32),
-                  child: TextFormField(
-                    controller: controller,
-                    autofocus: autofocus,
-                    onChanged: onChanged,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [NeloDecimalFormatter()],
-                    textAlign: TextAlign.left,
-                    cursorColor: AppColors.primary,
-                    style: AppTextStyles.displayLarge.copyWith(
-                      fontSize: 36,
-                      fontWeight: FontWeight.w700,
-                      height: 1.05,
-                      letterSpacing: -0.6,
-                      color: figureColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    decoration: InputDecoration(
-                      hintText: '0',
-                      hintStyle: AppTextStyles.displayLarge.copyWith(
+              Flexible(
+                child: IntrinsicWidth(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 32),
+                    child: TextFormField(
+                      controller: controller,
+                      autofocus: autofocus,
+                      onChanged: onChanged,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [NeloDecimalFormatter()],
+                      textAlign: TextAlign.left,
+                      cursorColor: AppColors.primary,
+                      style: AppTextStyles.displayLarge.copyWith(
                         fontSize: 36,
                         fontWeight: FontWeight.w700,
                         height: 1.05,
                         letterSpacing: -0.6,
-                        color: AppColors.textPrimary.withValues(alpha: 0.22),
+                        color: figureColor,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      filled: false,
-                      fillColor: Colors.transparent,
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      errorBorder: InputBorder.none,
-                      focusedErrorBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
+                      decoration: InputDecoration(
+                        hintText: '0',
+                        hintStyle: AppTextStyles.displayLarge.copyWith(
+                          fontSize: 36,
+                          fontWeight: FontWeight.w700,
+                          height: 1.05,
+                          letterSpacing: -0.6,
+                          color: AppColors.textPrimary.withValues(alpha: 0.22),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                        filled: false,
+                        fillColor: Colors.transparent,
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                      ),
                     ),
                   ),
                 ),

@@ -125,18 +125,14 @@ class AgentSubscriptionController extends Controller
         $agent = Auth::user();
         $plan = AgentPlan::findOrFail($request->plan_id);
 
-        // Fetch platform fee
-        $platformFee = DB::table('platform_settings')
-            ->where('key_name', 'platform_fee')
-            ->value('value') ?? 300.00; // Default to 300 to match SQL fallback
+        $platformFee = \App\Models\Wallet::currentPlatformFee(300.00);
+        $totalAmount = round((float) $plan->price + $platformFee, 2);
+        $amountInKobo = \App\Models\Wallet::toKobo($totalAmount);
 
-        $totalAmount = $plan->price + $platformFee;
-        $amountInKobo = $totalAmount * 100;
-
-        $reference = 'sub_' . uniqid() . '_' . time();
+        $reference = 'sub_' . bin2hex(random_bytes(6)) . '_' . time();
 
         try {
-            $response = Http::withHeaders([
+            $response = Http::timeout(15)->withHeaders([
                 'Authorization' => 'Bearer ' . config('services.paystack.secret_key'),
                 'Content-Type' => 'application/json',
             ])->post('https://api.paystack.co/transaction/initialize', [
@@ -184,27 +180,35 @@ class AgentSubscriptionController extends Controller
 
         try {
             // 1. Verify with Paystack
-            $response = Http::withHeaders([
+            $response = Http::timeout(15)->withHeaders([
                 'Authorization' => 'Bearer ' . config('services.paystack.secret_key'),
-            ])->get("https://api.paystack.co/transaction/verify/$reference");
+            ])->get('https://api.paystack.co/transaction/verify/' . rawurlencode((string) $reference));
 
             if (!$response->successful() || $response->json('data.status') !== 'success') {
                 return response()->json(['success' => false, 'message' => 'Payment verification failed'], 400);
             }
 
             $data = $response->json('data');
-            $metadata = $data['metadata'];
+            $metadata = is_array($data['metadata'] ?? null) ? $data['metadata'] : [];
 
-            // Validate metadata
-            if (!isset($metadata['type']) || $metadata['type'] !== 'agent_subscription') {
-                // Might be a different type of transaction
+            if (($metadata['type'] ?? null) !== 'agent_subscription') {
+                return response()->json(['success' => false, 'message' => 'Invalid subscription transaction type'], 400);
             }
 
-            $agentId = $metadata['agent_id'];
-            $planId = $metadata['plan_id'];
-            $platformFee = $metadata['platform_fee'] ?? 0;
+            $authenticatedAgent = Auth::user();
+            $agentId = (int) ($metadata['agent_id'] ?? 0);
+            if ($agentId <= 0 || ($authenticatedAgent && $agentId !== (int) $authenticatedAgent->agent_id)) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized subscription reference'], 403);
+            }
 
+            $planId = $metadata['plan_id'] ?? null;
+            $platformFee = round((float) ($metadata['platform_fee'] ?? 0), 2);
             $plan = AgentPlan::findOrFail($planId);
+
+            if (strtoupper((string) ($data['currency'] ?? 'NGN')) !== 'NGN' ||
+                \App\Models\Wallet::toKobo((float) $plan->price + $platformFee) > (int) ($data['amount'] ?? 0) + 1) {
+                return response()->json(['success' => false, 'message' => 'Subscription amount mismatch'], 400);
+            }
 
             // 2. Check and apply idempotently inside a transaction.
             $alreadyActive = DB::transaction(function () use ($agentId, $planId, $plan, $platformFee, $reference) {
@@ -314,91 +318,97 @@ class AgentSubscriptionController extends Controller
         $agent = Auth::user();
         $plan = AgentPlan::findOrFail($request->plan_id);
 
-        // Fetch platform fee
-        $platformFee = DB::table('platform_settings')
-            ->where('key_name', 'platform_fee')
-            ->value('value') ?? 300.00;
+        $platformFee = \App\Models\Wallet::currentPlatformFee(300.00);
+        $totalAmount = round((float) $plan->price + $platformFee, 2);
 
-        $totalAmount = $plan->price + $platformFee;
-
-        // Get or create wallet
-        $wallet = \App\Models\Wallet::getOrCreate($agent->agent_id, 'agent');
-
-        // Check if sufficient balance
-        if ($wallet->available_balance < $totalAmount) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Insufficient wallet balance',
-                'data' => [
-                    'required_amount' => $totalAmount,
-                    'available_balance' => $wallet->available_balance,
-                    'shortfall' => $totalAmount - $wallet->available_balance,
-                ]
-            ], 400);
-        }
+        $newBalance = 0.0;
+        $reference = 'wallet_sub_' . bin2hex(random_bytes(6)) . '_' . time();
 
         try {
-            DB::beginTransaction();
+            $insufficient = DB::transaction(function () use ($agent, $plan, $platformFee, $totalAmount, $reference, &$newBalance) {
+                $wallet = \App\Models\Wallet::lockForOwner((int) $agent->agent_id, 'agent');
 
-            // Generate reference
-            $reference = 'wallet_sub_' . uniqid() . '_' . time();
+                if (!$wallet->canWithdraw($totalAmount)) {
+                    return [
+                        'required_amount' => $totalAmount,
+                        'available_balance' => (float) $wallet->available_balance,
+                        'shortfall' => round($totalAmount - (float) $wallet->available_balance, 2),
+                    ];
+                }
 
-            // 1. Debit wallet
-            $wallet->debit($totalAmount);
+                $balanceBefore = (float) $wallet->available_balance;
+                if (!$wallet->debit($totalAmount)) {
+                    return [
+                        'required_amount' => $totalAmount,
+                        'available_balance' => $balanceBefore,
+                        'shortfall' => round($totalAmount - $balanceBefore, 2),
+                    ];
+                }
+                $newBalance = (float) $wallet->available_balance;
 
-            // 2. Mark previous subscriptions as Expired
-            DB::table('paid_subscribers')
-                ->where('agent_id', $agent->agent_id)
-                ->where('status', 'Active')
-                ->update(['status' => 'Expired']);
+                // 2. Mark previous subscriptions as Expired
+                DB::table('paid_subscribers')
+                    ->where('agent_id', $agent->agent_id)
+                    ->where('status', 'Active')
+                    ->update(['status' => 'Expired', 'updated_at' => now()]);
 
-            // 3. Create new subscription
-            DB::table('paid_subscribers')->insert([
-                'agent_id' => $agent->agent_id,
-                'plan_id' => $plan->plan_id,
-                'start_date' => now(),
-                'end_date' => now()->addDays(30),
-                'upload_count' => 0,
-                'amount_paid' => $plan->price,
-                'payment_method' => 'Wallet',
-                'paystack_reference' => $reference,
-                'status' => 'Active',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-
-            // 4. Create wallet transaction record
-            // 4. Create wallet transaction record
-            \App\Models\WalletTransaction::create([
-                'wallet_id' => $wallet->id,
-                'user_id' => $wallet->user_id,
-                'user_type' => $wallet->user_type,
-                'transaction_type' => 'subscription',
-                'amount' => $totalAmount,
-                'fee' => $platformFee,
-                'net_amount' => $totalAmount,
-                'balance_before' => $wallet->available_balance + $totalAmount,
-                'balance_after' => $wallet->available_balance,
-                'currency' => 'NGN',
-                'reference' => $reference,
-                'paystack_reference' => $reference,
-                'status' => 'success',
-                'description' => "Subscription to {$plan->name} plan",
-            ]);
-
-            // 5. Log Platform Fee
-            if ($platformFee > 0) {
-                DB::table('platform_fee_logs')->insert([
-                    'transaction_reference' => $reference,
-                    'source_app' => 'agent_app',
-                    'user_id' => $agent->agent_id,
-                    'amount' => $platformFee,
-                    'description' => "Platform fee for Agent Subscription (Plan: {$plan->name}) via Wallet",
+                // 3. Create new subscription
+                DB::table('paid_subscribers')->insert([
+                    'agent_id' => $agent->agent_id,
+                    'plan_id' => $plan->plan_id,
+                    'start_date' => now(),
+                    'end_date' => now()->addDays(30),
+                    'upload_count' => 0,
+                    'amount_paid' => $plan->price,
+                    'payment_method' => 'Wallet',
+                    'paystack_reference' => $reference,
+                    'status' => 'Active',
                     'created_at' => now(),
+                    'updated_at' => now(),
                 ]);
+
+                // 4. Create wallet transaction record
+                \App\Models\WalletTransaction::create([
+                    'wallet_id' => $wallet->id,
+                    'user_id' => $wallet->user_id,
+                    'user_type' => $wallet->user_type,
+                    'transaction_type' => 'subscription',
+                    'amount' => $totalAmount,
+                    'fee' => $platformFee,
+                    'net_amount' => $totalAmount,
+                    'balance_before' => $balanceBefore,
+                    'balance_after' => $newBalance,
+                    'currency' => 'NGN',
+                    'reference' => $reference,
+                    'paystack_reference' => $reference,
+                    'status' => 'success',
+                    'description' => "Subscription to {$plan->name} plan",
+                ]);
+
+                // 5. Log Platform Fee
+                if ($platformFee > 0) {
+                    DB::table('platform_fee_logs')->insert([
+                        'transaction_reference' => $reference,
+                        'source_app' => 'agent_app',
+                        'user_id' => $agent->agent_id,
+                        'amount' => $platformFee,
+                        'description' => "Platform fee for Agent Subscription (Plan: {$plan->name}) via Wallet",
+                        'created_at' => now(),
+                    ]);
+                }
+
+                return null;
+            });
+
+            if ($insufficient !== null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Insufficient wallet balance',
+                    'data' => $insufficient,
+                ], 400);
             }
 
-            // 6. Send Email and Notification
+            // 6. Send Email and Notification outside DB lock
             $subData = [
                 'name' => $agent->first_name ?? 'Agent',
                 'plan_name' => $plan->name,
@@ -425,20 +435,17 @@ class AgentSubscriptionController extends Controller
                 'updated_at' => now(),
             ]);
 
-            DB::commit();
-
             return response()->json([
                 'success' => true,
                 'message' => 'Subscription activated successfully',
                 'data' => [
                     'plan_name' => $plan->name,
                     'amount_paid' => $totalAmount,
-                    'new_balance' => $wallet->available_balance,
+                    'new_balance' => $newBalance,
                 ]
             ]);
 
         } catch (\Exception $e) {
-            DB::rollBack();
             Log::error('Wallet Subscription Exception: ' . $e->getMessage());
             return response()->json([
                 'success' => false,

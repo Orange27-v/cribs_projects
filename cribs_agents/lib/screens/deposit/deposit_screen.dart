@@ -58,6 +58,7 @@ class DepositBody extends StatefulWidget {
 }
 
 class _DepositBodyState extends State<DepositBody> {
+  static const double _maxDeposit = 10000000.0;
   final TextEditingController _amountController = TextEditingController();
   late final WalletService _walletService;
 
@@ -115,7 +116,8 @@ class _DepositBodyState extends State<DepositBody> {
   }
 
   double get _netCredit => _amount > _platformFee ? _amount - _platformFee : 0.0;
-  bool get _canDeposit => !_isLoading && _netCredit >= 1000.0;
+  bool get _canDeposit =>
+      !_isLoading && _amount <= _maxDeposit && _netCredit >= 1000.0;
 
   String _formatCurrency(double value) {
     return NumberFormat.currency(
@@ -179,6 +181,9 @@ class _DepositBodyState extends State<DepositBody> {
 
         if (funded == true && mounted) {
           Navigator.of(context).pop(true);
+        } else if (mounted) {
+          // Sync balance in case webhook credited while WebView exited early
+          _loadInitialData();
         }
       } else {
         setState(() {

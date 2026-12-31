@@ -28,11 +28,12 @@ class AgentWithdrawalController extends Controller
     // Constants for withdrawal limits
     private const MIN_NET_WITHDRAWAL = 1000;
     private const MAX_WITHDRAWAL = 10000000;
-    private const CACHE_TTL_FEE = 3600; // 1 hour
+    private const PAYSTACK_TIMEOUT_SECONDS = 15;
+    private const WITHDRAWAL_LOCK_SECONDS = 30;
 
     public function __construct()
     {
-        $this->paystackSecretKey = config('services.paystack.secret_key');
+        $this->paystackSecretKey = (string) config('services.paystack.secret_key', '');
     }
 
     /**
@@ -41,12 +42,13 @@ class AgentWithdrawalController extends Controller
     public function getBanks(Request $request): JsonResponse
     {
         try {
-            $response = Http::withHeaders([
-                'Authorization' => 'Bearer ' . $this->paystackSecretKey,
-            ])->get($this->paystackBaseUrl . '/bank', [
-                        'country' => 'nigeria',
-                        'perPage' => 100,
-                    ]);
+            $response = Http::timeout(self::PAYSTACK_TIMEOUT_SECONDS)
+                ->withHeaders([
+                    'Authorization' => 'Bearer ' . $this->paystackSecretKey,
+                ])->get($this->paystackBaseUrl . '/bank', [
+                    'country' => 'nigeria',
+                    'perPage' => 100,
+                ]);
 
             if ($response->successful()) {
                 $banks = $response->json()['data'] ?? [];
@@ -88,8 +90,8 @@ class AgentWithdrawalController extends Controller
     {
         try {
             $validator = Validator::make($request->all(), [
-                'account_number' => 'required|string|size:10',
-                'bank_code' => 'required|string',
+                'account_number' => 'required|digits:10',
+                'bank_code' => 'required|string|max:20',
             ]);
 
             if ($validator->fails()) {
@@ -100,12 +102,13 @@ class AgentWithdrawalController extends Controller
                 ], 422);
             }
 
-            $response = Http::withHeaders([
-                'Authorization' => 'Bearer ' . $this->paystackSecretKey,
-            ])->get($this->paystackBaseUrl . '/bank/resolve', [
-                        'account_number' => $request->account_number,
-                        'bank_code' => $request->bank_code,
-                    ]);
+            $response = Http::timeout(self::PAYSTACK_TIMEOUT_SECONDS)
+                ->withHeaders([
+                    'Authorization' => 'Bearer ' . $this->paystackSecretKey,
+                ])->get($this->paystackBaseUrl . '/bank/resolve', [
+                    'account_number' => $request->account_number,
+                    'bank_code' => $request->bank_code,
+                ]);
 
             if ($response->successful()) {
                 $data = $response->json()['data'] ?? [];
@@ -152,10 +155,10 @@ class AgentWithdrawalController extends Controller
             }
 
             $validator = Validator::make($request->all(), [
-                'account_number' => 'required|string|size:10',
-                'bank_code' => 'required|string',
+                'account_number' => 'required|digits:10',
+                'bank_code' => 'required|string|max:20',
                 'bank_name' => 'required|string|max:100',
-                'account_name' => 'required|string|max:255',
+                'account_name' => 'nullable|string|max:255',
             ]);
 
             if ($validator->fails()) {
@@ -181,17 +184,36 @@ class AgentWithdrawalController extends Controller
                 ], 409);
             }
 
-            // Create recipient on Paystack
-            $response = Http::withHeaders([
-                'Authorization' => 'Bearer ' . $this->paystackSecretKey,
-                'Content-Type' => 'application/json',
-            ])->post($this->paystackBaseUrl . '/transferrecipient', [
-                        'type' => 'nuban',
-                        'name' => $request->account_name,
-                        'account_number' => $request->account_number,
-                        'bank_code' => $request->bank_code,
-                        'currency' => 'NGN',
-                    ]);
+            // Authoritatively resolve account holder name via Paystack rather than trusting client input.
+            $resolveResponse = Http::timeout(self::PAYSTACK_TIMEOUT_SECONDS)
+                ->withHeaders([
+                    'Authorization' => 'Bearer ' . $this->paystackSecretKey,
+                ])->get($this->paystackBaseUrl . '/bank/resolve', [
+                    'account_number' => $request->account_number,
+                    'bank_code' => $request->bank_code,
+                ]);
+
+            $resolvedName = trim((string) ($resolveResponse->json('data.account_name') ?? ''));
+            if (!$resolveResponse->successful() || $resolvedName === '') {
+                $resolveError = $resolveResponse->json('message') ?? 'Unable to verify bank account details';
+                return response()->json([
+                    'success' => false,
+                    'message' => $resolveError
+                ], 400);
+            }
+
+            // Create recipient on Paystack using the Paystack-verified account name
+            $response = Http::timeout(self::PAYSTACK_TIMEOUT_SECONDS)
+                ->withHeaders([
+                    'Authorization' => 'Bearer ' . $this->paystackSecretKey,
+                    'Content-Type' => 'application/json',
+                ])->post($this->paystackBaseUrl . '/transferrecipient', [
+                    'type' => 'nuban',
+                    'name' => $resolvedName,
+                    'account_number' => $request->account_number,
+                    'bank_code' => $request->bank_code,
+                    'currency' => 'NGN',
+                ]);
 
             if (!$response->successful()) {
                 $errorMessage = $response->json()['message'] ?? 'Failed to create recipient';
@@ -226,7 +248,7 @@ class AgentWithdrawalController extends Controller
                 'bank_code' => $request->bank_code,
                 'bank_name' => $request->bank_name,
                 'account_number' => $request->account_number,
-                'account_name' => $request->account_name,
+                'account_name' => $resolvedName,
                 'is_default' => $isDefault,
                 'is_active' => true,
             ]);
@@ -376,19 +398,17 @@ class AgentWithdrawalController extends Controller
     }
 
     /**
-     * Initiate a withdrawal
-     */
-    /**
-     * Initiate a withdrawal
+     * Initiate a two-phase safe withdrawal (atomic locked DB debit before Paystack transfer).
      */
     public function withdraw(Request $request): JsonResponse
     {
         $agent = Auth::guard('agent')->user();
         $withdrawalRequest = null;
         $recipient = null;
-        $amount = 0;
-        $platformFee = 0;
-        $netAmount = 0;
+        $amount = 0.0;
+        $platformFee = 0.0;
+        $netAmount = 0.0;
+        $newBalance = 0.0;
 
         if (!$agent) {
             return response()->json([
@@ -397,18 +417,18 @@ class AgentWithdrawalController extends Controller
             ], 401);
         }
 
-        // Check verification status (with database fallback for sync issues)
-        $isNinVerified = ($agent->nin_verification ?? 0) === 1 || 
+        // Check verification status consistently with (int) cast + verifications table fallback
+        $isNinVerified = (int) ($agent->nin_verification ?? 0) === 1 ||
             DB::table('verifications')
-                ->where('receiver_id', (string)$agent->id)
+                ->where('receiver_id', (string) $agent->id)
                 ->where('receiver_type', 'agent')
                 ->whereIn('type', ['nin', 'vnin'])
                 ->where('status', 'verified')
                 ->exists();
 
-        $isBvnVerified = ($agent->bvn_verification ?? 0) === 1 || 
+        $isBvnVerified = (int) ($agent->bvn_verification ?? 0) === 1 ||
             DB::table('verifications')
-                ->where('receiver_id', (string)$agent->id)
+                ->where('receiver_id', (string) $agent->id)
                 ->where('receiver_type', 'agent')
                 ->where('type', 'bvn')
                 ->where('status', 'verified')
@@ -421,8 +441,8 @@ class AgentWithdrawalController extends Controller
             ], 403);
         }
 
-        // Atomic Lock to prevent double withdrawal (Race Condition)
-        $lock = Cache::lock('withdrawal_agent_' . $agent->agent_id, 10); // 10 seconds lock
+        // Lock per agent longer than the outbound Paystack HTTP timeout to prevent overlapping retries.
+        $lock = Cache::lock('withdrawal_agent_' . $agent->agent_id, self::WITHDRAWAL_LOCK_SECONDS);
 
         if (!$lock->get()) {
             return response()->json([
@@ -433,79 +453,104 @@ class AgentWithdrawalController extends Controller
 
         try {
             $validator = Validator::make($request->all(), [
-                'amount' => 'required|numeric|min:100|max:' . self::MAX_WITHDRAWAL,
-                'recipient_id' => 'required|integer',
+                'amount' => [
+                    'required',
+                    'numeric',
+                    'regex:/^\d+(\.\d{1,2})?$/',
+                    'min:' . self::MIN_NET_WITHDRAWAL,
+                    'max:' . self::MAX_WITHDRAWAL,
+                ],
+                'recipient_id' => 'required|integer|min:1',
             ]);
 
             if ($validator->fails()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Validation failed',
+                    'message' => $validator->errors()->first(),
                     'errors' => $validator->errors()
                 ], 422);
             }
 
-            $amount = (float) $request->amount;
+            $amount = round((float) $request->amount, 2);
+            $amountKobo = Wallet::toKobo($amount);
+            $recipientId = (int) $request->recipient_id;
 
-            // Get wallet
-            $wallet = Wallet::getOrCreate($agent->agent_id, 'agent');
+            // Phase 1: Atomically verify recipient, fee, and balance under row lock BEFORE calling Paystack.
+            $phase1Error = DB::transaction(function () use (
+                $agent,
+                $amount,
+                $amountKobo,
+                $recipientId,
+                &$recipient,
+                &$platformFee,
+                &$netAmount,
+                &$withdrawalRequest,
+                &$newBalance
+            ) {
+                $wallet = Wallet::lockForOwner((int) $agent->agent_id, 'agent');
 
-            // Check balance
-            if (!$wallet->canWithdraw($amount)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Insufficient balance'
-                ], 400);
-            }
+                $recipient = TransferRecipient::where('id', $recipientId)
+                    ->where('user_id', $agent->agent_id)
+                    ->where('user_type', 'agent')
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->first();
 
-            // Get recipient
-            $recipient = TransferRecipient::where('id', $request->recipient_id)
-                ->where('user_id', $agent->agent_id)
-                ->where('user_type', 'agent')
-                ->where('is_active', true)
-                ->first();
+                if (!$recipient) {
+                    return ['code' => 404, 'message' => 'Bank account not found'];
+                }
 
-            if (!$recipient) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Bank account not found'
-                ], 404);
-            }
+                $platformFee = Wallet::currentPlatformFee(0.0);
+                $feeKobo = Wallet::toKobo($platformFee);
+                $netKobo = $amountKobo - $feeKobo;
 
-            // Calculate fee dynamically from platform settings (Cached)
-            $platformFee = Cache::remember('platform_fee', self::CACHE_TTL_FEE, function () {
-                return DB::table('platform_settings')
-                    ->where('key_name', 'platform_fee')
-                    ->value('value') ?? 0.00;
-            });
+                if ($netKobo < Wallet::toKobo(self::MIN_NET_WITHDRAWAL)) {
+                    return [
+                        'code' => 400,
+                        'message' => 'Net withdrawal amount must be at least ₦' . number_format(self::MIN_NET_WITHDRAWAL),
+                    ];
+                }
 
-            $netAmount = $amount - $platformFee;
+                if (!$wallet->canWithdraw($amount)) {
+                    return ['code' => 400, 'message' => 'Insufficient balance'];
+                }
 
-            if ($netAmount < self::MIN_NET_WITHDRAWAL) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Net withdrawal amount must be at least ₦' . number_format(self::MIN_NET_WITHDRAWAL)
-                ], 400);
-            }
+                // Prevent accidental rapid duplicate withdrawal submissions within 5 seconds
+                $recentDuplicate = WithdrawalRequest::where('user_id', $agent->agent_id)
+                    ->where('user_type', 'agent')
+                    ->whereIn('status', [WithdrawalRequest::STATUS_PENDING, WithdrawalRequest::STATUS_PROCESSING])
+                    ->where('created_at', '>=', now()->subSeconds(5))
+                    ->lockForUpdate()
+                    ->exists();
 
-            // Start transaction
-            DB::beginTransaction();
+                if ($recentDuplicate) {
+                    return [
+                        'code' => 429,
+                        'message' => 'A withdrawal was just initiated. Please check your transaction history.',
+                    ];
+                }
 
-            try {
-                // Deduct from wallet
-                $wallet->debit($amount);
+                $netAmount = round($netKobo / 100, 2);
+                $reference = WithdrawalRequest::generateReference();
+                $balanceBefore = (float) $wallet->available_balance;
+
+                if (!$wallet->debit($amount)) {
+                    return ['code' => 400, 'message' => 'Insufficient balance'];
+                }
                 $wallet->recordWithdrawal($amount);
+                $newBalance = (float) $wallet->available_balance;
 
-                // Create wallet transaction
                 $walletTransaction = WalletTransaction::createWithdrawal(
                     $wallet,
                     $amount,
                     $platformFee,
                     $recipient->getRecipientCode(),
-                    'Withdrawal to ' . $recipient->bank_name . ' - ' . $recipient->masked_account_number
+                    'Withdrawal to ' . $recipient->bank_name . ' - ' . $recipient->masked_account_number,
+                    $reference,
+                    $balanceBefore,
+                    $newBalance
                 );
 
-                // Create withdrawal request
                 $withdrawalRequest = WithdrawalRequest::create([
                     'user_id' => $agent->agent_id,
                     'user_type' => 'agent',
@@ -515,37 +560,46 @@ class AgentWithdrawalController extends Controller
                     'fee' => $platformFee,
                     'net_amount' => $netAmount,
                     'currency' => 'NGN',
-                    'reference' => WithdrawalRequest::generateReference(),
+                    'reference' => $reference,
+                    'paystack_reference' => $reference,
                     'status' => WithdrawalRequest::STATUS_PENDING,
                 ]);
 
-                // Initiate Paystack transfer
-                $paystackResponse = Http::withHeaders([
-                    'Authorization' => 'Bearer ' . $this->paystackSecretKey,
-                    'Content-Type' => 'application/json',
-                ])->post($this->paystackBaseUrl . '/transfer', [
-                            'source' => 'balance',
-                            'amount' => (int) ($netAmount * 100), // Convert to kobo
-                            'recipient' => $recipient->getRecipientCode(),
-                            'reason' => 'Agent withdrawal - ' . $withdrawalRequest->reference,
-                            'reference' => $withdrawalRequest->reference,
-                        ]);
+                return null;
+            });
 
-                if (!$paystackResponse->successful()) {
-                    throw new \Exception($paystackResponse->json()['message'] ?? 'Transfer initiation failed');
-                }
+            if ($phase1Error !== null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $phase1Error['message'],
+                ], $phase1Error['code']);
+            }
 
-                $transferData = $paystackResponse->json()['data'] ?? [];
-                $transferCode = $transferData['transfer_code'] ?? null;
-
-                // Update withdrawal request with Paystack data
-                $withdrawalRequest->markProcessing($transferCode, $withdrawalRequest->reference);
-
-                DB::commit();
+            // Phase 2: Dispatch Paystack transfer outside the DB lock using the committed idempotent reference.
+            $netKobo = Wallet::toKobo($netAmount);
+            try {
+                $paystackResponse = Http::timeout(self::PAYSTACK_TIMEOUT_SECONDS)
+                    ->withHeaders([
+                        'Authorization' => 'Bearer ' . $this->paystackSecretKey,
+                        'Content-Type' => 'application/json',
+                    ])->post($this->paystackBaseUrl . '/transfer', [
+                        'source' => 'balance',
+                        'amount' => $netKobo,
+                        'recipient' => $recipient->getRecipientCode(),
+                        'reason' => 'Agent withdrawal - ' . $withdrawalRequest->reference,
+                        'reference' => $withdrawalRequest->reference,
+                    ]);
+            } catch (\Exception $httpEx) {
+                // Network timeout/connection uncertainty: DO NOT roll back or refund blindly.
+                // Keep status as pending so Paystack webhook reconciles safely.
+                Log::warning('Paystack transfer HTTP exception; keeping withdrawal pending', [
+                    'reference' => $withdrawalRequest->reference,
+                    'error' => $httpEx->getMessage(),
+                ]);
 
                 return response()->json([
                     'success' => true,
-                    'message' => 'Withdrawal initiated successfully',
+                    'message' => 'Withdrawal is being processed. Please check your transaction history shortly.',
                     'data' => [
                         'withdrawal' => [
                             'id' => $withdrawalRequest->id,
@@ -557,15 +611,76 @@ class AgentWithdrawalController extends Controller
                             'bank_name' => $recipient->bank_name,
                             'account_number' => $recipient->masked_account_number,
                         ],
-                        'new_balance' => (float) $wallet->available_balance,
-                    ]
+                        'new_balance' => (float) $newBalance,
+                    ],
                 ], 200);
-
-            } catch (\Exception $e) {
-                DB::rollBack();
-                Log::error('Withdrawal failed: ' . $e->getMessage());
-                throw $e;
             }
+
+            $httpStatus = $paystackResponse->status();
+            $transferData = $paystackResponse->json('data') ?? [];
+            $transferStatus = strtolower((string) ($transferData['status'] ?? ''));
+
+            // Definitive 4xx rejection or inline failed status: refund atomically inside DB lock.
+            if (($httpStatus >= 400 && $httpStatus < 500) || $transferStatus === 'failed') {
+                $reason = $paystackResponse->json('message') ?? 'Transfer initiation rejected';
+                $refundedBalance = $this->refundFailedInitiation($withdrawalRequest->id, $reason);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => $reason,
+                    'data' => $refundedBalance !== null ? ['new_balance' => $refundedBalance] : null,
+                ], 400);
+            }
+
+            // 5xx or ambiguous Paystack error: keep pending so webhook reconciles safely.
+            if (!$paystackResponse->successful()) {
+                Log::warning('Paystack transfer returned non-2xx server status; keeping pending', [
+                    'reference' => $withdrawalRequest->reference,
+                    'status' => $httpStatus,
+                    'body' => $paystackResponse->body(),
+                ]);
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Withdrawal is being processed. Please check your transaction history shortly.',
+                    'data' => [
+                        'withdrawal' => [
+                            'id' => $withdrawalRequest->id,
+                            'amount' => (float) $amount,
+                            'fee' => (float) $platformFee,
+                            'net_amount' => (float) $netAmount,
+                            'status' => $withdrawalRequest->status,
+                            'reference' => $withdrawalRequest->reference,
+                            'bank_name' => $recipient->bank_name,
+                            'account_number' => $recipient->masked_account_number,
+                        ],
+                        'new_balance' => (float) $newBalance,
+                    ],
+                ], 200);
+            }
+
+            $transferCode = (string) ($transferData['transfer_code'] ?? '');
+            if ($transferCode !== '') {
+                $withdrawalRequest->markProcessing($transferCode, $withdrawalRequest->reference);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Withdrawal initiated successfully',
+                'data' => [
+                    'withdrawal' => [
+                        'id' => $withdrawalRequest->id,
+                        'amount' => (float) $amount,
+                        'fee' => (float) $platformFee,
+                        'net_amount' => (float) $netAmount,
+                        'status' => $withdrawalRequest->status,
+                        'reference' => $withdrawalRequest->reference,
+                        'bank_name' => $recipient->bank_name,
+                        'account_number' => $recipient->masked_account_number,
+                    ],
+                    'new_balance' => (float) $newBalance,
+                ]
+            ], 200);
 
         } catch (\Exception $e) {
             Log::error('Withdrawal error: ' . $e->getMessage());
@@ -574,8 +689,11 @@ class AgentWithdrawalController extends Controller
                 'message' => 'An error occurred while processing your withdrawal. Please try again later.'
             ], 500);
         } finally {
-            // Send notification and email outside transaction
-            if ($withdrawalRequest instanceof WithdrawalRequest && $recipient instanceof TransferRecipient && $withdrawalRequest->status === WithdrawalRequest::STATUS_PROCESSING) {
+            if ($withdrawalRequest instanceof WithdrawalRequest
+                && $recipient instanceof TransferRecipient
+                && in_array($withdrawalRequest->status, [WithdrawalRequest::STATUS_PROCESSING, WithdrawalRequest::STATUS_PENDING], true)
+                && $newBalance >= 0
+            ) {
                 try {
                     $withdrawalData = [
                         'userName' => $agent->first_name ?: 'Agent',
@@ -605,6 +723,49 @@ class AgentWithdrawalController extends Controller
     }
 
     /**
+     * Atomically refund a definitively rejected withdrawal initiation inside a row lock.
+     */
+    private function refundFailedInitiation(int $withdrawalRequestId, string $reason): ?float
+    {
+        return DB::transaction(function () use ($withdrawalRequestId, $reason) {
+            $lockedRequest = WithdrawalRequest::where('id', $withdrawalRequestId)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$lockedRequest || !$lockedRequest->isPending()) {
+                return null;
+            }
+
+            $lockedRequest->markFailed($reason);
+
+            $walletTransaction = WalletTransaction::where('id', $lockedRequest->wallet_transaction_id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($walletTransaction) {
+                $walletTransaction->markFailed($reason);
+            }
+
+            $wallet = Wallet::lockForOwner((int) $lockedRequest->user_id, (string) $lockedRequest->user_type);
+            $refundAmount = (float) $lockedRequest->amount;
+            $balanceBefore = (float) $wallet->available_balance;
+            $wallet->refundWithdrawal($refundAmount);
+            $balanceAfter = (float) $wallet->available_balance;
+
+            WalletTransaction::createRefund(
+                $wallet,
+                $refundAmount,
+                'Refund for rejected withdrawal: ' . $lockedRequest->reference,
+                $walletTransaction?->id,
+                $balanceBefore,
+                $balanceAfter
+            );
+
+            return $balanceAfter;
+        });
+    }
+
+    /**
      * Get withdrawal history
      */
     public function getWithdrawals(Request $request): JsonResponse
@@ -619,7 +780,7 @@ class AgentWithdrawalController extends Controller
                 ], 401);
             }
 
-            $perPage = $request->get('per_page', 20);
+            $perPage = min(max((int) $request->get('per_page', 20), 1), 100);
 
             $withdrawals = WithdrawalRequest::where('user_id', $agent->agent_id)
                 ->where('user_type', 'agent')

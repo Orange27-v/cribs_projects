@@ -32,10 +32,12 @@ class DepositAmountInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const double maxDeposit = 10000000.0;
     final minGross = 1000.0 + platformFee;
     final hasAmount = currentAmount > 0;
+    final exceedsMax = hasAmount && currentAmount > maxDeposit;
     final netCredit = currentAmount - platformFee;
-    final showMinError = hasAmount && netCredit < 1000;
+    final showMinError = hasAmount && !exceedsMax && netCredit < 1000;
     final fmt = NumberFormat('#,##0');
     final moneyFmt = NumberFormat.currency(
       locale: 'en_NG',
@@ -49,11 +51,13 @@ class DepositAmountInput extends StatelessWidget {
             ? 'Available : ${moneyFmt.format(availableBalance)}'
             : null);
 
-    final helperText = showMinError
-        ? 'Minimum deposit is ₦${fmt.format(minGross.ceil())} for ₦1,000 net credit'
-        : (platformFee > 0
-            ? '₦${fmt.format(minGross.ceil())} minimum · ₦${fmt.format(platformFee)} fee'
-            : '₦${fmt.format(minGross.ceil())} minimum · Instant Paystack credit');
+    final helperText = exceedsMax
+        ? 'Maximum deposit is ₦${fmt.format(maxDeposit.toInt())} per transaction'
+        : (showMinError
+            ? 'Minimum deposit is ₦${fmt.format(minGross.ceil())} for ₦1,000 net credit'
+            : (platformFee > 0
+                ? '₦${fmt.format(minGross.ceil())} minimum · ₦${fmt.format(platformFee)} fee'
+                : '₦${fmt.format(minGross.ceil())} minimum · Instant Paystack credit'));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,7 +67,7 @@ class DepositAmountInput extends StatelessWidget {
           label: 'Enter amount',
           subtitle: subtitle,
           helperText: helperText,
-          hasError: showMinError,
+          hasError: showMinError || exceedsMax,
         ),
         const SizedBox(height: 14),
         NeloPresetGrid(

@@ -3040,6 +3040,60 @@ void main() {
         await tester.pump();
       },
     );
+
+    testWidgets(
+      'NeloDecimalFormatter caps digit length safely and Deposit/Withdrawal enforce max limits',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final formatter = NeloDecimalFormatter();
+        const prev = TextEditingValue(text: '1,234,567,890');
+        final overflowing = formatter.formatEditUpdate(
+          prev,
+          const TextEditingValue(text: '12345678901'),
+        );
+        expect(overflowing.text, prev.text);
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            DepositScreen(walletService: _FakeWalletService()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextFormField).first, '20000000');
+        await tester.pump();
+        expect(
+          find.text('Maximum deposit is ₦10,000,000 per transaction'),
+          findsOneWidget,
+        );
+
+        await tester.pumpWidget(
+          _wrapWithApp(
+            WithdrawScreen(
+              walletService: _FakeWalletService(),
+              withdrawalService: _FakeWithdrawalService(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Proceed'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextFormField).first, '12000000');
+        await tester.pump();
+        expect(
+          find.text('Maximum withdrawal is ₦10,000,000 per transaction'),
+          findsOneWidget,
+        );
+
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
   });
 }
 

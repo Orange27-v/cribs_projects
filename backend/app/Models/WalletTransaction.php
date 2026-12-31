@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class WalletTransaction extends Model
 {
@@ -64,11 +65,11 @@ class WalletTransaction extends Model
     }
 
     /**
-     * Generate a unique reference
+     * Generate a collision-resistant unique reference
      */
     public static function generateReference(string $prefix = 'WT'): string
     {
-        return $prefix . '_' . uniqid() . '_' . time();
+        return $prefix . '_' . strtoupper(Str::random(10)) . '_' . time();
     }
 
     /**
@@ -78,14 +79,16 @@ class WalletTransaction extends Model
         Wallet $wallet,
         float $amount,
         float $fee = 0,
-        string $description,
+        string $description = 'Wallet Deposit',
         ?string $paystackReference = null,
         ?int $relatedTransactionId = null,
-        ?int $relatedInspectionId = null
+        ?int $relatedInspectionId = null,
+        ?float $balanceBefore = null,
+        ?float $balanceAfter = null
     ): self {
-        $balanceBefore = $wallet->available_balance;
-        $netAmount = $amount - $fee;
-        $balanceAfter = $balanceBefore + $netAmount;
+        $netAmount = round($amount - $fee, 2);
+        $resolvedBefore = $balanceBefore ?? (float) $wallet->available_balance;
+        $resolvedAfter = $balanceAfter ?? round($resolvedBefore + $netAmount, 2);
 
         return self::create([
             'wallet_id' => $wallet->id,
@@ -93,10 +96,10 @@ class WalletTransaction extends Model
             'user_type' => $wallet->user_type,
             'transaction_type' => self::TYPE_DEPOSIT,
             'amount' => $netAmount,
-            'fee' => $fee,
+            'fee' => round($fee, 2),
             'net_amount' => $netAmount,
-            'balance_before' => $balanceBefore,
-            'balance_after' => $balanceAfter,
+            'balance_before' => round($resolvedBefore, 2),
+            'balance_after' => round($resolvedAfter, 2),
             'currency' => $wallet->currency,
             'reference' => self::generateReference('DEP'),
             'paystack_reference' => $paystackReference,
@@ -115,24 +118,28 @@ class WalletTransaction extends Model
         float $amount,
         float $fee,
         string $recipientCode,
-        string $description
+        string $description,
+        ?string $paystackReference = null,
+        ?float $balanceBefore = null,
+        ?float $balanceAfter = null
     ): self {
-        $balanceBefore = $wallet->available_balance;
-        $netAmount = $amount - $fee;
-        $balanceAfter = $balanceBefore - $amount;
+        $netAmount = round($amount - $fee, 2);
+        $resolvedBefore = $balanceBefore ?? (float) $wallet->available_balance;
+        $resolvedAfter = $balanceAfter ?? round($resolvedBefore - $amount, 2);
 
         return self::create([
             'wallet_id' => $wallet->id,
             'user_id' => $wallet->user_id,
             'user_type' => $wallet->user_type,
             'transaction_type' => self::TYPE_WITHDRAWAL,
-            'amount' => $amount,
-            'fee' => $fee,
+            'amount' => round($amount, 2),
+            'fee' => round($fee, 2),
             'net_amount' => $netAmount,
-            'balance_before' => $balanceBefore,
-            'balance_after' => $balanceAfter,
+            'balance_before' => round($resolvedBefore, 2),
+            'balance_after' => round($resolvedAfter, 2),
             'currency' => $wallet->currency,
             'reference' => self::generateReference('WDR'),
+            'paystack_reference' => $paystackReference,
             'recipient_code' => $recipientCode,
             'status' => self::STATUS_PENDING,
             'description' => $description,
@@ -146,21 +153,23 @@ class WalletTransaction extends Model
         Wallet $wallet,
         float $amount,
         string $description,
-        ?int $relatedTransactionId = null
+        ?int $relatedTransactionId = null,
+        ?float $balanceBefore = null,
+        ?float $balanceAfter = null
     ): self {
-        $balanceBefore = $wallet->available_balance;
-        $balanceAfter = $balanceBefore + $amount;
+        $resolvedBefore = $balanceBefore ?? (float) $wallet->available_balance;
+        $resolvedAfter = $balanceAfter ?? round($resolvedBefore + $amount, 2);
 
         return self::create([
             'wallet_id' => $wallet->id,
             'user_id' => $wallet->user_id,
             'user_type' => $wallet->user_type,
             'transaction_type' => self::TYPE_REFUND,
-            'amount' => $amount,
+            'amount' => round($amount, 2),
             'fee' => 0,
-            'net_amount' => $amount,
-            'balance_before' => $balanceBefore,
-            'balance_after' => $balanceAfter,
+            'net_amount' => round($amount, 2),
+            'balance_before' => round($resolvedBefore, 2),
+            'balance_after' => round($resolvedAfter, 2),
             'currency' => $wallet->currency,
             'reference' => self::generateReference('REF'),
             'related_transaction_id' => $relatedTransactionId,

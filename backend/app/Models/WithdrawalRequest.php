@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class WithdrawalRequest extends Model
 {
@@ -57,11 +58,11 @@ class WithdrawalRequest extends Model
     }
 
     /**
-     * Generate a unique reference
+     * Generate a collision-resistant unique reference
      */
     public static function generateReference(): string
     {
-        return 'WR_' . uniqid() . '_' . time();
+        return 'WR_' . strtoupper(Str::random(10)) . '_' . time();
     }
 
     /**

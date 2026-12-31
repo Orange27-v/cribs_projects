@@ -7,6 +7,10 @@ use App\Models\Inspection;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Verification;
+use App\Models\Wallet;
+use App\Models\WalletTransaction;
+use App\Models\WithdrawalRequest;
+use App\Services\WalletDepositService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -97,8 +101,26 @@ class WebhookController extends Controller
             Log::info('Paystack webhook received:', $payload);
 
             if ($payload['event'] === 'charge.success') {
-                $reference = $payload['data']['reference'];
-                $amount = $payload['data']['amount'] / 100;
+                $chargeData = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+                $reference = $chargeData['reference'] ?? '';
+                $amount = ($chargeData['amount'] ?? 0) / 100;
+                $metadata = is_array($chargeData['metadata'] ?? null) ? $chargeData['metadata'] : [];
+
+                if (($metadata['type'] ?? null) === 'wallet_deposit') {
+                    $depositResult = app(WalletDepositService::class)->settlePaystackDeposit(
+                        $chargeData,
+                        null,
+                        'webhook'
+                    );
+                    return response()->json([
+                        'status' => $depositResult['status'] !== 'rejected' ? 'success' : 'error',
+                        'message' => $depositResult['message'],
+                    ], $depositResult['http_code']);
+                }
+
+                if (($metadata['type'] ?? null) === 'agent_subscription') {
+                    return response()->json(['status' => 'success', 'message' => 'Subscription webhook acknowledged']);
+                }
 
                 $lockKey = 'finalize_booking_' . $reference;
                 $lock = Cache::lock($lockKey, 15);
@@ -274,87 +296,135 @@ class WebhookController extends Controller
             }
 
             if ($payload['event'] === 'transfer.success') {
-                $reference = $payload['data']['reference'];
-                $withdrawalRequest = \App\Models\WithdrawalRequest::where('reference', $reference)->first();
+                $reference = (string) ($payload['data']['reference'] ?? '');
+                $completedRequest = null;
 
-                if ($withdrawalRequest && $withdrawalRequest->isPending()) {
-                    $withdrawalRequest->markSuccess();
+                if ($reference !== '') {
+                    DB::transaction(function () use ($reference, $payload, &$completedRequest) {
+                        $withdrawalRequest = WithdrawalRequest::where('reference', $reference)
+                            ->lockForUpdate()
+                            ->first();
 
-                    $walletTransaction = $withdrawalRequest->walletTransaction;
-                    if ($walletTransaction) {
-                        $walletTransaction->markSuccess($payload['data']['reference'] ?? null);
-                    }
-
-                    // Send Notification
-                    \App\Helpers\NotificationHelper::sendAgentNotification(
-                        $withdrawalRequest->user_id,
-                        'withdrawal_successful',
-                        'Withdrawal Successful',
-                        "Your withdrawal of ₦" . number_format((float) $withdrawalRequest->net_amount, 2) . " has been successfully sent to your bank account."
-                    );
-
-                    // Send Email
-                    if ($withdrawalRequest->user_type === 'agent') {
-                        $agent = \App\Models\Agent::find($withdrawalRequest->user_id);
-                        if ($agent) {
-                            $withdrawalData = [
-                                'userName' => $agent->first_name ?: 'Agent',
-                                'netAmount' => (float) $withdrawalRequest->net_amount,
-                                'bankName' => $withdrawalRequest->recipient->bank_name,
-                                'accountNumber' => $withdrawalRequest->recipient->masked_account_number,
-                                'reference' => $withdrawalRequest->reference,
-                            ];
-                            \Illuminate\Support\Facades\Mail::to($agent->email)->send(new \App\Mail\WithdrawalSuccessfulMail($withdrawalData));
+                        if (!$withdrawalRequest || !$withdrawalRequest->isPending()) {
+                            return;
                         }
+
+                        $withdrawalRequest->markSuccess();
+
+                        $walletTransaction = WalletTransaction::where('id', $withdrawalRequest->wallet_transaction_id)
+                            ->lockForUpdate()
+                            ->first();
+                        if ($walletTransaction) {
+                            $walletTransaction->markSuccess($payload['data']['reference'] ?? null);
+                        }
+
+                        $completedRequest = $withdrawalRequest->load('recipient');
+                    });
+                }
+
+                if ($completedRequest) {
+                    try {
+                        \App\Helpers\NotificationHelper::sendAgentNotification(
+                            $completedRequest->user_id,
+                            'withdrawal_successful',
+                            'Withdrawal Successful',
+                            "Your withdrawal of ₦" . number_format((float) $completedRequest->net_amount, 2) . " has been successfully sent to your bank account."
+                        );
+
+                        if ($completedRequest->user_type === 'agent') {
+                            $agent = \App\Models\Agent::where('agent_id', $completedRequest->user_id)->first();
+                            if ($agent) {
+                                $withdrawalData = [
+                                    'userName' => $agent->first_name ?: 'Agent',
+                                    'netAmount' => (float) $completedRequest->net_amount,
+                                    'bankName' => $completedRequest->recipient->bank_name ?? 'Bank Account',
+                                    'accountNumber' => $completedRequest->recipient->masked_account_number ?? '****',
+                                    'reference' => $completedRequest->reference,
+                                ];
+                                \Illuminate\Support\Facades\Mail::to($agent->email)->send(new \App\Mail\WithdrawalSuccessfulMail($withdrawalData));
+                            }
+                        }
+                    } catch (\Exception $e) {
+                        Log::error('Transfer success notification failed: ' . $e->getMessage());
                     }
                 }
                 return response()->json(['status' => 'success', 'message' => 'Withdrawal success processed']);
             }
 
-            if ($payload['event'] === 'transfer.failed') {
-                $reference = $payload['data']['reference'];
-                $withdrawalRequest = \App\Models\WithdrawalRequest::where('reference', $reference)->first();
+            if ($payload['event'] === 'transfer.failed' || $payload['event'] === 'transfer.reversed') {
+                $reference = (string) ($payload['data']['reference'] ?? '');
+                $reason = (string) ($payload['data']['reason'] ?? 'Transfer failed');
+                $refundedRequest = null;
 
-                if ($withdrawalRequest && $withdrawalRequest->isPending()) {
-                    $reason = $payload['data']['reason'] ?? 'Transfer failed';
-                    $withdrawalRequest->markFailed($reason);
+                if ($reference !== '') {
+                    DB::transaction(function () use ($reference, $reason, &$refundedRequest) {
+                        $withdrawalRequest = WithdrawalRequest::where('reference', $reference)
+                            ->lockForUpdate()
+                            ->first();
 
-                    // Refund logic
-                    $walletTransaction = $withdrawalRequest->walletTransaction;
-                    if ($walletTransaction) {
-                        $walletTransaction->markFailed($reason);
-
-                        $wallet = $walletTransaction->wallet;
-                        $wallet->refundWithdrawal((float) $walletTransaction->amount);
-
-                        \App\Models\WalletTransaction::createRefund(
-                            $wallet,
-                            (float) $walletTransaction->amount,
-                            'Refund for failed withdrawal: ' . $withdrawalRequest->reference,
-                            $walletTransaction->id
-                        );
-                    }
-
-                    // Notifications
-                    \App\Helpers\NotificationHelper::sendAgentNotification(
-                        $withdrawalRequest->user_id,
-                        'withdrawal_failed',
-                        'Withdrawal Failed',
-                        "Your withdrawal of ₦" . number_format((float) $withdrawalRequest->amount, 2) . " failed. The amount has been refunded to your wallet."
-                    );
-
-
-                    if ($withdrawalRequest->user_type === 'agent') {
-                        $agent = \App\Models\Agent::find($withdrawalRequest->user_id);
-                        if ($agent) {
-                            $withdrawalData = [
-                                'userName' => $agent->first_name ?: 'Agent',
-                                'amount' => (float) $withdrawalRequest->amount,
-                                'reason' => $reason,
-                                'reference' => $withdrawalRequest->reference,
-                            ];
-                            \Illuminate\Support\Facades\Mail::to($agent->email)->send(new \App\Mail\WithdrawalFailedMail($withdrawalData));
+                        if (!$withdrawalRequest || !$withdrawalRequest->isPending()) {
+                            return;
                         }
+
+                        $withdrawalRequest->markFailed($reason);
+
+                        $walletTransaction = WalletTransaction::where('id', $withdrawalRequest->wallet_transaction_id)
+                            ->lockForUpdate()
+                            ->first();
+
+                        $wallet = Wallet::lockForOwner(
+                            (int) $withdrawalRequest->user_id,
+                            (string) $withdrawalRequest->user_type
+                        );
+
+                        $refundAmount = $walletTransaction
+                            ? (float) $walletTransaction->amount
+                            : (float) $withdrawalRequest->amount;
+
+                        if ($walletTransaction) {
+                            $walletTransaction->markFailed($reason);
+                        }
+
+                        $balanceBefore = (float) $wallet->available_balance;
+                        $wallet->refundWithdrawal($refundAmount);
+                        $balanceAfter = (float) $wallet->available_balance;
+
+                        WalletTransaction::createRefund(
+                            $wallet,
+                            $refundAmount,
+                            'Refund for failed withdrawal: ' . $withdrawalRequest->reference,
+                            $walletTransaction?->id,
+                            $balanceBefore,
+                            $balanceAfter
+                        );
+
+                        $refundedRequest = $withdrawalRequest;
+                    });
+                }
+
+                if ($refundedRequest) {
+                    try {
+                        \App\Helpers\NotificationHelper::sendAgentNotification(
+                            $refundedRequest->user_id,
+                            'withdrawal_failed',
+                            'Withdrawal Failed',
+                            "Your withdrawal of ₦" . number_format((float) $refundedRequest->amount, 2) . " failed. The amount has been refunded to your wallet."
+                        );
+
+                        if ($refundedRequest->user_type === 'agent') {
+                            $agent = \App\Models\Agent::where('agent_id', $refundedRequest->user_id)->first();
+                            if ($agent) {
+                                $withdrawalData = [
+                                    'userName' => $agent->first_name ?: 'Agent',
+                                    'amount' => (float) $refundedRequest->amount,
+                                    'reason' => $reason,
+                                    'reference' => $refundedRequest->reference,
+                                ];
+                                \Illuminate\Support\Facades\Mail::to($agent->email)->send(new \App\Mail\WithdrawalFailedMail($withdrawalData));
+                            }
+                        }
+                    } catch (\Exception $e) {
+                        Log::error('Transfer failure notification failed: ' . $e->getMessage());
                     }
                 }
                 return response()->json(['status' => 'success', 'message' => 'Withdrawal failure processed']);
@@ -385,12 +455,45 @@ class WebhookController extends Controller
             }
 
             $payload = $request->all();
-            Log::info('Paystack transfer approval request received:', $payload);
+            $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+            $reference = isset($data['reference']) ? trim((string) $data['reference']) : '';
+            $amountKobo = is_numeric($data['amount'] ?? null) ? (int) $data['amount'] : 0;
+            $recipientCode = (string) ($data['recipient']['recipient_code'] ?? $data['recipient_code'] ?? '');
 
-            // Paystack expects a 200 OK to approve the transfer.
-            // You can add additional logic here to check if the transfer is authorized 
-            // in your internal database (e.g. check WithdrawalRequest status).
-            
+            if ($reference === '' || $amountKobo <= 0) {
+                Log::warning('Paystack transfer approval missing reference or amount', $payload);
+                return response()->json(['status' => 'error', 'message' => 'Invalid transfer approval payload'], 400);
+            }
+
+            $withdrawalRequest = WithdrawalRequest::where('reference', $reference)
+                ->with('recipient')
+                ->first();
+
+            if (!$withdrawalRequest || !$withdrawalRequest->isPending()) {
+                Log::warning('Paystack transfer approval rejected: unknown or non-pending withdrawal', [
+                    'reference' => $reference,
+                    'status' => $withdrawalRequest?->status,
+                ]);
+                return response()->json(['status' => 'error', 'message' => 'Withdrawal request not authorized'], 400);
+            }
+
+            if (Wallet::toKobo((float) $withdrawalRequest->net_amount) !== $amountKobo) {
+                Log::warning('Paystack transfer approval rejected: amount mismatch', [
+                    'reference' => $reference,
+                    'expected_kobo' => Wallet::toKobo((float) $withdrawalRequest->net_amount),
+                    'received_kobo' => $amountKobo,
+                ]);
+                return response()->json(['status' => 'error', 'message' => 'Transfer amount mismatch'], 400);
+            }
+
+            $expectedRecipient = $withdrawalRequest->recipient?->getRecipientCode() ?? '';
+            if ($recipientCode !== '' && $expectedRecipient !== '' && !hash_equals($expectedRecipient, $recipientCode)) {
+                Log::warning('Paystack transfer approval rejected: recipient mismatch', [
+                    'reference' => $reference,
+                ]);
+                return response()->json(['status' => 'error', 'message' => 'Transfer recipient mismatch'], 400);
+            }
+
             return response()->json([
                 'status' => 'success',
                 'message' => 'Transfer approved'
@@ -408,14 +511,14 @@ class WebhookController extends Controller
     private function verifyWebhookSignature(Request $request, $paystackSecret)
     {
         $signature = $request->header('x-paystack-signature');
-        if (!$signature) {
+        if (!is_string($paystackSecret) || $paystackSecret === '' || !is_string($signature) || $signature === '') {
             return false;
         }
 
         $payload = $request->getContent();
         $hash = hash_hmac('sha512', $payload, $paystackSecret);
 
-        return $hash === $signature;
+        return hash_equals($hash, $signature);
     }
 
     private function verifyQoreIdWebhookSignature(Request $request)
