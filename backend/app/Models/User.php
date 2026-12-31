@@ -42,6 +42,7 @@ class User extends Authenticatable
         'profile_picture_url',
         'agreed_to_terms_version',
         'email_verified',
+        'email_verified_at',
         'email_verification_code',
         'email_verification_expires_at',
         'nin_verification',
@@ -81,6 +82,7 @@ class User extends Authenticatable
      * @var array<string, string>
      */
     protected $casts = [
+        'email_verified' => 'integer',
         'email_verified_at' => 'datetime',
         'user_id' => 'integer',  // Cast user_id as integer (bigint)
         'nin_verification' => 'integer',
