@@ -3094,6 +3094,61 @@ void main() {
         await tester.pump();
       },
     );
+
+    testWidgets(
+      'DepositPaymentWebViewScreen cancels directly from X button without Leave Checkout modal and detects cancel URLs',
+      (tester) async {
+        expect(
+          DepositPaymentWebViewScreen.isCancelUrl('https://checkout.paystack.com/?status=cancelled'),
+          isTrue,
+        );
+        expect(
+          DepositPaymentWebViewScreen.isCancelUrl('https://example.com/cancel?reference=DEP_1'),
+          isTrue,
+        );
+        expect(
+          DepositPaymentWebViewScreen.isCancelUrl('https://standard.paystack.co/close'),
+          isFalse,
+        );
+
+        bool? result;
+        await tester.pumpWidget(
+          _wrapWithApp(
+            Builder(
+              builder: (context) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () async {
+                    result = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute<bool>(
+                        builder: (_) => DepositPaymentWebViewScreen(
+                          authorizationUrl: '',
+                          reference: 'DEP_1',
+                          walletService: _FakeWalletService(),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Open Deposit Checkout'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Deposit Checkout'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DepositPaymentWebViewScreen), findsOneWidget);
+        await tester.tap(find.byIcon(FeatherIcons.x));
+        await tester.pumpAndSettle();
+
+        expect(result, isFalse);
+        expect(find.text('Leave Checkout?'), findsNothing);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(DepositPaymentWebViewScreen), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 

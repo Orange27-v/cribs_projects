@@ -30,6 +30,7 @@ import 'package:cribs_arena/screens/auth/login_screen.dart';
 import 'package:cribs_arena/screens/auth/signup_screen.dart';
 import 'package:cribs_arena/screens/booking/booking_confirmation_screen.dart';
 import 'package:cribs_arena/screens/booking/booking_screen.dart';
+import 'package:cribs_arena/screens/booking/payment_webview_screen.dart';
 import 'package:cribs_arena/screens/booking/timepicker.dart';
 import 'package:cribs_arena/screens/chat/chat_list_screen.dart';
 import 'package:cribs_arena/screens/chat/components/add_tag_bottom_sheet.dart';
@@ -2092,6 +2093,61 @@ void main() {
           await FirebaseMessagingService.requestIOSPushPermissionAndSync(),
           AuthorizationStatus.authorized,
         );
+      },
+    );
+
+    testWidgets(
+      'PaymentWebViewScreen cancels directly from X button without showing a modal and detects cancel URLs',
+      (tester) async {
+        expect(
+          PaymentWebViewScreen.isCancelUrl('https://checkout.paystack.com/?status=cancelled'),
+          isTrue,
+        );
+        expect(
+          PaymentWebViewScreen.isCancelUrl('https://example.com/callback?status=abandoned'),
+          isTrue,
+        );
+        expect(
+          PaymentWebViewScreen.isCancelUrl('https://standard.paystack.co/close'),
+          isFalse,
+        );
+
+        int cancelCalls = 0;
+        await tester.pumpWidget(
+          _wrapWithApp(
+            Builder(
+              builder: (context) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PaymentWebViewScreen(
+                          authorizationUrl: '',
+                          reference: 'REF_BOOK_1',
+                          onPaymentDetected: () {},
+                          onCancel: () => cancelCalls++,
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Open Checkout'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Checkout'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PaymentWebViewScreen), findsOneWidget);
+        await tester.tap(find.byIcon(FeatherIcons.x));
+        await tester.pumpAndSettle();
+
+        expect(cancelCalls, 1);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(PaymentWebViewScreen), findsNothing);
+        expect(tester.takeException(), isNull);
       },
     );
   });

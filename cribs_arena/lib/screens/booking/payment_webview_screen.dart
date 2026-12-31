@@ -22,15 +22,39 @@ class PaymentWebViewScreen extends StatefulWidget {
     required this.onCancel,
   });
 
+  /// Returns true when [rawUrl] represents a Paystack cancellation or abandonment redirect.
+  static bool isCancelUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null) return false;
+
+    final queryParams = uri.queryParameters;
+    final statusParam = (queryParams['status'] ?? '').toLowerCase();
+    if (statusParam == 'cancelled' ||
+        statusParam == 'canceled' ||
+        statusParam == 'abandoned' ||
+        statusParam == 'failed') {
+      return true;
+    }
+
+    if ((queryParams['cancel'] ?? '').toLowerCase() == 'true' ||
+        (queryParams['cancelled'] ?? '').toLowerCase() == 'true') {
+      return true;
+    }
+
+    final lowerPath = uri.path.toLowerCase();
+    return lowerPath.endsWith('/cancel') || lowerPath.contains('/cancel/');
+  }
+
   @override
   State<PaymentWebViewScreen> createState() => _PaymentWebViewScreenState();
 }
 
 class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
-  late final WebViewController _controller;
+  WebViewController? _controller;
   Timer? _closeDelayTimer;
   bool _isLoading = true;
   bool _paymentDetected = false;
+  bool _isClosing = false;
   bool _canPop = false;
 
   @override
@@ -46,6 +70,12 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
   }
 
   void _initializeWebView() {
+    final checkoutUri = Uri.tryParse(widget.authorizationUrl.trim());
+    if (checkoutUri == null || !checkoutUri.hasScheme) {
+      _isLoading = false;
+      return;
+    }
+
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
@@ -58,6 +88,11 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
             _injectPageHandlers();
           },
           onNavigationRequest: (NavigationRequest request) {
+            if (!_paymentDetected &&
+                PaymentWebViewScreen.isCancelUrl(request.url)) {
+              _handleManualClose();
+              return NavigationDecision.prevent;
+            }
             _checkPaymentStatus(request.url);
             return NavigationDecision.navigate;
           },
@@ -74,20 +109,24 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
           }
         },
       )
-      ..loadRequest(Uri.parse(widget.authorizationUrl));
+      ..loadRequest(checkoutUri);
   }
 
   void _injectPageHandlers() {
-    _controller.runJavaScript('''
+    _controller?.runJavaScript('''
       (function() {
         if (window.flutterPaymentHandlerInstalled) return;
         window.flutterPaymentHandlerInstalled = true;
 
         document.addEventListener('click', function(e) {
-          var target = e.target && e.target.closest ? e.target.closest('button, a') : e.target;
+          var target = e.target && e.target.closest ? e.target.closest('button, a, [role="button"]') : e.target;
           if (!target) return;
-          var text = (target.textContent || '').trim().toLowerCase();
-          if (text === 'cancel' || text === 'cancel payment' || text === 'close checkout') {
+          var text = (target.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+          var aria = (target.getAttribute && target.getAttribute('aria-label') ? target.getAttribute('aria-label') : '').trim().toLowerCase();
+          if (text === 'cancel' ||
+              text === 'cancel payment' ||
+              text === 'close checkout' ||
+              aria.indexOf('cancel') !== -1) {
             if (window._flutterPayPollId) clearInterval(window._flutterPayPollId);
             FlutterPaymentChannel.postMessage('PAYMENT_CANCELLED');
           }
@@ -106,20 +145,17 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
   }
 
   void _checkPaymentStatus(String url) {
-    if (_paymentDetected) return;
+    if (_paymentDetected || _isClosing) return;
+
+    if (PaymentWebViewScreen.isCancelUrl(url)) {
+      _handleManualClose();
+      return;
+    }
 
     final uri = Uri.tryParse(url);
     if (uri == null) return;
     final queryParams = uri.queryParameters;
-    final lowerUrl = url.toLowerCase();
-
     final statusParam = (queryParams['status'] ?? '').toLowerCase();
-    if (statusParam == 'cancelled' ||
-        statusParam == 'failed' ||
-        statusParam == 'abandoned' ||
-        lowerUrl.contains('cancel')) {
-      return;
-    }
 
     final host = uri.host.toLowerCase();
     final isPaystackHost =
@@ -141,7 +177,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
   }
 
   void _handleSuccess() {
-    if (_paymentDetected) return;
+    if (_paymentDetected || _isClosing) return;
     _paymentDetected = true;
 
     widget.onPaymentDetected();
@@ -159,11 +195,15 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
   }
 
   void _handleManualClose() {
+    if (_isClosing) return;
+    _isClosing = true;
     _closeDelayTimer?.cancel();
     if (!_paymentDetected) {
       widget.onCancel();
     }
-    setState(() => _canPop = true);
+    if (mounted) {
+      setState(() => _canPop = true);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
@@ -188,7 +228,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
         ),
         body: Stack(
           children: [
-            WebViewWidget(controller: _controller),
+            if (_controller != null) WebViewWidget(controller: _controller!),
             if (_isLoading) const Center(child: CustomLoadingIndicator()),
           ],
         ),
